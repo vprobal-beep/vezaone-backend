@@ -1,0 +1,1992 @@
+import * as React from "react"
+import {
+  ArrowLeftIcon,
+  CheckCircle2Icon,
+  ExternalLinkIcon,
+  HistoryIcon,
+  LockIcon,
+  PlusIcon,
+  SaveIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+  SlidersHorizontalIcon,
+  Trash2Icon,
+  UserIcon,
+  XIcon,
+} from "lucide-react"
+import { toast } from "sonner"
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Separator } from "@/components/ui/separator"
+import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Textarea } from "@/components/ui/textarea"
+import { MetricStrip, RecordDialog, type MetricItem } from "@/src/wireframe"
+import type { ManufacturerRecord } from "@/src/vezaone/manufacturers-data"
+import {
+  buildNewUserFields,
+  INITIAL_AUDIT_EVENTS,
+  INITIAL_GOVERNANCE_USERS,
+  INITIAL_LEGAL_LINKS,
+  INITIAL_ROLE_PERMISSIONS,
+  INITIAL_SYSTEM_INDICATORS,
+  INITIAL_VERIFICATION_STANDARDS,
+  type AdminRoleName,
+  type AuditEventRecord,
+  type GovernanceUserRecord,
+  type LegalDocLinkRecord,
+  type PermissionLevel,
+  type RolePermissionRecord,
+  type ServiceHealthStatus,
+  type SystemIndicatorRecord,
+  type VerificationStandardRecord,
+} from "@/src/vezaone/governance-data"
+
+type GovernanceTab = "users" | "roles" | "audit" | "system"
+
+interface GovernanceViewProps {
+  manufacturers: ManufacturerRecord[]
+}
+
+const MODULE_LABELS: {
+  key: keyof RolePermissionRecord["permissions"]
+  label: string
+}[] = [
+  { key: "catalog", label: "Catalog & Specs" },
+  { key: "taxonomy", label: "Taxonomy" },
+  { key: "manufacturers", label: "Manufacturers & Claims" },
+  { key: "documents", label: "Documents & Training" },
+  { key: "enterprise", label: "Enterprise & API" },
+  { key: "governance", label: "Access & Governance" },
+]
+
+const PERMISSION_LEVELS: PermissionLevel[] = [
+  "No access",
+  "Read only",
+  "Edit only",
+  "Full access",
+]
+
+const DEFAULT_CUSTOM_PERMISSIONS: RolePermissionRecord["permissions"] = {
+  catalog: "Read only",
+  taxonomy: "Read only",
+  manufacturers: "Read only",
+  documents: "Read only",
+  enterprise: "No access",
+  governance: "No access",
+}
+
+function GovStatusBadge({ status }: { status: string }) {
+  if (status === "Active" || status === "Operational") {
+    return (
+      <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium leading-none text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-400 whitespace-nowrap">
+        {status}
+      </span>
+    )
+  }
+  if (
+    status === "Invited" ||
+    status === "Degraded" ||
+    status === "Maintenance" ||
+    status === "Under review"
+  ) {
+    return (
+      <span className="inline-flex items-center rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium leading-none text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-400 whitespace-nowrap">
+        {status}
+      </span>
+    )
+  }
+  if (status === "Suspended") {
+    return (
+      <span className="inline-flex items-center rounded border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium leading-none text-destructive whitespace-nowrap">
+        {status}
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex items-center rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
+      {status}
+    </span>
+  )
+}
+
+function PermissionSegmentedControl({
+  value,
+  onChange,
+  moduleLabel,
+}: {
+  value: PermissionLevel
+  onChange: (next: PermissionLevel) => void
+  moduleLabel: string
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={`${moduleLabel} permission`}
+      className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:inline-flex sm:flex-nowrap sm:items-center"
+    >
+      {PERMISSION_LEVELS.map((level) => {
+        const active = value === level
+        return (
+          <button
+            key={level}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(level)}
+            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              active
+                ? "bg-black text-white shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {level}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export function GovernanceView({ manufacturers }: GovernanceViewProps) {
+  const [activeTab, setActiveTab] = React.useState<GovernanceTab>("users")
+  const [users, setUsers] = React.useState<GovernanceUserRecord[]>(
+    INITIAL_GOVERNANCE_USERS
+  )
+  const [roles, setRoles] = React.useState<RolePermissionRecord[]>(
+    INITIAL_ROLE_PERMISSIONS
+  )
+  const [auditEvents, setAuditEvents] =
+    React.useState<AuditEventRecord[]>(INITIAL_AUDIT_EVENTS)
+  const [indicators, setIndicators] = React.useState<SystemIndicatorRecord[]>(
+    INITIAL_SYSTEM_INDICATORS
+  )
+  const [standards, setStandards] = React.useState<
+    VerificationStandardRecord[]
+  >(INITIAL_VERIFICATION_STANDARDS)
+  const [legalLinks, setLegalLinks] =
+    React.useState<LegalDocLinkRecord[]>(INITIAL_LEGAL_LINKS)
+
+  // Drill-down IDs
+  const [editingUserId, setEditingUserId] = React.useState<string | null>(null)
+  const [editingRoleId, setEditingRoleId] = React.useState<string | null>(null)
+  const [inspectingAuditId, setInspectingAuditId] = React.useState<
+    string | null
+  >(null)
+  const [editingStandardId, setEditingStandardId] = React.useState<
+    string | null
+  >(null)
+
+  // Filters
+  const [userSearch, setUserSearch] = React.useState("")
+  const [userRoleFilter, setUserRoleFilter] = React.useState<string>("all")
+
+  const [auditSearch, setAuditSearch] = React.useState("")
+  const [auditCategoryFilter, setAuditCategoryFilter] =
+    React.useState<string>("all")
+
+  // Create dialogs
+  const [inviteOpen, setInviteOpen] = React.useState(false)
+  const [createRoleOpen, setCreateRoleOpen] = React.useState(false)
+
+  // Dynamic Invite User fields synced with all active roles (built-in + custom)
+  const roleNames = React.useMemo(() => roles.map((r) => r.role), [roles])
+  const newUserFields = React.useMemo(
+    () => buildNewUserFields(roleNames),
+    [roleNames]
+  )
+
+  // Unconditional drill-down lookups (Rules of Hooks safe)
+  const editingUser = React.useMemo(
+    () => users.find((u) => u.id === editingUserId) ?? null,
+    [users, editingUserId]
+  )
+  const editingRole = React.useMemo(
+    () => roles.find((r) => r.id === editingRoleId) ?? null,
+    [roles, editingRoleId]
+  )
+  const inspectingAudit = React.useMemo(
+    () => auditEvents.find((a) => a.id === inspectingAuditId) ?? null,
+    [auditEvents, inspectingAuditId]
+  )
+  const editingStandard = React.useMemo(
+    () => standards.find((s) => s.id === editingStandardId) ?? null,
+    [standards, editingStandardId]
+  )
+
+  const filteredUsers = React.useMemo(() => {
+    const q = userSearch.trim().toLowerCase()
+    return users.filter((u) => {
+      if (userRoleFilter !== "all" && u.role !== userRoleFilter) return false
+      if (!q) return true
+      return (
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.scopedManufacturer.toLowerCase().includes(q)
+      )
+    })
+  }, [users, userSearch, userRoleFilter])
+
+  const filteredAudit = React.useMemo(() => {
+    const q = auditSearch.trim().toLowerCase()
+    return auditEvents.filter((ev) => {
+      if (auditCategoryFilter !== "all" && ev.category !== auditCategoryFilter)
+        return false
+      if (!q) return true
+      return (
+        ev.action.toLowerCase().includes(q) ||
+        ev.actor.toLowerCase().includes(q) ||
+        ev.target.toLowerCase().includes(q) ||
+        ev.summary.toLowerCase().includes(q)
+      )
+    })
+  }, [auditEvents, auditSearch, auditCategoryFilter])
+
+  // KPI strip
+  const userDelta = users.length - INITIAL_GOVERNANCE_USERS.length
+  const auditDelta = auditEvents.length - INITIAL_AUDIT_EVENTS.length
+  const hasDegraded = indicators.some((i) => i.status === "Degraded")
+  const hasMaintenance = indicators.some((i) => i.status === "Maintenance")
+  const overallSystemStatus = hasDegraded
+    ? "Degraded"
+    : hasMaintenance
+      ? "Maintenance"
+      : "Operational"
+  const customRoleCount = roles.filter((r) => r.isCustom).length
+
+  const metrics: MetricItem[] = [
+    {
+      id: "gov-users",
+      label: "Admin & OEM users",
+      value: 48 + userDelta,
+      helper: "Superadmins, editors & OEM partners",
+    },
+    {
+      id: "gov-roles",
+      label: "Active roles",
+      value: roles.length,
+      helper:
+        customRoleCount > 0
+          ? `4 system · ${customRoleCount} custom role${customRoleCount === 1 ? "" : "s"}`
+          : "Role-based module access profiles",
+    },
+    {
+      id: "gov-audit",
+      label: "Audit events (24h)",
+      value: 126 + auditDelta,
+      helper: "Lifecycle, stewardship & API changes",
+    },
+    {
+      id: "gov-status",
+      label: "System status",
+      value: overallSystemStatus,
+      helper: `${indicators.filter((i) => i.status === "Operational").length} of ${indicators.length} services operational`,
+    },
+  ]
+
+  function handleCreateCustomRole(payload: {
+    role: string
+    description: string
+    brandScoped: boolean
+    permissions: RolePermissionRecord["permissions"]
+  }) {
+    const nextId = `ROLE-${String(roles.length + 1).padStart(2, "0")}`
+    const created: RolePermissionRecord = {
+      id: nextId,
+      role: payload.role,
+      description:
+        payload.description.trim() ||
+        "Custom governance role with tailored module access permissions.",
+      memberCount: 0,
+      isCustom: true,
+      brandScoped: payload.brandScoped,
+      permissions: payload.permissions,
+    }
+    setRoles((prev) => [...prev, created])
+    setAuditEvents((prev) => [
+      {
+        id: `AUD-${901 + prev.length}`,
+        timestamp: "Just now",
+        actor: "Elena Vance",
+        actorRole: "Superadmin",
+        category: "Governance",
+        action: "Created custom role",
+        target: `Role: ${created.role} (${created.id})`,
+        summary: `Created custom role "${created.role}" (${created.brandScoped ? "brand-scoped" : "platform-wide"}).`,
+        metadata: {
+          scope: created.brandScoped ? "Brand-scoped" : "All manufacturers",
+          catalog: created.permissions.catalog,
+          taxonomy: created.permissions.taxonomy,
+          manufacturers: created.permissions.manufacturers,
+          documents: created.permissions.documents,
+          enterprise: created.permissions.enterprise,
+          governance: created.permissions.governance,
+        },
+      },
+      ...prev,
+    ])
+    setCreateRoleOpen(false)
+    toast.success(`Created custom role "${created.role}"`)
+  }
+
+  function handleDeleteCustomRole(roleId: string) {
+    const target = roles.find((r) => r.id === roleId)
+    if (!target || !target.isCustom) return
+
+    setRoles((prev) => prev.filter((r) => r.id !== roleId))
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.role === target.role
+          ? {
+              ...u,
+              role: "Content Editor",
+              scopedManufacturer: "All manufacturers",
+            }
+          : u
+      )
+    )
+    if (userRoleFilter === target.role) {
+      setUserRoleFilter("all")
+    }
+    setAuditEvents((prev) => [
+      {
+        id: `AUD-${901 + prev.length}`,
+        timestamp: "Just now",
+        actor: "Elena Vance",
+        actorRole: "Superadmin",
+        category: "Governance",
+        action: "Deleted custom role",
+        target: `Role: ${target.role} (${target.id})`,
+        summary: `Removed custom role "${target.role}" from active governance roles.`,
+        metadata: {
+          roleId: target.id,
+          reassignedFallback: "Content Editor",
+        },
+      },
+      ...prev,
+    ])
+    setEditingRoleId(null)
+    toast.success(`Deleted custom role "${target.role}"`)
+  }
+
+  // Drill-down 1: User Editor
+  if (editingUser) {
+    return (
+      <GovernanceUserEditor
+        user={editingUser}
+        roles={roles}
+        manufacturers={manufacturers}
+        onBack={() => setEditingUserId(null)}
+        onSave={(updated) => {
+          const previousRole = editingUser.role
+          setUsers((prev) =>
+            prev.map((u) => (u.id === updated.id ? updated : u))
+          )
+          if (previousRole !== updated.role) {
+            setRoles((prev) =>
+              prev.map((r) => {
+                if (r.role === previousRole) {
+                  return { ...r, memberCount: Math.max(0, r.memberCount - 1) }
+                }
+                if (r.role === updated.role) {
+                  return { ...r, memberCount: r.memberCount + 1 }
+                }
+                return r
+              })
+            )
+          }
+          setAuditEvents((prev) => [
+            {
+              id: `AUD-${901 + prev.length}`,
+              timestamp: "Just now",
+              actor: "Elena Vance",
+              actorRole: "Superadmin",
+              category: "Governance",
+              action: "Updated user role & scope",
+              target: `${updated.name} (${updated.email})`,
+              summary: `Assigned role ${updated.role} scoped to ${updated.scopedManufacturer}.`,
+              metadata: {
+                role: updated.role,
+                scope: updated.scopedManufacturer,
+                status: updated.status,
+              },
+            },
+            ...prev,
+          ])
+          setEditingUserId(null)
+          toast.success(`Saved access profile for ${updated.name}`)
+        }}
+        onDelete={(id) => {
+          const target = users.find((u) => u.id === id)
+          setUsers((prev) => prev.filter((u) => u.id !== id))
+          if (target) {
+            setRoles((prev) =>
+              prev.map((r) =>
+                r.role === target.role
+                  ? { ...r, memberCount: Math.max(0, r.memberCount - 1) }
+                  : r
+              )
+            )
+            toast.success(`Removed user ${target.name}`)
+          }
+          setEditingUserId(null)
+        }}
+      />
+    )
+  }
+
+  // Drill-down 2: Role Permissions Editor
+  if (editingRole) {
+    return (
+      <RolePermissionsEditor
+        roleRecord={editingRole}
+        existingRoleNames={roles
+          .filter((r) => r.id !== editingRole.id)
+          .map((r) => r.role)}
+        onBack={() => setEditingRoleId(null)}
+        onSave={(updated) => {
+          const oldRoleName = editingRole.role
+          setRoles((prev) =>
+            prev.map((r) => (r.id === updated.id ? updated : r))
+          )
+          if (oldRoleName !== updated.role) {
+            setUsers((prev) =>
+              prev.map((u) =>
+                u.role === oldRoleName ? { ...u, role: updated.role } : u
+              )
+            )
+          }
+          setAuditEvents((prev) => [
+            {
+              id: `AUD-${901 + prev.length}`,
+              timestamp: "Just now",
+              actor: "Elena Vance",
+              actorRole: "Superadmin",
+              category: "Governance",
+              action: "Modified role permissions matrix",
+              target: `Role: ${updated.role}`,
+              summary: `Updated module permissions for ${updated.role}.`,
+              metadata: {
+                scope: updated.brandScoped ? "Brand-scoped" : "All manufacturers",
+                catalog: updated.permissions.catalog,
+                manufacturers: updated.permissions.manufacturers,
+                enterprise: updated.permissions.enterprise,
+              },
+            },
+            ...prev,
+          ])
+          setEditingRoleId(null)
+          toast.success(`Saved permissions for ${updated.role}`)
+        }}
+        onDelete={
+          editingRole.isCustom
+            ? () => handleDeleteCustomRole(editingRole.id)
+            : undefined
+        }
+      />
+    )
+  }
+
+  // Drill-down 3: Audit Event Inspector
+  if (inspectingAudit) {
+    return (
+      <AuditEventInspector
+        event={inspectingAudit}
+        onBack={() => setInspectingAuditId(null)}
+      />
+    )
+  }
+
+  // Drill-down 4: Verification Standard Editor
+  if (editingStandard) {
+    return (
+      <VerificationStandardEditor
+        standard={editingStandard}
+        onBack={() => setEditingStandardId(null)}
+        onSave={(updated) => {
+          setStandards((prev) =>
+            prev.map((s) => (s.id === updated.id ? updated : s))
+          )
+          setEditingStandardId(null)
+          toast.success(`Saved verification standard "${updated.code}"`)
+        }}
+      />
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* 1. Page Header */}
+      <div>
+        <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+          Access & Governance
+        </h1>
+        <p className="text-sm text-muted-foreground mt-1">
+          Control admin and OEM partner accounts, role-based module permissions, audit logs, and platform verification standards.
+        </p>
+      </div>
+
+      {/* 2. KPI Strip */}
+      <MetricStrip metrics={metrics} />
+
+      {/* 3. Tabs + Inline Primary CTA */}
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as GovernanceTab)}
+        className="w-full"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <TabsList className="flex-wrap h-auto">
+            <TabsTrigger value="users" className="whitespace-nowrap shrink-0">
+              Admin & OEM users ({users.length})
+            </TabsTrigger>
+            <TabsTrigger value="roles" className="whitespace-nowrap shrink-0">
+              Role permissions ({roles.length})
+            </TabsTrigger>
+            <TabsTrigger value="audit" className="whitespace-nowrap shrink-0">
+              Audit log ({auditEvents.length})
+            </TabsTrigger>
+            <TabsTrigger value="system" className="whitespace-nowrap shrink-0">
+              System & legal
+            </TabsTrigger>
+          </TabsList>
+
+          {(activeTab === "users" || activeTab === "roles") && (
+            <Button
+              onClick={() =>
+                activeTab === "roles"
+                  ? setCreateRoleOpen(true)
+                  : setInviteOpen(true)
+              }
+              className="self-start sm:self-auto whitespace-nowrap shrink-0"
+            >
+              <PlusIcon className="size-4" />
+              {activeTab === "roles" ? "Create role" : "Invite user"}
+            </Button>
+          )}
+        </div>
+
+        {/* TAB 1: ADMIN & OEM USERS */}
+        <TabsContent value="users" className="mt-4 flex flex-col gap-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1 max-w-sm">
+              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder="Search name, email, or manufacturer..."
+                className="pl-9"
+              />
+            </div>
+
+            <Select value={userRoleFilter} onValueChange={setUserRoleFilter}>
+              <SelectTrigger className="w-full sm:w-48">
+                <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
+                <SelectValue placeholder="Role" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All roles</SelectItem>
+                {roles.map((r) => (
+                  <SelectItem key={r.id} value={r.role}>
+                    {r.role}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {(userSearch || userRoleFilter !== "all") && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setUserSearch("")
+                  setUserRoleFilter("all")
+                }}
+              >
+                <XIcon className="size-3.5" />
+                Reset
+              </Button>
+            )}
+          </div>
+
+          <Card className="shadow-none overflow-hidden">
+            <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
+              <div className="col-span-4">User</div>
+              <div className="col-span-2">Role</div>
+              <div className="col-span-3">Manufacturer scope</div>
+              <div className="col-span-1">Status</div>
+              <div className="col-span-2 text-right" />
+            </div>
+
+            <div className="divide-y divide-border">
+              {filteredUsers.map((user) => (
+                <div
+                  key={user.id}
+                  onClick={() => setEditingUserId(user.id)}
+                  className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0 lg:col-span-4">
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground">
+                      <UserIcon className="size-4" />
+                    </div>
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-sm font-medium text-foreground truncate">
+                        {user.name}
+                      </span>
+                      <span className="text-xs text-muted-foreground font-mono truncate">
+                        {user.email}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
+                        <span>{user.role}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{user.scopedManufacturer}</span>
+                        <GovStatusBadge status={user.status} />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="hidden lg:block lg:col-span-2 text-sm text-foreground">
+                    {user.role}
+                  </div>
+
+                  <div className="hidden lg:flex lg:col-span-3 flex-col text-xs text-muted-foreground">
+                    <span className="text-foreground">
+                      {user.scopedManufacturer}
+                    </span>
+                    <span>Last active: {user.lastActive}</span>
+                  </div>
+
+                  <div className="hidden lg:block lg:col-span-1">
+                    <GovStatusBadge status={user.status} />
+                  </div>
+
+                  <div className="lg:col-span-2 flex justify-end">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full sm:w-auto whitespace-nowrap"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setEditingUserId(user.id)
+                      }}
+                    >
+                      View details
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </TabsContent>
+
+        {/* TAB 2: ROLE PERMISSIONS */}
+        <TabsContent value="roles" className="mt-4 flex flex-col gap-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {roles.map((roleRec) => (
+              <Card
+                key={roleRec.id}
+                onClick={() => setEditingRoleId(roleRec.id)}
+                className="shadow-none hover:bg-muted/20 transition-colors cursor-pointer"
+              >
+                <CardHeader className="pb-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <CardTitle className="font-heading text-base font-semibold flex flex-wrap items-center gap-2">
+                        <ShieldCheckIcon className="size-4 text-muted-foreground shrink-0" />
+                        <span>{roleRec.role}</span>
+                        {roleRec.isCustom && (
+                          <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
+                            Custom
+                          </span>
+                        )}
+                      </CardTitle>
+                      <CardDescription className="mt-1">
+                        {roleRec.description}
+                      </CardDescription>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="whitespace-nowrap shrink-0"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setEditingRoleId(roleRec.id)
+                      }}
+                    >
+                      View details
+                    </Button>
+                  </div>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {MODULE_LABELS.map((mod) => {
+                      const level = roleRec.permissions[mod.key]
+                      return (
+                        <div
+                          key={mod.key}
+                          className="flex items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5 text-xs"
+                        >
+                          <span className="text-muted-foreground truncate">
+                            {mod.label}
+                          </span>
+                          <span
+                            className={`font-medium whitespace-nowrap ${
+                              level === "Full access"
+                                ? "text-foreground"
+                                : level === "No access"
+                                  ? "text-muted-foreground/60"
+                                  : "text-muted-foreground"
+                            }`}
+                          >
+                            {level}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground pt-1 tabular-nums">
+                    <span>
+                      {roleRec.memberCount} assigned account
+                      {roleRec.memberCount === 1 ? "" : "s"}
+                    </span>
+                    <span>
+                      {roleRec.brandScoped
+                        ? "Brand-scoped (assigned manufacturer)"
+                        : "Platform-wide scope"}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </TabsContent>
+
+        {/* TAB 3: AUDIT LOG */}
+        <TabsContent value="audit" className="mt-4 flex flex-col gap-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1 max-w-sm">
+              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                placeholder="Search actor, action, or target..."
+                className="pl-9"
+              />
+            </div>
+
+            <Select
+              value={auditCategoryFilter}
+              onValueChange={setAuditCategoryFilter}
+            >
+              <SelectTrigger className="w-full sm:w-44">
+                <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
+                <SelectValue placeholder="Category" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All categories</SelectItem>
+                <SelectItem value="Lifecycle">Lifecycle</SelectItem>
+                <SelectItem value="Stewardship">Stewardship</SelectItem>
+                <SelectItem value="API">API</SelectItem>
+                <SelectItem value="Governance">Governance</SelectItem>
+              </SelectContent>
+            </Select>
+
+            {(auditSearch || auditCategoryFilter !== "all") && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setAuditSearch("")
+                  setAuditCategoryFilter("all")
+                }}
+              >
+                <XIcon className="size-3.5" />
+                Reset
+              </Button>
+            )}
+          </div>
+
+          <Card className="shadow-none overflow-hidden">
+            <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
+              <div className="col-span-4">Action & target</div>
+              <div className="col-span-2">Category</div>
+              <div className="col-span-2">Actor</div>
+              <div className="col-span-2">Timestamp</div>
+              <div className="col-span-2 text-right" />
+            </div>
+
+            <div className="divide-y divide-border">
+              {filteredAudit.map((ev) => (
+                <div
+                  key={ev.id}
+                  onClick={() => setInspectingAuditId(ev.id)}
+                  className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-start gap-3 min-w-0 lg:col-span-4">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground mt-0.5">
+                      <HistoryIcon className="size-3.5" />
+                    </div>
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-sm font-medium text-foreground">
+                        {ev.action}
+                      </span>
+                      <span className="text-xs text-muted-foreground truncate">
+                        {ev.target}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
+                        <span>{ev.category}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{ev.actor}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{ev.timestamp}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="hidden lg:block lg:col-span-2">
+                    <span className="inline-flex items-center rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-medium leading-none text-muted-foreground">
+                      {ev.category}
+                    </span>
+                  </div>
+
+                  <div className="hidden lg:flex lg:col-span-2 flex-col text-xs">
+                    <span className="text-foreground font-medium">
+                      {ev.actor}
+                    </span>
+                    <span className="text-muted-foreground">{ev.actorRole}</span>
+                  </div>
+
+                  <div className="hidden lg:block lg:col-span-2 text-xs text-muted-foreground tabular-nums">
+                    {ev.timestamp}
+                  </div>
+
+                  <div className="lg:col-span-2 flex justify-end">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full sm:w-auto whitespace-nowrap"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setInspectingAuditId(ev.id)
+                      }}
+                    >
+                      View details
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </TabsContent>
+
+        {/* TAB 4: SYSTEM & LEGAL */}
+        <TabsContent value="system" className="mt-4 flex flex-col gap-6">
+          {/* System Status Indicators */}
+          <Card className="shadow-none">
+            <CardHeader>
+              <CardTitle className="font-heading text-base font-semibold">
+                System status indicators
+              </CardTitle>
+              <CardDescription>
+                Live service health shown on the VezaOne status page. Updating a service recalculates the header KPI.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="divide-y divide-border p-0">
+              {indicators.map((ind) => (
+                <div
+                  key={ind.id}
+                  className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex flex-col min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium text-foreground">
+                        {ind.service}
+                      </span>
+                      <GovStatusBadge status={ind.status} />
+                    </div>
+                    <span className="text-xs text-muted-foreground mt-0.5">
+                      {ind.region} · 30-day uptime{" "}
+                      <span className="font-mono tabular-nums">
+                        {ind.uptime}
+                      </span>{" "}
+                      — {ind.note}
+                    </span>
+                  </div>
+                  <Select
+                    value={ind.status}
+                    onValueChange={(v) => {
+                      const nextStatus = v as ServiceHealthStatus
+                      setIndicators((prev) =>
+                        prev.map((item) =>
+                          item.id === ind.id
+                            ? { ...item, status: nextStatus }
+                            : item
+                        )
+                      )
+                      toast.success(
+                        `Set ${ind.service} status to ${nextStatus}`
+                      )
+                    }}
+                  >
+                    <SelectTrigger className="w-full sm:w-40 shrink-0">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Operational">Operational</SelectItem>
+                      <SelectItem value="Degraded">Degraded</SelectItem>
+                      <SelectItem value="Maintenance">Maintenance</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          {/* Verification Standards */}
+          <Card className="shadow-none overflow-hidden">
+            <CardHeader>
+              <CardTitle className="font-heading text-base font-semibold">
+                Verification standards
+              </CardTitle>
+              <CardDescription>
+                Regional safety standards enforced during product curation and OEM document review.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-0 divide-y divide-border border-t">
+              {standards.map((std) => (
+                <div
+                  key={std.id}
+                  onClick={() => setEditingStandardId(std.id)}
+                  className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between hover:bg-muted/35 transition-colors cursor-pointer"
+                >
+                  <div className="flex flex-col min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium text-foreground">
+                        {std.code}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        ({std.region})
+                      </span>
+                      <GovStatusBadge status={std.status} />
+                    </div>
+                    <span className="text-xs text-muted-foreground mt-0.5">
+                      {std.description}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full sm:w-auto whitespace-nowrap shrink-0"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setEditingStandardId(std.id)
+                    }}
+                  >
+                    View details
+                  </Button>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          {/* Documentation & Legal Links */}
+          <Card className="shadow-none">
+            <CardHeader>
+              <CardTitle className="font-heading text-base font-semibold">
+                Documentation & legal links
+              </CardTitle>
+              <CardDescription>
+                Public help center, API reference, and legal policy URLs linked in the VezaOne footer and OEM portal.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              {legalLinks.map((lnk) => (
+                <div
+                  key={lnk.id}
+                  className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center"
+                >
+                  <div className="flex flex-col min-w-0 sm:w-64 shrink-0">
+                    <span className="text-sm font-medium text-foreground">
+                      {lnk.label}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {lnk.category} · Updated {lnk.updatedAt}
+                    </span>
+                  </div>
+                  <Input
+                    value={lnk.url}
+                    onChange={(e) =>
+                      setLegalLinks((prev) =>
+                        prev.map((item) =>
+                          item.id === lnk.id
+                            ? { ...item, url: e.target.value }
+                            : item
+                        )
+                      )
+                    }
+                    className="flex-1 font-mono text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="whitespace-nowrap shrink-0"
+                    onClick={() => toast.success(`Saved URL for "${lnk.label}"`)}
+                  >
+                    <ExternalLinkIcon className="size-3.5" />
+                    Save link
+                  </Button>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {/* Create Custom Role Modal */}
+      <CreateCustomRoleDialog
+        open={createRoleOpen}
+        onOpenChange={setCreateRoleOpen}
+        existingRoleNames={roleNames}
+        onCreate={handleCreateCustomRole}
+      />
+
+      {/* Invite User Dialog (dynamically populated with all built-in + custom roles) */}
+      <RecordDialog<GovernanceUserRecord>
+        open={inviteOpen}
+        onOpenChange={setInviteOpen}
+        title="Invite admin or OEM user"
+        description="Grant role-based portal access to an internal specialist or OEM partner."
+        fields={newUserFields}
+        initialValues={{
+          id: "",
+          name: "",
+          email: "",
+          role: roles[0]?.role ?? "OEM Partner",
+          scopedManufacturer: manufacturers[0]?.name ?? "All manufacturers",
+          status: "Invited",
+          lastActive: "Invite pending",
+        }}
+        submitLabel="Send invite"
+        onSubmit={(values) => {
+          const matchedRole = roles.find((r) => r.role === values.role)
+          const isScoped = matchedRole?.brandScoped ?? false
+          const nextId = `USR-${String(users.length + 1).padStart(3, "0")}`
+          const created: GovernanceUserRecord = {
+            ...values,
+            id: nextId,
+            scopedManufacturer: isScoped
+              ? values.scopedManufacturer.trim() ||
+                manufacturers[0]?.name ||
+                "3M"
+              : "All manufacturers",
+            status: "Invited",
+            lastActive: "Invite pending",
+          }
+          setUsers((prev) => [created, ...prev])
+          setRoles((prev) =>
+            prev.map((r) =>
+              r.role === created.role
+                ? { ...r, memberCount: r.memberCount + 1 }
+                : r
+            )
+          )
+          setAuditEvents((prev) => [
+            {
+              id: `AUD-${901 + prev.length}`,
+              timestamp: "Just now",
+              actor: "Elena Vance",
+              actorRole: "Superadmin",
+              category: "Governance",
+              action: "Invited new portal user",
+              target: `${created.name} (${created.email})`,
+              summary: `Sent ${created.role} invite scoped to ${created.scopedManufacturer}.`,
+              metadata: {
+                role: created.role,
+                scope: created.scopedManufacturer,
+              },
+            },
+            ...prev,
+          ])
+          toast.success(`Sent invite to ${created.email}`)
+        }}
+      />
+    </div>
+  )
+}
+
+/* ==================== MODAL: CREATE CUSTOM ROLE ==================== */
+
+function CreateCustomRoleDialog({
+  open,
+  onOpenChange,
+  existingRoleNames,
+  onCreate,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  existingRoleNames: string[]
+  onCreate: (payload: {
+    role: string
+    description: string
+    brandScoped: boolean
+    permissions: RolePermissionRecord["permissions"]
+  }) => void
+}) {
+  const [roleName, setRoleName] = React.useState("")
+  const [description, setDescription] = React.useState("")
+  const [brandScoped, setBrandScoped] = React.useState(false)
+  const [permissions, setPermissions] = React.useState<
+    RolePermissionRecord["permissions"]
+  >({ ...DEFAULT_CUSTOM_PERMISSIONS })
+
+  React.useEffect(() => {
+    if (open) {
+      setRoleName("")
+      setDescription("")
+      setBrandScoped(false)
+      setPermissions({ ...DEFAULT_CUSTOM_PERMISSIONS })
+    }
+  }, [open])
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    const trimmed = roleName.trim()
+    if (!trimmed) {
+      toast.error("Enter a role name")
+      return
+    }
+    if (
+      existingRoleNames.some(
+        (existing) => existing.toLowerCase() === trimmed.toLowerCase()
+      )
+    ) {
+      toast.error(`A role named "${trimmed}" already exists`)
+      return
+    }
+    onCreate({
+      role: trimmed,
+      description,
+      brandScoped,
+      permissions,
+    })
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+          <DialogHeader>
+            <DialogTitle className="font-heading text-lg font-semibold">
+              Create custom role
+            </DialogTitle>
+            <DialogDescription>
+              Define a custom governance role and configure module-level access permissions.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="custom-role-name">Role name</Label>
+              <Input
+                id="custom-role-name"
+                value={roleName}
+                onChange={(e) => setRoleName(e.target.value)}
+                placeholder="e.g., Compliance Auditor or Catalog Reviewer"
+                required
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="custom-role-desc">Role description</Label>
+              <Textarea
+                id="custom-role-desc"
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Short summary of responsibilities for this role..."
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4 rounded-md border p-3.5">
+              <div className="flex flex-col gap-0.5">
+                <Label
+                  htmlFor="custom-role-brand-scoped"
+                  className="text-sm font-medium cursor-pointer"
+                >
+                  Restrict to assigned manufacturer (brand-scoped)
+                </Label>
+                <span className="text-xs text-muted-foreground">
+                  Limit users with this role to products, claims, and documents belonging to their assigned OEM brand.
+                </span>
+              </div>
+              <Switch
+                id="custom-role-brand-scoped"
+                checked={brandScoped}
+                onCheckedChange={setBrandScoped}
+              />
+            </div>
+
+            <Separator />
+
+            <div className="flex flex-col gap-2.5">
+              <div>
+                <Label>Module permissions matrix</Label>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Select the access level granted for each VezaOne Admin module.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                {MODULE_LABELS.map((mod) => (
+                  <div
+                    key={mod.key}
+                    className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <span className="text-sm font-medium text-foreground">
+                      {mod.label}
+                    </span>
+                    <PermissionSegmentedControl
+                      moduleLabel={mod.label}
+                      value={permissions[mod.key]}
+                      onChange={(next) =>
+                        setPermissions((prev) => ({
+                          ...prev,
+                          [mod.key]: next,
+                        }))
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit">Create role</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/* ==================== SUB-VIEW 1: GOVERNANCE USER EDITOR ==================== */
+
+function GovernanceUserEditor({
+  user,
+  roles,
+  manufacturers,
+  onBack,
+  onSave,
+  onDelete,
+}: {
+  user: GovernanceUserRecord
+  roles: RolePermissionRecord[]
+  manufacturers: ManufacturerRecord[]
+  onBack: () => void
+  onSave: (updated: GovernanceUserRecord) => void
+  onDelete: (id: string) => void
+}) {
+  const [draft, setDraft] = React.useState<GovernanceUserRecord>(user)
+
+  React.useEffect(() => {
+    setDraft(user)
+  }, [user])
+
+  const selectedRoleRecord = React.useMemo(
+    () => roles.find((r) => r.role === draft.role) ?? null,
+    [roles, draft.role]
+  )
+  const isBrandScoped = selectedRoleRecord?.brandScoped ?? false
+
+  function handleSave(e: React.FormEvent) {
+    e.preventDefault()
+    if (!draft.name.trim() || !draft.email.trim()) {
+      toast.error("Enter both name and email")
+      return
+    }
+    onSave({
+      ...draft,
+      name: draft.name.trim(),
+      email: draft.email.trim(),
+      scopedManufacturer: isBrandScoped
+        ? draft.scopedManufacturer === "All manufacturers"
+          ? manufacturers[0]?.name ?? "3M"
+          : draft.scopedManufacturer || manufacturers[0]?.name || "3M"
+        : "All manufacturers",
+    })
+  }
+
+  return (
+    <form onSubmit={handleSave} className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onBack}
+            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeftIcon className="size-4" />
+            <span>Back to access & governance</span>
+          </Button>
+          <div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
+              <span>{draft.id}</span>
+              <span aria-hidden="true">·</span>
+              <span>{draft.role}</span>
+              <span aria-hidden="true">·</span>
+              <span>{draft.status}</span>
+            </div>
+            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
+              {draft.name}
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="text-destructive hover:text-destructive whitespace-nowrap"
+              >
+                <Trash2Icon className="size-4" />
+                <span>Remove</span>
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Remove user access?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This immediately revokes portal access for {draft.name} ({draft.email}).
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={() => onDelete(draft.id)}>
+                  Remove user
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          <Button type="button" variant="outline" size="sm" onClick={onBack}>
+            Discard
+          </Button>
+          <Button type="submit" size="sm" className="whitespace-nowrap">
+            <SaveIcon className="size-4" />
+            <span>Save changes</span>
+          </Button>
+        </div>
+      </div>
+
+      <Card className="shadow-none max-w-3xl">
+        <CardHeader>
+          <CardTitle className="font-heading text-base font-semibold">
+            User role & scope
+          </CardTitle>
+          <CardDescription>
+            Configure administrative privileges and manufacturer-level scoping for brand-scoped roles.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="usr-name">Full name</Label>
+              <Input
+                id="usr-name"
+                value={draft.name}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, name: e.target.value }))
+                }
+                required
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="usr-email">Email address</Label>
+              <Input
+                id="usr-email"
+                value={draft.email}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, email: e.target.value }))
+                }
+                required
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="flex flex-col gap-2">
+              <Label>Role</Label>
+              <Select
+                value={draft.role}
+                onValueChange={(v) => {
+                  const nextRole = v as AdminRoleName
+                  const nextRec = roles.find((r) => r.role === nextRole)
+                  const nextScoped = nextRec?.brandScoped ?? false
+                  setDraft((prev) => ({
+                    ...prev,
+                    role: nextRole,
+                    scopedManufacturer: nextScoped
+                      ? prev.scopedManufacturer === "All manufacturers"
+                        ? manufacturers[0]?.name ?? "3M"
+                        : prev.scopedManufacturer
+                      : "All manufacturers",
+                  }))
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {roles.map((r) => (
+                    <SelectItem key={r.id} value={r.role}>
+                      {r.role}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label>Manufacturer scope</Label>
+              <Select
+                value={draft.scopedManufacturer}
+                disabled={!isBrandScoped}
+                onValueChange={(v) =>
+                  setDraft((prev) => ({ ...prev, scopedManufacturer: v }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="All manufacturers">
+                    All manufacturers
+                  </SelectItem>
+                  {manufacturers.map((m) => (
+                    <SelectItem key={m.id} value={m.name}>
+                      {m.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label>Account status</Label>
+              <Select
+                value={draft.status}
+                onValueChange={(v) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    status: v as GovernanceUserRecord["status"],
+                  }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Active">Active</SelectItem>
+                  <SelectItem value="Invited">Invited</SelectItem>
+                  <SelectItem value="Suspended">Suspended</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </form>
+  )
+}
+
+/* ==================== SUB-VIEW 2: ROLE PERMISSIONS EDITOR ==================== */
+
+function RolePermissionsEditor({
+  roleRecord,
+  existingRoleNames,
+  onBack,
+  onSave,
+  onDelete,
+}: {
+  roleRecord: RolePermissionRecord
+  existingRoleNames: string[]
+  onBack: () => void
+  onSave: (updated: RolePermissionRecord) => void
+  onDelete?: () => void
+}) {
+  const [draft, setDraft] = React.useState<RolePermissionRecord>(roleRecord)
+
+  React.useEffect(() => {
+    setDraft(roleRecord)
+  }, [roleRecord])
+
+  function handleSave(e: React.FormEvent) {
+    e.preventDefault()
+    const trimmed = draft.role.trim()
+    if (!trimmed) {
+      toast.error("Enter a role name")
+      return
+    }
+    if (
+      existingRoleNames.some(
+        (existing) => existing.toLowerCase() === trimmed.toLowerCase()
+      )
+    ) {
+      toast.error(`A role named "${trimmed}" already exists`)
+      return
+    }
+    onSave({ ...draft, role: trimmed })
+  }
+
+  return (
+    <form onSubmit={handleSave} className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onBack}
+            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeftIcon className="size-4" />
+            <span>Back to access & governance</span>
+          </Button>
+          <div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
+              <span>{draft.id}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {draft.memberCount} assigned account
+                {draft.memberCount === 1 ? "" : "s"}
+              </span>
+              {draft.isCustom ? (
+                <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 font-sans text-[11px] font-medium leading-none text-muted-foreground">
+                  Custom
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded border border-border bg-muted/60 px-1.5 py-0.5 font-sans text-[11px] font-medium leading-none text-muted-foreground">
+                  <LockIcon className="size-2.5" />
+                  System role
+                </span>
+              )}
+            </div>
+            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
+              {draft.role} permissions
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {draft.isCustom && onDelete && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-destructive hover:text-destructive whitespace-nowrap"
+                >
+                  <Trash2Icon className="size-4" />
+                  <span>Delete role</span>
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete {draft.role}?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This removes the custom role from VezaOne Admin. Any users currently assigned to this role will fall back to Content Editor.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction onClick={onDelete}>
+                    Delete role
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
+
+          <Button type="button" variant="outline" size="sm" onClick={onBack}>
+            Discard
+          </Button>
+          <Button type="submit" size="sm" className="whitespace-nowrap">
+            <SaveIcon className="size-4" />
+            <span>Save changes</span>
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-6 max-w-4xl">
+        {draft.isCustom && (
+          <Card className="shadow-none">
+            <CardHeader>
+              <CardTitle className="font-heading text-base font-semibold">
+                Role identity & scope
+              </CardTitle>
+              <CardDescription>
+                Edit the custom role name, responsibilities summary, and brand-scoping policy.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="edit-role-name">Role name</Label>
+                <Input
+                  id="edit-role-name"
+                  value={draft.role}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, role: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="edit-role-desc">Role description</Label>
+                <Textarea
+                  id="edit-role-desc"
+                  rows={2}
+                  value={draft.description}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      description: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+
+              <div className="flex items-start justify-between gap-4 rounded-md border p-3.5">
+                <div className="flex flex-col gap-0.5">
+                  <Label
+                    htmlFor="edit-role-brand-scoped"
+                    className="text-sm font-medium cursor-pointer"
+                  >
+                    Restrict to assigned manufacturer (brand-scoped)
+                  </Label>
+                  <span className="text-xs text-muted-foreground">
+                    Limit users with this role to their assigned OEM brand.
+                  </span>
+                </div>
+                <Switch
+                  id="edit-role-brand-scoped"
+                  checked={draft.brandScoped}
+                  onCheckedChange={(checked) =>
+                    setDraft((prev) => ({ ...prev, brandScoped: checked }))
+                  }
+                />
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        <Card className="shadow-none">
+          <CardHeader>
+            <CardTitle className="font-heading text-base font-semibold">
+              Module access matrix
+            </CardTitle>
+            <CardDescription>{draft.description}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {MODULE_LABELS.map((mod) => (
+              <div
+                key={mod.key}
+                className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <span className="text-sm font-medium text-foreground">
+                  {mod.label}
+                </span>
+                <PermissionSegmentedControl
+                  moduleLabel={mod.label}
+                  value={draft.permissions[mod.key]}
+                  onChange={(next) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      permissions: {
+                        ...prev.permissions,
+                        [mod.key]: next,
+                      },
+                    }))
+                  }
+                />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    </form>
+  )
+}
+
+/* ==================== SUB-VIEW 3: AUDIT EVENT INSPECTOR ==================== */
+
+function AuditEventInspector({
+  event,
+  onBack,
+}: {
+  event: AuditEventRecord
+  onBack: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2 border-b pb-5">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onBack}
+          className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeftIcon className="size-4" />
+          <span>Back to audit log</span>
+        </Button>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
+          <span>{event.id}</span>
+          <span aria-hidden="true">·</span>
+          <span>{event.category}</span>
+          <span aria-hidden="true">·</span>
+          <span>{event.timestamp}</span>
+        </div>
+        <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
+          {event.action}
+        </h1>
+      </div>
+
+      <Card className="shadow-none max-w-3xl">
+        <CardHeader>
+          <CardTitle className="font-heading text-base font-semibold">
+            Event summary & metadata
+          </CardTitle>
+          <CardDescription>
+            Immutable audit record captured by VezaOne governance logging.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-sm">
+            <div>
+              <p className="text-xs text-muted-foreground">Actor</p>
+              <p className="font-medium mt-0.5">
+                {event.actor} ({event.actorRole})
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Target resource</p>
+              <p className="font-medium mt-0.5">{event.target}</p>
+            </div>
+          </div>
+
+          <Separator />
+
+          <div>
+            <p className="text-xs text-muted-foreground">Change summary</p>
+            <p className="text-sm mt-1">{event.summary}</p>
+          </div>
+
+          <Separator />
+
+          <div className="flex flex-col gap-2">
+            <p className="text-xs text-muted-foreground">Recorded fields</p>
+            <div className="rounded-md border bg-muted/25 divide-y divide-border">
+              {Object.entries(event.metadata).map(([k, v]) => (
+                <div
+                  key={k}
+                  className="flex flex-col gap-1 px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <span className="font-mono text-muted-foreground">{k}</span>
+                  <span className="font-mono text-foreground">{v}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+/* ==================== SUB-VIEW 4: VERIFICATION STANDARD EDITOR ==================== */
+
+function VerificationStandardEditor({
+  standard,
+  onBack,
+  onSave,
+}: {
+  standard: VerificationStandardRecord
+  onBack: () => void
+  onSave: (updated: VerificationStandardRecord) => void
+}) {
+  const [draft, setDraft] =
+    React.useState<VerificationStandardRecord>(standard)
+
+  React.useEffect(() => {
+    setDraft(standard)
+  }, [standard])
+
+  function handleSave(e: React.FormEvent) {
+    e.preventDefault()
+    onSave({ ...draft, updatedAt: "Just now" })
+  }
+
+  return (
+    <form onSubmit={handleSave} className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onBack}
+            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeftIcon className="size-4" />
+            <span>Back to system & legal</span>
+          </Button>
+          <div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
+              <span>{draft.id}</span>
+              <span aria-hidden="true">·</span>
+              <span>{draft.region}</span>
+            </div>
+            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
+              {draft.code}
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <Button type="button" variant="outline" size="sm" onClick={onBack}>
+            Discard
+          </Button>
+          <Button type="submit" size="sm" className="whitespace-nowrap">
+            <SaveIcon className="size-4" />
+            <span>Save changes</span>
+          </Button>
+        </div>
+      </div>
+
+      <Card className="shadow-none max-w-3xl">
+        <CardHeader>
+          <CardTitle className="font-heading text-base font-semibold flex items-center gap-2">
+            <CheckCircle2Icon className="size-4 text-muted-foreground" />
+            Standard verification requirements
+          </CardTitle>
+          <CardDescription>
+            Document proof and compliance rules applied when verifying PPE certificates.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="std-code">Standard code</Label>
+              <Input
+                id="std-code"
+                value={draft.code}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, code: e.target.value }))
+                }
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="std-region">Jurisdiction / region</Label>
+              <Input
+                id="std-region"
+                value={draft.region}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, region: e.target.value }))
+                }
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="std-desc">Verification checklist rule</Label>
+            <Textarea
+              id="std-desc"
+              rows={3}
+              value={draft.description}
+              onChange={(e) =>
+                setDraft((prev) => ({ ...prev, description: e.target.value }))
+              }
+            />
+          </div>
+
+          <div className="flex flex-col gap-2 max-w-xs">
+            <Label>Standard status</Label>
+            <Select
+              value={draft.status}
+              onValueChange={(v) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  status: v as VerificationStandardRecord["status"],
+                }))
+              }
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Active">Active</SelectItem>
+                <SelectItem value="Under review">Under review</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+    </form>
+  )
+}

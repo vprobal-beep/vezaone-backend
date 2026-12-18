@@ -32,17 +32,39 @@ import {
 
 type StewardshipTab = "all" | "oem" | "vezaone"
 
-export function CatalogSpecsView() {
-  const [products, setProducts] = React.useState<VezaOneProduct[]>(
-    INITIAL_VEZAONE_PRODUCTS
-  )
+interface CatalogSpecsViewProps {
+  products?: VezaOneProduct[]
+  setProducts?: React.Dispatch<React.SetStateAction<VezaOneProduct[]>>
+  initialEditingProductId?: string | null
+  onClearInitialEditingProductId?: () => void
+}
+
+export function CatalogSpecsView({
+  products: controlledProducts,
+  setProducts: controlledSetProducts,
+  initialEditingProductId,
+  onClearInitialEditingProductId,
+}: CatalogSpecsViewProps = {}) {
+  const [internalProducts, setInternalProducts] = React.useState<
+    VezaOneProduct[]
+  >(INITIAL_VEZAONE_PRODUCTS)
+  const products = controlledProducts ?? internalProducts
+  const setProducts = controlledSetProducts ?? setInternalProducts
+
   const [editingProductId, setEditingProductId] = React.useState<string | null>(
-    null
+    initialEditingProductId ?? null
   )
   const [activeTab, setActiveTab] = React.useState<StewardshipTab>("all")
   const [categoryFilter, setCategoryFilter] = React.useState<string>("all")
   const [standardFilter, setStandardFilter] = React.useState<string>("all")
   const [createOpen, setCreateOpen] = React.useState(false)
+
+  React.useEffect(() => {
+    if (initialEditingProductId) {
+      setEditingProductId(initialEditingProductId)
+      onClearInitialEditingProductId?.()
+    }
+  }, [initialEditingProductId, onClearInitialEditingProductId])
 
   const editingProduct = React.useMemo(
     () => products.find((p) => p.id === editingProductId) ?? null,
@@ -104,9 +126,16 @@ export function CatalogSpecsView() {
       className: "whitespace-normal",
       render: (row) => (
         <div className="flex flex-col">
-          <span className="text-sm font-medium text-foreground">
-            {row.manufacturer} · {row.name}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium text-foreground">
+              {row.manufacturer} · {row.name}
+            </span>
+            {row.featured && (
+              <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
+                Featured
+              </span>
+            )}
+          </div>
           <span className="text-xs text-muted-foreground">
             Model: {row.model}
             <span className="xl:hidden font-mono"> · SKU: {row.sku}</span>
@@ -295,8 +324,15 @@ export function CatalogSpecsView() {
         renderMobileRow={(row) => (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-col gap-1 min-w-0">
-              <div className="text-sm font-medium text-foreground">
-                {row.manufacturer} · {row.name}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium text-foreground">
+                  {row.manufacturer} · {row.name}
+                </span>
+                {row.featured && (
+                  <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
+                    Featured
+                  </span>
+                )}
               </div>
               <div className="text-xs text-muted-foreground">
                 <span>Model: {row.model}</span>

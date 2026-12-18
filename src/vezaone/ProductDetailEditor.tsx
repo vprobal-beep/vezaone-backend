@@ -656,6 +656,29 @@ export function ProductDetailEditor({
               </Card>
 
               <Card className="shadow-none">
+                <CardContent className="pt-6 flex items-center justify-between gap-4">
+                  <div className="flex flex-col gap-0.5">
+                    <Label
+                      htmlFor="det-featured-homepage"
+                      className="text-sm font-medium cursor-pointer"
+                    >
+                      Featured on homepage
+                    </Label>
+                    <span className="text-xs text-muted-foreground">
+                      Highlight this product in the Featured Products section on the VezaOne homepage.
+                    </span>
+                  </div>
+                  <Switch
+                    id="det-featured-homepage"
+                    checked={Boolean(draft.featured)}
+                    onCheckedChange={(checked) =>
+                      setDraft((prev) => ({ ...prev, featured: checked }))
+                    }
+                  />
+                </CardContent>
+              </Card>
+
+              <Card className="shadow-none">
                 <CardHeader>
                   <CardTitle className="font-heading text-base font-semibold">
                     Key Features

@@ -113,6 +113,7 @@ export interface VezaOneProduct extends Record<string, unknown> {
   standards: string[]
   stewardship: StewardshipType
   lifecycle: ProductLifecycleStatus
+  featured: boolean
   updatedAt: string
   summary: string
   keyFeatures: string[]
@@ -210,6 +211,7 @@ export function createDefaultProductDetail(
   standards: string[]
 ): Pick<
   VezaOneProduct,
+  | "featured"
   | "industries"
   | "summary"
   | "keyFeatures"
@@ -224,6 +226,7 @@ export function createDefaultProductDetail(
   | "trainingCourses"
 > {
   return {
+    featured: false,
     industries: ["Manufacturing", "Construction"],
     summary: `Industrial ${productType.toLowerCase()} engineered for workplace compliance and durability in ${category.toLowerCase()}.`,
     keyFeatures: [
@@ -320,6 +323,7 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     standards: ["ANSI", "EN"],
     stewardship: "OEM Managed",
     lifecycle: "Active",
+    featured: true,
     updatedAt: "12 Sep 2026",
     summary:
       "The 3M SecureFit X5000 safety helmet features a ventilated shell, a 4-point suspension with Pressure Diffusion Technology, and a patented chin strap selector to switch between EN 12492 and EN 397 standards.",
@@ -642,6 +646,7 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
       "ANSI",
       "EN",
     ]),
+    featured: true,
   },
   {
     id: "PRD-004",
@@ -732,6 +737,7 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     lifecycle: "Active",
     updatedAt: "Nov 15, 2026",
     ...createDefaultProductDetail("Eye Protection", "Safety Glasses", ["EN"]),
+    featured: true,
   },
   {
     id: "PRD-010",

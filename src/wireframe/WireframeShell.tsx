@@ -227,13 +227,14 @@ export function WireframeShell({
               <SidebarGroup key={groupName}>
                 <SidebarGroupLabel>{groupName}</SidebarGroupLabel>
                 <SidebarGroupContent>
-                  <SidebarMenu>
+                  <SidebarMenu className="gap-1">
                     {items.map((item) => (
                       <SidebarMenuItem key={item.id}>
                         <SidebarMenuButton
                           isActive={activeNavId === item.id}
                           tooltip={item.label}
                           onClick={() => onSelectNav(item.id)}
+                          className="text-muted-foreground hover:text-foreground data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:font-medium data-[active=true]:shadow-xs data-[active=true]:hover:bg-sidebar-primary/90 data-[active=true]:hover:text-sidebar-primary-foreground transition-colors"
                         >
                           <item.icon />
                           <span>{item.label}</span>

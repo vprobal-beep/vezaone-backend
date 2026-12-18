@@ -27,7 +27,35 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { CatalogSpecsView } from "@/src/vezaone/CatalogSpecsView"
-import { SkeletonPlaceholder } from "@/src/vezaone/SkeletonPlaceholder"
+import {
+  INITIAL_VEZAONE_PRODUCTS,
+  type VezaOneProduct,
+} from "@/src/vezaone/catalog-data"
+import { DashboardView } from "@/src/vezaone/DashboardView"
+import { DocumentsTrainingView } from "@/src/vezaone/DocumentsTrainingView"
+import {
+  EnterpriseApiView,
+  type EnterpriseTab,
+} from "@/src/vezaone/EnterpriseApiView"
+import {
+  INITIAL_BUSINESS_ACCOUNTS,
+  INITIAL_BUSINESS_REGISTRATIONS,
+  type BusinessAccountRecord,
+  type BusinessRegistrationRecord,
+} from "@/src/vezaone/enterprise-data"
+import { GovernanceView } from "@/src/vezaone/GovernanceView"
+import { ManufacturersClaimsView } from "@/src/vezaone/ManufacturersClaimsView"
+import {
+  INITIAL_BRAND_CLAIMS,
+  INITIAL_MANUFACTURERS,
+  type BrandClaimRecord,
+  type ManufacturerRecord,
+} from "@/src/vezaone/manufacturers-data"
+import {
+  INITIAL_TAXONOMY_INDUSTRIES,
+  type TaxonomyIndustry,
+} from "@/src/vezaone/taxonomy-data"
+import { TaxonomyView } from "@/src/vezaone/TaxonomyView"
 import {
   AuthScreen,
   WireframeShell,
@@ -80,43 +108,6 @@ const INITIAL_ALERTS: HeaderAlert[] = [
   },
 ]
 
-const SECTION_META: Record<
-  BackendSectionId,
-  { title: string; scope: string }
-> = {
-  dashboard: {
-    title: "Dashboard",
-    scope:
-      "Placeholder — to be built once all core backend modules are completed.",
-  },
-  catalog: {
-    title: "Catalog & Specs",
-    scope:
-      "Products, SKUs, Variants/Configurations, Spare Parts & Compatibility, VezaOne Managed vs. OEM Managed.",
-  },
-  taxonomy: {
-    title: "Taxonomy",
-    scope: "18 Categories, Subcategories, and 11 Industries.",
-  },
-  manufacturers: {
-    title: "Manufacturers & Claims",
-    scope: "OEM Directory, Profile Claims Queue, and Verification Standards.",
-  },
-  documents: {
-    title: "Documents & Training",
-    scope: "Datasheets, Manuals, Certifications, and Safety Courses.",
-  },
-  enterprise: {
-    title: "Enterprise & API",
-    scope: "Business Accounts, API Keys, Procurement Sync & Bulk Export Jobs.",
-  },
-  governance: {
-    title: "Access & Governance",
-    scope:
-      "Admin/Curator/OEM Users, Role Permissions Matrix, Audit Log, and Settings.",
-  },
-}
-
 const NAV_ITEMS: NavItemConfig[] = [
   {
     id: "dashboard",
@@ -165,10 +156,73 @@ const NAV_ITEMS: NavItemConfig[] = [
 export default function App() {
   const [theme] = React.useState<WireframeTheme>("light")
   const [activeSection, setActiveSection] =
-    React.useState<BackendSectionId>("catalog")
+    React.useState<BackendSectionId>("dashboard")
   const [signedOutGate, setSignedOutGate] = React.useState(false)
   const [alerts, setAlerts] = React.useState<HeaderAlert[]>(INITIAL_ALERTS)
   const [alertsOpen, setAlertsOpen] = React.useState(false)
+
+  // Shared live state across modules
+  const [products, setProducts] = React.useState<VezaOneProduct[]>(
+    INITIAL_VEZAONE_PRODUCTS
+  )
+  const [industries, setIndustries] = React.useState<TaxonomyIndustry[]>(
+    INITIAL_TAXONOMY_INDUSTRIES
+  )
+  const [manufacturers, setManufacturers] = React.useState<
+    ManufacturerRecord[]
+  >(INITIAL_MANUFACTURERS)
+  const [claims, setClaims] =
+    React.useState<BrandClaimRecord[]>(INITIAL_BRAND_CLAIMS)
+  const [businessAccounts, setBusinessAccounts] = React.useState<
+    BusinessAccountRecord[]
+  >(INITIAL_BUSINESS_ACCOUNTS)
+  const [businessRegistrations, setBusinessRegistrations] = React.useState<
+    BusinessRegistrationRecord[]
+  >(INITIAL_BUSINESS_REGISTRATIONS)
+
+  const activeIndustryNames = React.useMemo(
+    () =>
+      industries.filter((i) => i.status === "Active").map((i) => i.name),
+    [industries]
+  )
+
+  // Cross-module drill-down jump targets
+  const [jumpProductId, setJumpProductId] = React.useState<string | null>(null)
+  const [jumpClaimId, setJumpClaimId] = React.useState<string | null>(null)
+  const [jumpRegistrationId, setJumpRegistrationId] = React.useState<
+    string | null
+  >(null)
+  const [jumpEnterpriseTab, setJumpEnterpriseTab] =
+    React.useState<EnterpriseTab | null>(null)
+
+  const handleOpenProduct = React.useCallback((productId: string) => {
+    setJumpProductId(productId)
+    setActiveSection("catalog")
+  }, [])
+
+  const handleOpenClaim = React.useCallback((claimId: string) => {
+    setJumpClaimId(claimId)
+    setActiveSection("manufacturers")
+  }, [])
+
+  const handleOpenRegistration = React.useCallback((registrationId: string) => {
+    setJumpRegistrationId(registrationId)
+    setJumpEnterpriseTab("registrations")
+    setActiveSection("enterprise")
+  }, [])
+
+  const handleNavigateRegistrations = React.useCallback(() => {
+    setJumpRegistrationId(null)
+    setJumpEnterpriseTab("registrations")
+    setActiveSection("enterprise")
+  }, [])
+
+  const clearJumpProduct = React.useCallback(() => setJumpProductId(null), [])
+  const clearJumpClaim = React.useCallback(() => setJumpClaimId(null), [])
+  const clearEnterpriseJump = React.useCallback(() => {
+    setJumpRegistrationId(null)
+    setJumpEnterpriseTab(null)
+  }, [])
 
   React.useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark")
@@ -200,8 +254,6 @@ export default function App() {
       </div>
     )
   }
-
-  const currentMeta = SECTION_META[activeSection]
 
   return (
     <WireframeShell
@@ -332,13 +384,58 @@ export default function App() {
         },
       ]}
     >
-      {activeSection === "catalog" ? (
-        <CatalogSpecsView />
-      ) : (
-        <SkeletonPlaceholder
-          sectionTitle={currentMeta.title}
-          sectionScope={currentMeta.scope}
+      {activeSection === "dashboard" ? (
+        <DashboardView
+          products={products}
+          setProducts={setProducts}
+          manufacturers={manufacturers}
+          claims={claims}
+          registrations={businessRegistrations}
+          onOpenProduct={handleOpenProduct}
+          onOpenClaim={handleOpenClaim}
+          onOpenRegistration={handleOpenRegistration}
+          onNavigateCatalog={() => setActiveSection("catalog")}
+          onNavigateManufacturers={() => setActiveSection("manufacturers")}
+          onNavigateRegistrations={handleNavigateRegistrations}
         />
+      ) : activeSection === "catalog" ? (
+        <CatalogSpecsView
+          products={products}
+          setProducts={setProducts}
+          initialEditingProductId={jumpProductId}
+          onClearInitialEditingProductId={clearJumpProduct}
+        />
+      ) : activeSection === "taxonomy" ? (
+        <TaxonomyView industries={industries} setIndustries={setIndustries} />
+      ) : activeSection === "manufacturers" ? (
+        <ManufacturersClaimsView
+          manufacturers={manufacturers}
+          setManufacturers={setManufacturers}
+          claims={claims}
+          setClaims={setClaims}
+          products={products}
+          initialClaimId={jumpClaimId}
+          onClearInitialClaimId={clearJumpClaim}
+          onOpenProduct={handleOpenProduct}
+        />
+      ) : activeSection === "documents" ? (
+        <DocumentsTrainingView
+          products={products}
+          onOpenProduct={handleOpenProduct}
+        />
+      ) : activeSection === "enterprise" ? (
+        <EnterpriseApiView
+          accounts={businessAccounts}
+          setAccounts={setBusinessAccounts}
+          registrations={businessRegistrations}
+          setRegistrations={setBusinessRegistrations}
+          activeIndustries={activeIndustryNames}
+          initialRegistrationId={jumpRegistrationId}
+          initialTab={jumpEnterpriseTab}
+          onClearInitialNavigation={clearEnterpriseJump}
+        />
+      ) : (
+        <GovernanceView manufacturers={manufacturers} />
       )}
     </WireframeShell>
   )
