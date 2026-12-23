@@ -1,30 +1,19 @@
 import * as React from "react"
 import {
-  ArrowLeftIcon,
   CheckCircle2Icon,
   ExternalLinkIcon,
   HistoryIcon,
   LockIcon,
   PlusIcon,
   SaveIcon,
-  SearchIcon,
   ShieldCheckIcon,
-  SlidersHorizontalIcon,
   Trash2Icon,
   UserIcon,
-  XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
@@ -54,7 +43,13 @@ import {
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  TabCount,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { MetricStrip, RecordDialog, type MetricItem } from "@/src/wireframe"
 import type { ManufacturerRecord } from "@/src/vezaone/manufacturers-data"
@@ -71,16 +66,26 @@ import {
   type GovernanceUserRecord,
   type LegalDocLinkRecord,
   type PermissionLevel,
+  type RoleGroup,
   type RolePermissionRecord,
   type ServiceHealthStatus,
   type SystemIndicatorRecord,
   type VerificationStandardRecord,
 } from "@/src/vezaone/governance-data"
+import { ConfirmRemoveContent } from "@/src/vezaone/ConfirmRemoveDialog"
+import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
+import {
+  FilterSelect,
+  TableFilterToolbar,
+} from "@/src/vezaone/TableFilterToolbar"
 
-type GovernanceTab = "users" | "roles" | "audit" | "system"
+export type GovernanceTab = "users" | "roles" | "audit" | "system"
 
 interface GovernanceViewProps {
   manufacturers: ManufacturerRecord[]
+  initialTab?: GovernanceTab | null
+  onClearInitialTab?: () => void
 }
 
 const MODULE_LABELS: {
@@ -89,9 +94,9 @@ const MODULE_LABELS: {
 }[] = [
   { key: "catalog", label: "Catalog & Specs" },
   { key: "taxonomy", label: "Taxonomy" },
-  { key: "manufacturers", label: "Manufacturers & Claims" },
+  { key: "manufacturers", label: "OEMs" },
   { key: "documents", label: "Documents & Training" },
-  { key: "enterprise", label: "Enterprise & API" },
+  { key: "enterprise", label: "API Management" },
   { key: "governance", label: "Access & Governance" },
 ]
 
@@ -99,8 +104,24 @@ const PERMISSION_LEVELS: PermissionLevel[] = [
   "No access",
   "Read only",
   "Edit only",
+  "Edit own profile",
   "Full access",
+  "Full access (own brand)",
 ]
+
+const ROLE_GROUP_META: Record<
+  RoleGroup,
+  { title: string; subtitle: string }
+> = {
+  backend: {
+    title: "Backend users",
+    subtitle: "Internal VezaOne staff with platform-wide access",
+  },
+  oem: {
+    title: "OEM partner",
+    subtitle: "External OEM accounts scoped strictly to their assigned brand",
+  },
+}
 
 const DEFAULT_CUSTOM_PERMISSIONS: RolePermissionRecord["permissions"] = {
   catalog: "Read only",
@@ -112,40 +133,10 @@ const DEFAULT_CUSTOM_PERMISSIONS: RolePermissionRecord["permissions"] = {
 }
 
 function GovStatusBadge({ status }: { status: string }) {
-  if (status === "Active" || status === "Operational") {
-    return (
-      <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium leading-none text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-400 whitespace-nowrap">
-        {status}
-      </span>
-    )
-  }
-  if (
-    status === "Invited" ||
-    status === "Degraded" ||
-    status === "Maintenance" ||
-    status === "Under review"
-  ) {
-    return (
-      <span className="inline-flex items-center rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium leading-none text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-400 whitespace-nowrap">
-        {status}
-      </span>
-    )
-  }
-  if (status === "Suspended") {
-    return (
-      <span className="inline-flex items-center rounded border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium leading-none text-destructive whitespace-nowrap">
-        {status}
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex items-center rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
-      {status}
-    </span>
-  )
+  return <StatusIndicator status={status} />
 }
 
-function PermissionSegmentedControl({
+function PermissionLevelSelect({
   value,
   onChange,
   moduleLabel,
@@ -155,35 +146,42 @@ function PermissionSegmentedControl({
   moduleLabel: string
 }) {
   return (
-    <div
-      role="group"
-      aria-label={`${moduleLabel} permission`}
-      className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:inline-flex sm:flex-nowrap sm:items-center"
+    <Select
+      value={value}
+      onValueChange={(next) => onChange(next as PermissionLevel)}
     >
-      {PERMISSION_LEVELS.map((level) => {
-        const active = value === level
-        return (
-          <button
-            key={level}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(level)}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-              active
-                ? "bg-black text-white shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
+      <SelectTrigger
+        aria-label={`${moduleLabel} permission`}
+        className="w-full sm:w-56 shrink-0"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {PERMISSION_LEVELS.map((level) => (
+          <SelectItem key={level} value={level}>
             {level}
-          </button>
-        )
-      })}
-    </div>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 
-export function GovernanceView({ manufacturers }: GovernanceViewProps) {
-  const [activeTab, setActiveTab] = React.useState<GovernanceTab>("users")
+export function GovernanceView({
+  manufacturers,
+  initialTab,
+  onClearInitialTab,
+}: GovernanceViewProps) {
+  const [activeTab, setActiveTab] = React.useState<GovernanceTab>(
+    initialTab ?? "users"
+  )
+
+  React.useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab)
+      onClearInitialTab?.()
+    }
+  }, [initialTab, onClearInitialTab])
   const [users, setUsers] = React.useState<GovernanceUserRecord[]>(
     INITIAL_GOVERNANCE_USERS
   )
@@ -214,6 +212,8 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
   // Filters
   const [userSearch, setUserSearch] = React.useState("")
   const [userRoleFilter, setUserRoleFilter] = React.useState<string>("all")
+  const [userManufacturerFilter, setUserManufacturerFilter] =
+    React.useState<string>("all")
 
   const [auditSearch, setAuditSearch] = React.useState("")
   const [auditCategoryFilter, setAuditCategoryFilter] =
@@ -248,10 +248,31 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
     [standards, editingStandardId]
   )
 
+  const userManufacturerOptions = React.useMemo(() => {
+    const unique = new Set<string>()
+    for (const mfr of manufacturers) {
+      if (mfr.name.trim()) unique.add(mfr.name.trim())
+    }
+    for (const u of users) {
+      const scope = u.scopedManufacturer.trim()
+      if (scope && scope.toLowerCase() !== "all oems") {
+        unique.add(scope)
+      }
+    }
+    return Array.from(unique).sort((a, b) =>
+      a.localeCompare(b, undefined, { sensitivity: "base" })
+    )
+  }, [manufacturers, users])
+
   const filteredUsers = React.useMemo(() => {
     const q = userSearch.trim().toLowerCase()
     return users.filter((u) => {
       if (userRoleFilter !== "all" && u.role !== userRoleFilter) return false
+      if (
+        userManufacturerFilter !== "all" &&
+        u.scopedManufacturer !== userManufacturerFilter
+      )
+        return false
       if (!q) return true
       return (
         u.name.toLowerCase().includes(q) ||
@@ -259,7 +280,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
         u.scopedManufacturer.toLowerCase().includes(q)
       )
     })
-  }, [users, userSearch, userRoleFilter])
+  }, [users, userSearch, userRoleFilter, userManufacturerFilter])
 
   const filteredAudit = React.useMemo(() => {
     const q = auditSearch.trim().toLowerCase()
@@ -287,6 +308,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
       ? "Maintenance"
       : "Operational"
   const customRoleCount = roles.filter((r) => r.isCustom).length
+  const systemRoleCount = roles.length - customRoleCount
 
   const metrics: MetricItem[] = [
     {
@@ -301,7 +323,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
       value: roles.length,
       helper:
         customRoleCount > 0
-          ? `4 system · ${customRoleCount} custom role${customRoleCount === 1 ? "" : "s"}`
+          ? `${systemRoleCount} system · ${customRoleCount} custom role${customRoleCount === 1 ? "" : "s"}`
           : "Role-based module access profiles",
     },
     {
@@ -320,14 +342,20 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
 
   function handleCreateCustomRole(payload: {
     role: string
+    roleGroup: RoleGroup
     description: string
     brandScoped: boolean
     permissions: RolePermissionRecord["permissions"]
   }) {
-    const nextId = `ROLE-${String(roles.length + 1).padStart(2, "0")}`
+    const maxNum = roles.reduce((max, r) => {
+      const parsed = Number(r.id.replace("ROLE-", ""))
+      return Number.isFinite(parsed) ? Math.max(max, parsed) : max
+    }, 0)
+    const nextId = `ROLE-${String(maxNum + 1).padStart(2, "0")}`
     const created: RolePermissionRecord = {
       id: nextId,
       role: payload.role,
+      roleGroup: payload.roleGroup,
       description:
         payload.description.trim() ||
         "Custom governance role with tailored module access permissions.",
@@ -348,7 +376,8 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
         target: `Role: ${created.role} (${created.id})`,
         summary: `Created custom role "${created.role}" (${created.brandScoped ? "brand-scoped" : "platform-wide"}).`,
         metadata: {
-          scope: created.brandScoped ? "Brand-scoped" : "All manufacturers",
+          group: ROLE_GROUP_META[created.roleGroup].title,
+          scope: created.brandScoped ? "Brand-scoped" : "All OEMs",
           catalog: created.permissions.catalog,
           taxonomy: created.permissions.taxonomy,
           manufacturers: created.permissions.manufacturers,
@@ -374,7 +403,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
           ? {
               ...u,
               role: "Content Editor",
-              scopedManufacturer: "All manufacturers",
+              scopedManufacturer: "All OEMs",
             }
           : u
       )
@@ -501,7 +530,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
               target: `Role: ${updated.role}`,
               summary: `Updated module permissions for ${updated.role}.`,
               metadata: {
-                scope: updated.brandScoped ? "Brand-scoped" : "All manufacturers",
+                scope: updated.brandScoped ? "Brand-scoped" : "All OEMs",
                 catalog: updated.permissions.catalog,
                 manufacturers: updated.permissions.manufacturers,
                 enterprise: updated.permissions.enterprise,
@@ -551,13 +580,22 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
   return (
     <div className="flex flex-col gap-6">
       {/* 1. Page Header */}
-      <div>
-        <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
-          Access & Governance
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Control admin and OEM partner accounts, role-based module permissions, audit logs, and platform verification standards.
-        </p>
+      <div className="flex flex-col gap-2">
+        <WorkspaceBreadcrumb items={[{ label: "Access & Governance" }]} />
+        <div>
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="w-1 h-6 shrink-0 rounded-full bg-[var(--accent-yellow)]"
+            />
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              Access & Governance
+            </h1>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Control admin and OEM partner accounts, role-based module permissions, audit logs, and platform verification standards.
+          </p>
+        </div>
       </div>
 
       {/* 2. KPI Strip */}
@@ -569,16 +607,19 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
         onValueChange={(v) => setActiveTab(v as GovernanceTab)}
         className="w-full"
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList className="flex-wrap h-auto">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-[var(--border-subtle)]">
+          <TabsList className="flex-wrap h-auto w-auto border-b-0 -mb-px">
             <TabsTrigger value="users" className="whitespace-nowrap shrink-0">
-              Admin & OEM users ({users.length})
+              <span>Admin & OEM users</span>
+              <TabCount count={users.length} />
             </TabsTrigger>
             <TabsTrigger value="roles" className="whitespace-nowrap shrink-0">
-              Role permissions ({roles.length})
+              <span>Role permissions</span>
+              <TabCount count={roles.length} />
             </TabsTrigger>
             <TabsTrigger value="audit" className="whitespace-nowrap shrink-0">
-              Audit log ({auditEvents.length})
+              <span>Audit log</span>
+              <TabCount count={auditEvents.length} />
             </TabsTrigger>
             <TabsTrigger value="system" className="whitespace-nowrap shrink-0">
               System & legal
@@ -592,7 +633,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
                   ? setCreateRoleOpen(true)
                   : setInviteOpen(true)
               }
-              className="self-start sm:self-auto whitespace-nowrap shrink-0"
+              className="self-start sm:self-auto mb-2 whitespace-nowrap shrink-0"
             >
               <PlusIcon className="size-4" />
               {activeTab === "roles" ? "Create role" : "Invite user"}
@@ -601,60 +642,68 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
         </div>
 
         {/* TAB 1: ADMIN & OEM USERS */}
-        <TabsContent value="users" className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={userSearch}
-                onChange={(e) => setUserSearch(e.target.value)}
-                placeholder="Search name, email, or manufacturer..."
-                className="pl-9"
-              />
-            </div>
+        <TabsContent value="users" className="mt-4">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={userSearch}
+              onSearchChange={setUserSearch}
+              searchPlaceholder="Search name, email, or OEM..."
+              shownCount={filteredUsers.length}
+              totalCount={users.length}
+              hasActiveFilters={
+                Boolean(userSearch.trim()) ||
+                userRoleFilter !== "all" ||
+                userManufacturerFilter !== "all"
+              }
+              onReset={() => {
+                setUserSearch("")
+                setUserRoleFilter("all")
+                setUserManufacturerFilter("all")
+              }}
+              filters={
+                <>
+                  <FilterSelect
+                    label="Role"
+                    value={userRoleFilter}
+                    onValueChange={setUserRoleFilter}
+                    options={roles.map((r) => ({
+                      value: r.role,
+                      label: r.role,
+                    }))}
+                  />
+                  <FilterSelect
+                    label="OEM"
+                    value={userManufacturerFilter}
+                    onValueChange={setUserManufacturerFilter}
+                    options={userManufacturerOptions.map((mfr) => ({
+                      value: mfr,
+                      label: mfr,
+                    }))}
+                  />
+                </>
+              }
+            />
+            {filteredUsers.length === 0 ? (
+              <CardContent className="flex flex-col items-center justify-center py-14 text-center">
+                <p className="font-heading text-base font-medium">
+                  No users match the selected filters
+                </p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-md">
+                  Clear your search query or role filter to view all portal accounts.
+                </p>
+              </CardContent>
+            ) : (
+              <div>
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
+                  <div className="col-span-4">User</div>
+                  <div className="col-span-2">Role</div>
+                  <div className="col-span-3">OEM scope</div>
+                  <div className="col-span-1">Status</div>
+                  <div className="col-span-2 text-right" />
+                </div>
 
-            <Select value={userRoleFilter} onValueChange={setUserRoleFilter}>
-              <SelectTrigger className="w-full sm:w-48">
-                <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                <SelectValue placeholder="Role" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All roles</SelectItem>
-                {roles.map((r) => (
-                  <SelectItem key={r.id} value={r.role}>
-                    {r.role}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {(userSearch || userRoleFilter !== "all") && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setUserSearch("")
-                  setUserRoleFilter("all")
-                }}
-              >
-                <XIcon className="size-3.5" />
-                Reset
-              </Button>
-            )}
-          </div>
-
-          <Card className="shadow-none overflow-hidden">
-            <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
-              <div className="col-span-4">User</div>
-              <div className="col-span-2">Role</div>
-              <div className="col-span-3">Manufacturer scope</div>
-              <div className="col-span-1">Status</div>
-              <div className="col-span-2 text-right" />
-            </div>
-
-            <div className="divide-y divide-border">
-              {filteredUsers.map((user) => (
+                <div className="divide-y divide-border">
+                  {filteredUsers.map((user) => (
                 <div
                   key={user.id}
                   onClick={() => setEditingUserId(user.id)}
@@ -668,7 +717,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
                       <span className="text-sm font-medium text-foreground truncate">
                         {user.name}
                       </span>
-                      <span className="text-xs text-muted-foreground font-mono truncate">
+                      <span className="text-xs text-muted-foreground tabular-nums truncate">
                         {user.email}
                       </span>
                       <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
@@ -685,7 +734,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
                   </div>
 
                   <div className="hidden lg:flex lg:col-span-3 flex-col text-xs text-muted-foreground">
-                    <span className="text-foreground">
+                    <span className="text-sm text-foreground">
                       {user.scopedManufacturer}
                     </span>
                     <span>Last active: {user.lastActive}</span>
@@ -710,151 +759,176 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
                     </Button>
                   </div>
                 </div>
-              ))}
-            </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </Card>
         </TabsContent>
 
         {/* TAB 2: ROLE PERMISSIONS */}
-        <TabsContent value="roles" className="mt-4 flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {roles.map((roleRec) => (
-              <Card
-                key={roleRec.id}
-                onClick={() => setEditingRoleId(roleRec.id)}
-                className="shadow-none hover:bg-muted/20 transition-colors cursor-pointer"
-              >
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <CardTitle className="font-heading text-base font-semibold flex flex-wrap items-center gap-2">
-                        <ShieldCheckIcon className="size-4 text-muted-foreground shrink-0" />
-                        <span>{roleRec.role}</span>
-                        {roleRec.isCustom && (
-                          <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
-                            Custom
-                          </span>
-                        )}
-                      </CardTitle>
-                      <CardDescription className="mt-1">
-                        {roleRec.description}
-                      </CardDescription>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="whitespace-nowrap shrink-0"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setEditingRoleId(roleRec.id)
-                      }}
-                    >
-                      View details
-                    </Button>
+        <TabsContent value="roles" className="mt-4 flex flex-col gap-6">
+          {(["backend", "oem"] as RoleGroup[]).map((group, idx) => {
+            const groupRoles = roles.filter((r) => r.roleGroup === group)
+            const meta = ROLE_GROUP_META[group]
+            return (
+              <React.Fragment key={group}>
+                {idx > 0 && <Separator />}
+                <section className="flex flex-col gap-3">
+                  <div>
+                    <h2 className="font-heading text-base font-semibold text-foreground">
+                      {meta.title}
+                    </h2>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {meta.subtitle}
+                    </p>
                   </div>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-2">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {MODULE_LABELS.map((mod) => {
-                      const level = roleRec.permissions[mod.key]
-                      return (
-                        <div
-                          key={mod.key}
-                          className="flex items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5 text-xs"
+
+                  {groupRoles.length === 0 ? (
+                    <Card>
+                      <CardContent className="py-8 text-center text-xs text-muted-foreground">
+                        No roles assigned to this group yet.
+                      </CardContent>
+                    </Card>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                      {groupRoles.map((roleRec) => (
+                        <Card
+                          key={roleRec.id}
+                          onClick={() => setEditingRoleId(roleRec.id)}
+                          className="flex flex-col pb-0 transition-colors hover:border-[#BFD6FA] cursor-pointer"
                         >
-                          <span className="text-muted-foreground truncate">
-                            {mod.label}
-                          </span>
-                          <span
-                            className={`font-medium whitespace-nowrap ${
-                              level === "Full access"
-                                ? "text-foreground"
-                                : level === "No access"
-                                  ? "text-muted-foreground/60"
-                                  : "text-muted-foreground"
-                            }`}
-                          >
-                            {level}
-                          </span>
-                        </div>
-                      )
-                    })}
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground pt-1 tabular-nums">
-                    <span>
-                      {roleRec.memberCount} assigned account
-                      {roleRec.memberCount === 1 ? "" : "s"}
-                    </span>
-                    <span>
-                      {roleRec.brandScoped
-                        ? "Brand-scoped (assigned manufacturer)"
-                        : "Platform-wide scope"}
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                          <CardHeader className="pb-2">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <CardTitle className="font-heading text-base font-semibold flex flex-wrap items-center gap-2">
+                                  <ShieldCheckIcon className="size-4 text-[var(--blue)] shrink-0" />
+                                  <span>{roleRec.role}</span>
+                                  {roleRec.isCustom && (
+                                    <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[11px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
+                                      Custom
+                                    </span>
+                                  )}
+                                </CardTitle>
+                                <CardDescription className="mt-0.5">
+                                  {roleRec.description}
+                                </CardDescription>
+                              </div>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="whitespace-nowrap shrink-0"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setEditingRoleId(roleRec.id)
+                                }}
+                              >
+                                View details
+                              </Button>
+                            </div>
+                          </CardHeader>
+                          <CardContent className="flex-1 flex flex-col gap-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {MODULE_LABELS.map((mod) => {
+                                const level = roleRec.permissions[mod.key]
+                                const isFull =
+                                  level === "Full access" ||
+                                  level === "Full access (own brand)"
+                                return (
+                                  <div
+                                    key={mod.key}
+                                    className="flex items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5 text-xs min-w-0"
+                                  >
+                                    <span className="text-muted-foreground truncate">
+                                      {mod.label}
+                                    </span>
+                                    <span
+                                      className={`font-medium whitespace-nowrap shrink-0 ${
+                                        isFull
+                                          ? "text-foreground"
+                                          : level === "No access"
+                                            ? "text-muted-foreground/60"
+                                            : "text-muted-foreground"
+                                      }`}
+                                    >
+                                      {level}
+                                    </span>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          </CardContent>
+                          <div className="mt-auto border-t border-[var(--border-subtle)] bg-[var(--surface-tint)]/45 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                            <span>
+                              {roleRec.memberCount} assigned account
+                              {roleRec.memberCount === 1 ? "" : "s"}
+                            </span>
+                            <span>
+                              {roleRec.brandScoped
+                                ? "Brand-scoped (assigned OEM)"
+                                : "Platform-wide scope"}
+                            </span>
+                          </div>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </React.Fragment>
+            )
+          })}
         </TabsContent>
 
         {/* TAB 3: AUDIT LOG */}
-        <TabsContent value="audit" className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={auditSearch}
-                onChange={(e) => setAuditSearch(e.target.value)}
-                placeholder="Search actor, action, or target..."
-                className="pl-9"
-              />
-            </div>
+        <TabsContent value="audit" className="mt-4">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={auditSearch}
+              onSearchChange={setAuditSearch}
+              searchPlaceholder="Search actor, action, or target..."
+              shownCount={filteredAudit.length}
+              totalCount={auditEvents.length}
+              hasActiveFilters={Boolean(auditSearch.trim()) || auditCategoryFilter !== "all"}
+              onReset={() => {
+                setAuditSearch("")
+                setAuditCategoryFilter("all")
+              }}
+              filters={
+                <FilterSelect
+                  label="Category"
+                  value={auditCategoryFilter}
+                  onValueChange={setAuditCategoryFilter}
+                  options={[
+                    { value: "Lifecycle", label: "Lifecycle" },
+                    { value: "Stewardship", label: "Stewardship" },
+                    { value: "API", label: "API" },
+                    { value: "Governance", label: "Governance" },
+                  ]}
+                />
+              }
+            />
+            {filteredAudit.length === 0 ? (
+              <CardContent className="flex flex-col items-center justify-center py-14 text-center">
+                <p className="font-heading text-base font-medium">
+                  No audit events match the selected filters
+                </p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-md">
+                  Clear your search query or category filter to view the full audit trail.
+                </p>
+              </CardContent>
+            ) : (
+              <div>
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
+                  <div className="col-span-4">Action & target</div>
+                  <div className="col-span-2">Category</div>
+                  <div className="col-span-2">Actor</div>
+                  <div className="col-span-2">Timestamp</div>
+                  <div className="col-span-2 text-right" />
+                </div>
 
-            <Select
-              value={auditCategoryFilter}
-              onValueChange={setAuditCategoryFilter}
-            >
-              <SelectTrigger className="w-full sm:w-44">
-                <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                <SelectValue placeholder="Category" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All categories</SelectItem>
-                <SelectItem value="Lifecycle">Lifecycle</SelectItem>
-                <SelectItem value="Stewardship">Stewardship</SelectItem>
-                <SelectItem value="API">API</SelectItem>
-                <SelectItem value="Governance">Governance</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {(auditSearch || auditCategoryFilter !== "all") && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setAuditSearch("")
-                  setAuditCategoryFilter("all")
-                }}
-              >
-                <XIcon className="size-3.5" />
-                Reset
-              </Button>
-            )}
-          </div>
-
-          <Card className="shadow-none overflow-hidden">
-            <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
-              <div className="col-span-4">Action & target</div>
-              <div className="col-span-2">Category</div>
-              <div className="col-span-2">Actor</div>
-              <div className="col-span-2">Timestamp</div>
-              <div className="col-span-2 text-right" />
-            </div>
-
-            <div className="divide-y divide-border">
-              {filteredAudit.map((ev) => (
+                <div className="divide-y divide-border">
+                  {filteredAudit.map((ev) => (
                 <div
                   key={ev.id}
                   onClick={() => setInspectingAuditId(ev.id)}
@@ -882,13 +956,13 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
                   </div>
 
                   <div className="hidden lg:block lg:col-span-2">
-                    <span className="inline-flex items-center rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-medium leading-none text-muted-foreground">
+                    <span className="inline-flex items-center rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-normal leading-none text-muted-foreground">
                       {ev.category}
                     </span>
                   </div>
 
                   <div className="hidden lg:flex lg:col-span-2 flex-col text-xs">
-                    <span className="text-foreground font-medium">
+                    <span className="text-sm text-foreground font-medium">
                       {ev.actor}
                     </span>
                     <span className="text-muted-foreground">{ev.actorRole}</span>
@@ -913,15 +987,17 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
                     </Button>
                   </div>
                 </div>
-              ))}
-            </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </Card>
         </TabsContent>
 
         {/* TAB 4: SYSTEM & LEGAL */}
         <TabsContent value="system" className="mt-4 flex flex-col gap-6">
           {/* System Status Indicators */}
-          <Card className="shadow-none">
+          <Card className="pb-0 overflow-hidden">
             <CardHeader>
               <CardTitle className="font-heading text-base font-semibold">
                 System status indicators
@@ -930,11 +1006,11 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
                 Live service health shown on the VezaOne status page. Updating a service recalculates the header KPI.
               </CardDescription>
             </CardHeader>
-            <CardContent className="divide-y divide-border p-0">
+            <CardContent className="p-0 divide-y divide-border border-t">
               {indicators.map((ind) => (
                 <div
                   key={ind.id}
-                  className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex flex-col min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -945,7 +1021,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
                     </div>
                     <span className="text-xs text-muted-foreground mt-0.5">
                       {ind.region} · 30-day uptime{" "}
-                      <span className="font-mono tabular-nums">
+                      <span className="tabular-nums">
                         {ind.uptime}
                       </span>{" "}
                       — {ind.note}
@@ -982,7 +1058,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
           </Card>
 
           {/* Verification Standards */}
-          <Card className="shadow-none overflow-hidden">
+          <Card className="pb-0 overflow-hidden">
             <CardHeader>
               <CardTitle className="font-heading text-base font-semibold">
                 Verification standards
@@ -996,7 +1072,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
                 <div
                   key={std.id}
                   onClick={() => setEditingStandardId(std.id)}
-                  className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between hover:bg-muted/35 transition-colors cursor-pointer"
+                  className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between hover:bg-muted/35 transition-colors cursor-pointer"
                 >
                   <div className="flex flex-col min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1030,7 +1106,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
           </Card>
 
           {/* Documentation & Legal Links */}
-          <Card className="shadow-none">
+          <Card>
             <CardHeader>
               <CardTitle className="font-heading text-base font-semibold">
                 Documentation & legal links
@@ -1064,7 +1140,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
                         )
                       )
                     }
-                    className="flex-1 font-mono text-xs"
+                    className="flex-1 tabular-nums text-xs"
                   />
                   <Button
                     type="button"
@@ -1103,7 +1179,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
           name: "",
           email: "",
           role: roles[0]?.role ?? "OEM Partner",
-          scopedManufacturer: manufacturers[0]?.name ?? "All manufacturers",
+          scopedManufacturer: manufacturers[0]?.name ?? "All OEMs",
           status: "Invited",
           lastActive: "Invite pending",
         }}
@@ -1119,7 +1195,7 @@ export function GovernanceView({ manufacturers }: GovernanceViewProps) {
               ? values.scopedManufacturer.trim() ||
                 manufacturers[0]?.name ||
                 "3M"
-              : "All manufacturers",
+              : "All OEMs",
             status: "Invited",
             lastActive: "Invite pending",
           }
@@ -1168,12 +1244,14 @@ function CreateCustomRoleDialog({
   existingRoleNames: string[]
   onCreate: (payload: {
     role: string
+    roleGroup: RoleGroup
     description: string
     brandScoped: boolean
     permissions: RolePermissionRecord["permissions"]
   }) => void
 }) {
   const [roleName, setRoleName] = React.useState("")
+  const [roleGroup, setRoleGroup] = React.useState<RoleGroup>("backend")
   const [description, setDescription] = React.useState("")
   const [brandScoped, setBrandScoped] = React.useState(false)
   const [permissions, setPermissions] = React.useState<
@@ -1183,11 +1261,17 @@ function CreateCustomRoleDialog({
   React.useEffect(() => {
     if (open) {
       setRoleName("")
+      setRoleGroup("backend")
       setDescription("")
       setBrandScoped(false)
       setPermissions({ ...DEFAULT_CUSTOM_PERMISSIONS })
     }
   }, [open])
+
+  function handleGroupChange(next: RoleGroup) {
+    setRoleGroup(next)
+    setBrandScoped(next === "oem")
+  }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -1206,6 +1290,7 @@ function CreateCustomRoleDialog({
     }
     onCreate({
       role: trimmed,
+      roleGroup,
       description,
       brandScoped,
       permissions,
@@ -1226,15 +1311,33 @@ function CreateCustomRoleDialog({
           </DialogHeader>
 
           <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="custom-role-name">Role name</Label>
-              <Input
-                id="custom-role-name"
-                value={roleName}
-                onChange={(e) => setRoleName(e.target.value)}
-                placeholder="e.g., Compliance Auditor or Catalog Reviewer"
-                required
-              />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="custom-role-name">Role name</Label>
+                <Input
+                  id="custom-role-name"
+                  value={roleName}
+                  onChange={(e) => setRoleName(e.target.value)}
+                  placeholder="e.g., Compliance Auditor"
+                  required
+                />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label>Role group</Label>
+                <Select
+                  value={roleGroup}
+                  onValueChange={(v) => handleGroupChange(v as RoleGroup)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="backend">Backend users</SelectItem>
+                    <SelectItem value="oem">OEM partner</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
             <div className="flex flex-col gap-2">
@@ -1254,7 +1357,7 @@ function CreateCustomRoleDialog({
                   htmlFor="custom-role-brand-scoped"
                   className="text-sm font-medium cursor-pointer"
                 >
-                  Restrict to assigned manufacturer (brand-scoped)
+                  Restrict to assigned OEM (brand-scoped)
                 </Label>
                 <span className="text-xs text-muted-foreground">
                   Limit users with this role to products, claims, and documents belonging to their assigned OEM brand.
@@ -1263,7 +1366,10 @@ function CreateCustomRoleDialog({
               <Switch
                 id="custom-role-brand-scoped"
                 checked={brandScoped}
-                onCheckedChange={setBrandScoped}
+                onCheckedChange={(checked) => {
+                  setBrandScoped(checked)
+                  setRoleGroup(checked ? "oem" : "backend")
+                }}
               />
             </div>
 
@@ -1286,7 +1392,7 @@ function CreateCustomRoleDialog({
                     <span className="text-sm font-medium text-foreground">
                       {mod.label}
                     </span>
-                    <PermissionSegmentedControl
+                    <PermissionLevelSelect
                       moduleLabel={mod.label}
                       value={permissions[mod.key]}
                       onChange={(next) =>
@@ -1358,38 +1464,34 @@ function GovernanceUserEditor({
       name: draft.name.trim(),
       email: draft.email.trim(),
       scopedManufacturer: isBrandScoped
-        ? draft.scopedManufacturer === "All manufacturers"
+        ? draft.scopedManufacturer === "All OEMs"
           ? manufacturers[0]?.name ?? "3M"
           : draft.scopedManufacturer || manufacturers[0]?.name || "3M"
-        : "All manufacturers",
+        : "All OEMs",
     })
   }
 
   return (
     <form onSubmit={handleSave} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to access & governance</span>
-          </Button>
+          <WorkspaceBreadcrumb
+            items={[
+              { label: "Access & Governance", onClick: onBack },
+              { label: draft.name || "Admin account" },
+            ]}
+          />
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              {draft.name}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
               <span>{draft.id}</span>
               <span aria-hidden="true">·</span>
               <span>{draft.role}</span>
               <span aria-hidden="true">·</span>
-              <span>{draft.status}</span>
+              <StatusIndicator status={draft.status} />
             </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {draft.name}
-            </h1>
           </div>
         </div>
 
@@ -1406,20 +1508,20 @@ function GovernanceUserEditor({
                 <span>Remove</span>
               </Button>
             </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Remove user access?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This immediately revokes portal access for {draft.name} ({draft.email}).
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={() => onDelete(draft.id)}>
-                  Remove user
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
+            <ConfirmRemoveContent
+              title="Remove user access?"
+              description={
+                <>
+                  This immediately revokes portal access for{" "}
+                  <span className="font-semibold text-[#081b49]">
+                    {draft.name}
+                  </span>{" "}
+                  ({draft.email}).
+                </>
+              }
+              confirmLabel="Remove user"
+              onConfirm={() => onDelete(draft.id)}
+            />
           </AlertDialog>
 
           <Button type="button" variant="outline" size="sm" onClick={onBack}>
@@ -1432,13 +1534,13 @@ function GovernanceUserEditor({
         </div>
       </div>
 
-      <Card className="shadow-none max-w-3xl">
+      <Card className="max-w-3xl">
         <CardHeader>
           <CardTitle className="font-heading text-base font-semibold">
             User role & scope
           </CardTitle>
           <CardDescription>
-            Configure administrative privileges and manufacturer-level scoping for brand-scoped roles.
+            Configure administrative privileges and OEM-level scoping for brand-scoped roles.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -1480,10 +1582,10 @@ function GovernanceUserEditor({
                     ...prev,
                     role: nextRole,
                     scopedManufacturer: nextScoped
-                      ? prev.scopedManufacturer === "All manufacturers"
+                      ? prev.scopedManufacturer === "All OEMs"
                         ? manufacturers[0]?.name ?? "3M"
                         : prev.scopedManufacturer
-                      : "All manufacturers",
+                      : "All OEMs",
                   }))
                 }}
               >
@@ -1501,7 +1603,7 @@ function GovernanceUserEditor({
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label>Manufacturer scope</Label>
+              <Label>OEM scope</Label>
               <Select
                 value={draft.scopedManufacturer}
                 disabled={!isBrandScoped}
@@ -1513,8 +1615,8 @@ function GovernanceUserEditor({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="All manufacturers">
-                    All manufacturers
+                  <SelectItem value="All OEMs">
+                    All OEMs
                   </SelectItem>
                   {manufacturers.map((m) => (
                     <SelectItem key={m.id} value={m.name}>
@@ -1594,40 +1696,38 @@ function RolePermissionsEditor({
 
   return (
     <form onSubmit={handleSave} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to access & governance</span>
-          </Button>
+          <WorkspaceBreadcrumb
+            items={[
+              { label: "Access & Governance", onClick: onBack },
+              { label: `${draft.role} permissions` },
+            ]}
+          />
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              {draft.role} permissions
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
               <span>{draft.id}</span>
+              <span aria-hidden="true">·</span>
+              <span>{ROLE_GROUP_META[draft.roleGroup].title}</span>
               <span aria-hidden="true">·</span>
               <span>
                 {draft.memberCount} assigned account
                 {draft.memberCount === 1 ? "" : "s"}
               </span>
               {draft.isCustom ? (
-                <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 font-sans text-[11px] font-medium leading-none text-muted-foreground">
+                <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 font-sans text-[11px] font-normal leading-none text-muted-foreground">
                   Custom
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded border border-border bg-muted/60 px-1.5 py-0.5 font-sans text-[11px] font-medium leading-none text-muted-foreground">
+                <span className="inline-flex items-center gap-1 rounded border border-border bg-muted/60 px-1.5 py-0.5 font-sans text-[11px] font-normal leading-none text-muted-foreground">
                   <LockIcon className="size-2.5" />
                   System role
                 </span>
               )}
             </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {draft.role} permissions
-            </h1>
           </div>
         </div>
 
@@ -1645,20 +1745,20 @@ function RolePermissionsEditor({
                   <span>Delete role</span>
                 </Button>
               </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Delete {draft.role}?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This removes the custom role from VezaOne Admin. Any users currently assigned to this role will fall back to Content Editor.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={onDelete}>
-                    Delete role
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
+              <ConfirmRemoveContent
+                title={`Delete ${draft.role}?`}
+                description={
+                  <>
+                    This removes the custom role{" "}
+                    <span className="font-semibold text-[#081b49]">
+                      {draft.role}
+                    </span>{" "}
+                    from VezaOne Admin. Any users currently assigned to this role will fall back to Content Editor.
+                  </>
+                }
+                confirmLabel="Delete role"
+                onConfirm={onDelete}
+              />
             </AlertDialog>
           )}
 
@@ -1673,22 +1773,25 @@ function RolePermissionsEditor({
       </div>
 
       <div className="flex flex-col gap-6 max-w-4xl">
-        {draft.isCustom && (
-          <Card className="shadow-none">
-            <CardHeader>
-              <CardTitle className="font-heading text-base font-semibold">
-                Role identity & scope
-              </CardTitle>
-              <CardDescription>
-                Edit the custom role name, responsibilities summary, and brand-scoping policy.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-heading text-base font-semibold">
+              Role identity & scope
+            </CardTitle>
+            <CardDescription>
+              {draft.isCustom
+                ? "Edit the custom role name, group placement, description, and brand-scoping policy."
+                : "Assign role group placement and review scoping settings for this system role."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="edit-role-name">Role name</Label>
                 <Input
                   id="edit-role-name"
                   value={draft.role}
+                  disabled={!draft.isCustom}
                   onChange={(e) =>
                     setDraft((prev) => ({ ...prev, role: e.target.value }))
                   }
@@ -1697,45 +1800,72 @@ function RolePermissionsEditor({
               </div>
 
               <div className="flex flex-col gap-2">
-                <Label htmlFor="edit-role-desc">Role description</Label>
-                <Textarea
-                  id="edit-role-desc"
-                  rows={2}
-                  value={draft.description}
-                  onChange={(e) =>
+                <Label>Role group</Label>
+                <Select
+                  value={draft.roleGroup}
+                  onValueChange={(v) => {
+                    const nextGroup = v as RoleGroup
                     setDraft((prev) => ({
                       ...prev,
-                      description: e.target.value,
+                      roleGroup: nextGroup,
+                      brandScoped: nextGroup === "oem",
                     }))
-                  }
-                />
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="backend">Backend users</SelectItem>
+                    <SelectItem value="oem">OEM partner</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
+            </div>
 
-              <div className="flex items-start justify-between gap-4 rounded-md border p-3.5">
-                <div className="flex flex-col gap-0.5">
-                  <Label
-                    htmlFor="edit-role-brand-scoped"
-                    className="text-sm font-medium cursor-pointer"
-                  >
-                    Restrict to assigned manufacturer (brand-scoped)
-                  </Label>
-                  <span className="text-xs text-muted-foreground">
-                    Limit users with this role to their assigned OEM brand.
-                  </span>
-                </div>
-                <Switch
-                  id="edit-role-brand-scoped"
-                  checked={draft.brandScoped}
-                  onCheckedChange={(checked) =>
-                    setDraft((prev) => ({ ...prev, brandScoped: checked }))
-                  }
-                />
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="edit-role-desc">Role description</Label>
+              <Textarea
+                id="edit-role-desc"
+                rows={2}
+                value={draft.description}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    description: e.target.value,
+                  }))
+                }
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4 rounded-md border p-3.5">
+              <div className="flex flex-col gap-0.5">
+                <Label
+                  htmlFor="edit-role-brand-scoped"
+                  className="text-sm font-medium cursor-pointer"
+                >
+                  Restrict to assigned OEM (brand-scoped)
+                </Label>
+                <span className="text-xs text-muted-foreground">
+                  Limit users with this role to their assigned OEM brand.
+                </span>
               </div>
-            </CardContent>
-          </Card>
-        )}
+              <Switch
+                id="edit-role-brand-scoped"
+                checked={draft.brandScoped}
+                onCheckedChange={(checked) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    brandScoped: checked,
+                    roleGroup: checked ? "oem" : "backend",
+                  }))
+                }
+              />
+            </div>
+          </CardContent>
+        </Card>
 
-        <Card className="shadow-none">
+        <Card>
           <CardHeader>
             <CardTitle className="font-heading text-base font-semibold">
               Module access matrix
@@ -1751,7 +1881,7 @@ function RolePermissionsEditor({
                 <span className="text-sm font-medium text-foreground">
                   {mod.label}
                 </span>
-                <PermissionSegmentedControl
+                <PermissionLevelSelect
                   moduleLabel={mod.label}
                   value={draft.permissions[mod.key]}
                   onChange={(next) =>
@@ -1784,30 +1914,28 @@ function AuditEventInspector({
 }) {
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2 border-b pb-5">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onBack}
-          className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeftIcon className="size-4" />
-          <span>Back to audit log</span>
-        </Button>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
-          <span>{event.id}</span>
-          <span aria-hidden="true">·</span>
-          <span>{event.category}</span>
-          <span aria-hidden="true">·</span>
-          <span>{event.timestamp}</span>
+      <div className="flex flex-col gap-2">
+        <WorkspaceBreadcrumb
+          items={[
+            { label: "Access & Governance", onClick: onBack },
+            { label: event.action },
+          ]}
+        />
+        <div>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+            {event.action}
+          </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
+            <span>{event.id}</span>
+            <span aria-hidden="true">·</span>
+            <span>{event.category}</span>
+            <span aria-hidden="true">·</span>
+            <span>{event.timestamp}</span>
+          </div>
         </div>
-        <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-          {event.action}
-        </h1>
       </div>
 
-      <Card className="shadow-none max-w-3xl">
+      <Card className="max-w-3xl">
         <CardHeader>
           <CardTitle className="font-heading text-base font-semibold">
             Event summary & metadata
@@ -1847,8 +1975,8 @@ function AuditEventInspector({
                   key={k}
                   className="flex flex-col gap-1 px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <span className="font-mono text-muted-foreground">{k}</span>
-                  <span className="font-mono text-foreground">{v}</span>
+                  <span className="tabular-nums text-muted-foreground">{k}</span>
+                  <span className="tabular-nums text-foreground">{v}</span>
                 </div>
               ))}
             </div>
@@ -1884,27 +2012,23 @@ function VerificationStandardEditor({
 
   return (
     <form onSubmit={handleSave} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to system & legal</span>
-          </Button>
+          <WorkspaceBreadcrumb
+            items={[
+              { label: "Access & Governance", onClick: onBack },
+              { label: draft.code || "Compliance standard" },
+            ]}
+          />
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              {draft.code}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
               <span>{draft.id}</span>
               <span aria-hidden="true">·</span>
               <span>{draft.region}</span>
             </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {draft.code}
-            </h1>
           </div>
         </div>
 
@@ -1919,7 +2043,7 @@ function VerificationStandardEditor({
         </div>
       </div>
 
-      <Card className="shadow-none max-w-3xl">
+      <Card className="max-w-3xl">
         <CardHeader>
           <CardTitle className="font-heading text-base font-semibold flex items-center gap-2">
             <CheckCircle2Icon className="size-4 text-muted-foreground" />

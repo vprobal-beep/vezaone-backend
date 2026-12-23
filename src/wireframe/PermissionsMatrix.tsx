@@ -39,7 +39,7 @@ export function PermissionsMatrix({
   onSave,
 }: PermissionsMatrixProps) {
   return (
-    <Card className="shadow-none">
+    <Card>
       <CardHeader>
         <CardTitle className="font-heading text-base font-semibold">
           {title}

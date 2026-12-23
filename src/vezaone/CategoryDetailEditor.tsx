@@ -1,24 +1,15 @@
 import * as React from "react"
 import {
   ArrowDownIcon,
-  ArrowLeftIcon,
   ArrowUpIcon,
   PlusIcon,
   SaveIcon,
   Trash2Icon,
-  XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
@@ -40,6 +31,7 @@ import {
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
+import { TabCount } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import {
   slugifyTaxonomyName,
@@ -47,6 +39,13 @@ import {
   type TaxonomyCategory,
   type TaxonomyStatus,
 } from "@/src/vezaone/taxonomy-data"
+import {
+  ConfirmRemoveContent,
+  ConfirmRemoveDialog,
+} from "@/src/vezaone/ConfirmRemoveDialog"
+import { CategoryIcon } from "@/src/vezaone/CategoryIcon"
+import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
 
 interface CategoryDetailEditorProps {
   category: TaxonomyCategory
@@ -69,10 +68,16 @@ export function CategoryDetailEditor({
 }: CategoryDetailEditorProps) {
   const [draft, setDraft] = React.useState<TaxonomyCategory>(category)
   const [newSubName, setNewSubName] = React.useState("")
+  const [pendingSubRemove, setPendingSubRemove] = React.useState<{
+    id: string
+    name: string
+    productCount: number
+  } | null>(null)
   const subInputRefs = React.useRef<Record<string, HTMLInputElement | null>>({})
 
   React.useEffect(() => {
     setDraft(category)
+    setPendingSubRemove(null)
   }, [category])
 
   React.useEffect(() => {
@@ -158,33 +163,35 @@ export function CategoryDetailEditor({
   }
 
   return (
+    <>
     <form onSubmit={handleSave} className="flex flex-col gap-6">
       {/* Top Drill-Down Header */}
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to taxonomy</span>
-          </Button>
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono tabular-nums">
-              <span>{draft.id}</span>
-              <span aria-hidden="true">·</span>
-              <span>/{draft.slug}</span>
-              <span aria-hidden="true">·</span>
-              <span>{draft.status}</span>
-              <span aria-hidden="true">·</span>
-              <span>{draft.linkedProducts} linked products</span>
+          <WorkspaceBreadcrumb
+            items={[
+              { label: "Taxonomy", onClick: onBack },
+              { label: draft.name || "Untitled category" },
+            ]}
+          />
+          <div className="flex items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-md border border-[#d6e4f7] bg-[#f4f8fe]">
+              <CategoryIcon iconKey={draft.iconKey} className="size-6" />
             </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {draft.name || "Untitled category"}
-            </h1>
+            <div>
+              <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+                {draft.name || "Untitled category"}
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
+                <span>{draft.id}</span>
+                <span aria-hidden="true">·</span>
+                <span>/{draft.slug}</span>
+                <span aria-hidden="true">·</span>
+                <StatusIndicator status={draft.status} />
+                <span aria-hidden="true">·</span>
+                <span>{draft.linkedProducts} linked products</span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -201,20 +208,20 @@ export function CategoryDetailEditor({
                 <span>Delete</span>
               </Button>
             </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete {draft.name}?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This will remove the category and its {draft.subcategories.length} subcategories from the taxonomy hierarchy.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={() => onDelete(draft.id)}>
-                  Delete category
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
+            <ConfirmRemoveContent
+              title={`Delete ${draft.name}?`}
+              description={
+                <>
+                  This will remove{" "}
+                  <span className="font-semibold text-[#081b49]">
+                    {draft.name}
+                  </span>{" "}
+                  and its {draft.subcategories.length} subcategories from the taxonomy hierarchy.
+                </>
+              }
+              confirmLabel="Delete category"
+              onConfirm={() => onDelete(draft.id)}
+            />
           </AlertDialog>
 
           <Button type="button" variant="outline" size="sm" onClick={onBack}>
@@ -231,7 +238,7 @@ export function CategoryDetailEditor({
       {/* Main 2-column layout */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Basic Info */}
-        <Card className="shadow-none lg:col-span-7">
+        <Card className="lg:col-span-7">
           <CardHeader>
             <CardTitle className="font-heading text-base font-semibold">
               Basic info
@@ -273,7 +280,7 @@ export function CategoryDetailEditor({
                 <Input
                   id="cat-slug"
                   value={draft.slug}
-                  className="font-mono text-sm"
+                  className="tabular-nums text-sm"
                   onChange={(e) =>
                     setDraft((prev) => ({ ...prev, slug: e.target.value }))
                   }
@@ -343,7 +350,7 @@ export function CategoryDetailEditor({
         </Card>
 
         {/* Right: Linked Spec Template */}
-        <Card className="shadow-none lg:col-span-5 h-fit">
+        <Card className="lg:col-span-5 h-fit border-[#D8E6F5] bg-[#F7FAFE]">
           <CardHeader>
             <CardTitle className="font-heading text-base font-semibold">
               Linked spec template
@@ -384,11 +391,11 @@ export function CategoryDetailEditor({
                   <span className="text-sm font-medium text-foreground">
                     {linkedTemplate.name}
                   </span>
-                  <span className="text-xs font-mono text-muted-foreground tabular-nums">
+                  <span className="text-xs text-muted-foreground tabular-nums">
                     {linkedTemplate.fields.length} fields
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground font-mono">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
                   {(linkedTemplate.standardCodes.length > 0
                     ? linkedTemplate.standardCodes
                     : linkedTemplate.standards
@@ -423,11 +430,12 @@ export function CategoryDetailEditor({
       </div>
 
       {/* Subcategories Manager */}
-      <Card className="shadow-none">
+      <Card>
         <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle className="font-heading text-base font-semibold">
-              Subcategories manager ({draft.subcategories.length})
+            <CardTitle className="font-heading text-base font-semibold flex items-center gap-2">
+              <span>Subcategories manager</span>
+              <TabCount count={draft.subcategories.length} />
             </CardTitle>
             <CardDescription>
               Add, rename, reorder, or remove child subcategories nested under {draft.name}.
@@ -451,9 +459,8 @@ export function CategoryDetailEditor({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={handleAddSubcategory}
-              className="whitespace-nowrap shrink-0"
+              className="h-10 px-3.5 whitespace-nowrap shrink-0"
             >
               <PlusIcon className="size-4" />
               Add subcategory
@@ -509,7 +516,7 @@ export function CategoryDetailEditor({
                         className="h-8 text-sm"
                         aria-label="Subcategory name"
                       />
-                      <span className="text-[11px] font-mono text-muted-foreground truncate pl-1">
+                      <span className="text-[11px] tabular-nums text-muted-foreground truncate pl-1">
                         /{draft.slug}/{sub.slug}
                       </span>
                     </div>
@@ -524,10 +531,16 @@ export function CategoryDetailEditor({
                       variant="ghost"
                       size="icon"
                       className="size-8 text-muted-foreground hover:text-destructive"
-                      onClick={() => handleRemoveSubcategory(sub.id)}
+                      onClick={() =>
+                        setPendingSubRemove({
+                          id: sub.id,
+                          name: sub.name,
+                          productCount: sub.productCount,
+                        })
+                      }
                       aria-label={`Remove ${sub.name}`}
                     >
-                      <XIcon className="size-3.5" />
+                      <Trash2Icon className="size-3.5" />
                     </Button>
                   </div>
                 </div>
@@ -537,5 +550,36 @@ export function CategoryDetailEditor({
         </CardContent>
       </Card>
     </form>
+
+    <ConfirmRemoveDialog
+      open={pendingSubRemove !== null}
+      onOpenChange={(open) => {
+        if (!open) setPendingSubRemove(null)
+      }}
+      title="Remove subcategory?"
+      description={
+        pendingSubRemove ? (
+          <>
+            Remove{" "}
+            <span className="font-semibold text-[#081b49]">
+              {pendingSubRemove.name}
+            </span>{" "}
+            from {draft.name}?
+            {pendingSubRemove.productCount > 0
+              ? ` ${pendingSubRemove.productCount} linked product(s) may need reassignment.`
+              : ""}
+          </>
+        ) : (
+          ""
+        )
+      }
+      confirmLabel="Remove subcategory"
+      onConfirm={() => {
+        if (!pendingSubRemove) return
+        handleRemoveSubcategory(pendingSubRemove.id)
+        setPendingSubRemove(null)
+      }}
+    />
+    </>
   )
 }

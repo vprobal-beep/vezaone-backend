@@ -15,7 +15,7 @@ export function SkeletonPlaceholder({
         <h1 className="font-heading text-2xl font-semibold tracking-tight">
           {sectionTitle}
         </h1>
-        <p className="text-sm text-muted-foreground">{sectionScope}</p>
+        <p className="text-xs text-muted-foreground mt-0.5">{sectionScope}</p>
       </div>
 
       {/* Skeleton Layout matching wireframe placeholder */}

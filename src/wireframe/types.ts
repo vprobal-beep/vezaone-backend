@@ -22,6 +22,7 @@ export interface MetricItem {
   value: string | number
   helper?: string
   progress?: number
+  onClick?: () => void
 }
 
 export type FieldType =

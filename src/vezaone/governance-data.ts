@@ -12,11 +12,20 @@ export interface GovernanceUserRecord extends Record<string, unknown> {
   lastActive: string
 }
 
-export type PermissionLevel = "No access" | "Read only" | "Edit only" | "Full access"
+export type PermissionLevel =
+  | "No access"
+  | "Read only"
+  | "Edit only"
+  | "Edit own profile"
+  | "Full access"
+  | "Full access (own brand)"
+
+export type RoleGroup = "backend" | "oem"
 
 export interface RolePermissionRecord {
   id: string
   role: AdminRoleName
+  roleGroup: RoleGroup
   description: string
   memberCount: number
   isCustom: boolean
@@ -79,7 +88,7 @@ export const INITIAL_GOVERNANCE_USERS: GovernanceUserRecord[] = [
     name: "Elena Vance",
     email: "superadmin@vezaone.example",
     role: "Superadmin",
-    scopedManufacturer: "All manufacturers",
+    scopedManufacturer: "All OEMs",
     status: "Active",
     lastActive: "Online now",
   },
@@ -88,7 +97,7 @@ export const INITIAL_GOVERNANCE_USERS: GovernanceUserRecord[] = [
     name: "Marcus Chen",
     email: "m.chen@vezaone.example",
     role: "Content Editor",
-    scopedManufacturer: "All manufacturers",
+    scopedManufacturer: "All OEMs",
     status: "Active",
     lastActive: "14m ago",
   },
@@ -96,8 +105,8 @@ export const INITIAL_GOVERNANCE_USERS: GovernanceUserRecord[] = [
     id: "USR-003",
     name: "Priya Nair",
     email: "p.nair@vezaone.example",
-    role: "LMS Editor",
-    scopedManufacturer: "All manufacturers",
+    role: "Content Editor",
+    scopedManufacturer: "All OEMs",
     status: "Active",
     lastActive: "1h ago",
   },
@@ -143,6 +152,7 @@ export const INITIAL_ROLE_PERMISSIONS: RolePermissionRecord[] = [
   {
     id: "ROLE-01",
     role: "Superadmin",
+    roleGroup: "backend",
     description:
       "Full administrative authority across catalog governance, OEM stewardship transfers, API keys, and system settings.",
     memberCount: 4,
@@ -160,9 +170,10 @@ export const INITIAL_ROLE_PERMISSIONS: RolePermissionRecord[] = [
   {
     id: "ROLE-02",
     role: "Content Editor",
+    roleGroup: "backend",
     description:
-      "Curates VezaOne-managed SKUs, technical specifications, taxonomy templates, and datasheets.",
-    memberCount: 12,
+      "Curates VezaOne-managed SKUs, technical specifications, taxonomy templates, datasheets, and external training links.",
+    memberCount: 18,
     isCustom: false,
     brandScoped: false,
     permissions: {
@@ -175,35 +186,19 @@ export const INITIAL_ROLE_PERMISSIONS: RolePermissionRecord[] = [
     },
   },
   {
-    id: "ROLE-03",
-    role: "LMS Editor",
-    description:
-      "Builds and maintains Build Skills. Work Safer. safety courses, lesson modules, and product links.",
-    memberCount: 6,
-    isCustom: false,
-    brandScoped: false,
-    permissions: {
-      catalog: "Read only",
-      taxonomy: "Read only",
-      manufacturers: "No access",
-      documents: "Full access",
-      enterprise: "No access",
-      governance: "No access",
-    },
-  },
-  {
     id: "ROLE-04",
     role: "OEM Partner",
+    roleGroup: "oem",
     description:
-      "Brand-scoped portal access to manage owned products, upload certifications, and update brand profiles.",
+      "Brand-scoped portal access to add and manage owned products, upload certifications, and update brand profiles.",
     memberCount: 26,
     isCustom: false,
     brandScoped: true,
     permissions: {
-      catalog: "Edit only",
+      catalog: "Full access (own brand)",
       taxonomy: "Read only",
-      manufacturers: "Edit only",
-      documents: "Edit only",
+      manufacturers: "Edit own profile",
+      documents: "Full access (own brand)",
       enterprise: "No access",
       governance: "No access",
     },
@@ -251,11 +246,11 @@ export const INITIAL_AUDIT_EVENTS: AuditEventRecord[] = [
     actorRole: "Superadmin",
     category: "API",
     action: "Revoked legacy staging API key",
-    target: "Legacy Summit Staging Key (KEY-305)",
+    target: "Legacy uvex Staging Key (KEY-305)",
     summary:
       "Revoked inactive credential vz_live_••••••••9f04 following quarterly key rotation policy.",
     metadata: {
-      account: "Summit Logistics & Cold Chain",
+      account: "uvex",
       keyPrefix: "vz_live_••••••••9f04",
       reason: "Scheduled credential rotation",
     },
@@ -296,15 +291,15 @@ export const INITIAL_AUDIT_EVENTS: AuditEventRecord[] = [
     id: "AUD-906",
     timestamp: "2 days ago",
     actor: "Priya Nair",
-    actorRole: "LMS Editor",
+    actorRole: "Content Editor",
     category: "Lifecycle",
-    action: "Published lesson module update",
-    target: "Course: Working at Height (CRS-02)",
+    action: "Updated external training link",
+    target: "Training link: Working at Height (TRN-02)",
     summary:
-      "Added EN 12492 chinstrap retention requirements and linked 3M SecureFit X5000.",
+      "Linked Fall Protection category to the Working at Height external training card.",
     metadata: {
-      courseId: "CRS-02",
-      enrolledLearners: "485",
+      trainingLinkId: "TRN-02",
+      placement: "Homepage #2 · Fall Protection",
     },
   },
 ]
@@ -336,11 +331,11 @@ export const INITIAL_SYSTEM_INDICATORS: SystemIndicatorRecord[] = [
   },
   {
     id: "SYS-04",
-    service: "Build Skills. Work Safer. LMS",
+    service: "External Training Link Previewer",
     region: "US-East",
     status: "Operational",
     uptime: "99.97%",
-    note: "Course streaming and certificate issuance operational.",
+    note: "Open Graph metadata fetch and external training link health checks operational.",
   },
 ]
 
@@ -439,9 +434,9 @@ export function buildNewUserFields(availableRoles: string[]): FieldConfig[] {
     },
     {
       name: "scopedManufacturer",
-      label: "Manufacturer scope (for brand-scoped roles)",
+      label: "OEM scope (for brand-scoped roles)",
       type: "text",
-      placeholder: "e.g., 3M or All manufacturers",
+      placeholder: "e.g., 3M or All OEMs",
     },
   ]
 }

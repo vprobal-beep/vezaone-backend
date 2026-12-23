@@ -1,4 +1,9 @@
 import type { FieldConfig } from "@/src/wireframe"
+import {
+  createDefaultConfiguratorForCategory,
+  createX5000HelmetConfigurator,
+  type ConfiguratorSchema,
+} from "@/src/vezaone/configurator-schema"
 
 export type StewardshipType = "OEM Managed" | "VezaOne Managed"
 export type ProductLifecycleStatus =
@@ -45,18 +50,6 @@ export interface SpecGroup {
     | "Protection & Performance"
     | "Standards & Compliance"
   items: SpecEntry[]
-}
-
-export interface ConfiguratorOptions {
-  colors: string[]
-  sizes: string[]
-  suspensionOptions: string[]
-  ratchetIncluded: boolean
-  customBranding: boolean
-  faceShieldCompatible: boolean
-  earmuffCompatible: boolean
-  reflectiveMarkings: "Optional" | "Included" | "No"
-  accessorySlot: string
 }
 
 export interface SparePartLink {
@@ -119,7 +112,7 @@ export interface VezaOneProduct extends Record<string, unknown> {
   keyFeatures: string[]
   keySpecs: SpecEntry[]
   specGroups: SpecGroup[]
-  configOptions: ConfiguratorOptions
+  configurator: ConfiguratorSchema
   spareParts: SparePartLink[]
   compatibleProducts: CompatibleProductLink[]
   documents: ProductDocumentLink[]
@@ -178,33 +171,6 @@ export const VEZAONE_MANUFACTURERS = [
 
 export const VEZAONE_STANDARDS = ["ANSI", "EN", "NIOSH", "CSA"] as const
 
-export const CONFIG_COLOR_PRESETS = [
-  "White",
-  "Yellow",
-  "Blue",
-  "Red",
-  "Black",
-  "Green",
-  "High-visibility Green",
-  "Orange",
-] as const
-
-export const CONFIG_SIZE_PRESETS = [
-  "S",
-  "M",
-  "L",
-  "XL",
-  "One Size",
-  "Universal",
-] as const
-
-export const CONFIG_SUSPENSION_PRESETS = [
-  "4-point",
-  "6-point",
-  "Ratchet",
-  "Pinlock",
-] as const
-
 export function createDefaultProductDetail(
   category: string,
   productType: string,
@@ -217,7 +183,7 @@ export function createDefaultProductDetail(
   | "keyFeatures"
   | "keySpecs"
   | "specGroups"
-  | "configOptions"
+  | "configurator"
   | "spareParts"
   | "compatibleProducts"
   | "documents"
@@ -233,7 +199,7 @@ export function createDefaultProductDetail(
       `Engineered for ${category.toLowerCase()} applications`,
       standards.length > 0
         ? `${standards.join(" / ")} certified protection`
-        : "Manufacturer-tested industrial construction",
+        : "OEM-tested industrial construction",
       "Ergonomic fit for extended shift wear",
     ],
     keySpecs: [
@@ -278,17 +244,7 @@ export function createDefaultProductDetail(
         ],
       },
     ],
-    configOptions: {
-      colors: ["Black", "Yellow", "White"],
-      sizes: ["M", "L"],
-      suspensionOptions: ["4-point", "Ratchet"],
-      ratchetIncluded: true,
-      customBranding: false,
-      faceShieldCompatible: false,
-      earmuffCompatible: false,
-      reflectiveMarkings: "Optional",
-      accessorySlot: "Standard mount",
-    },
+    configurator: createDefaultConfiguratorForCategory(category),
     spareParts: [],
     compatibleProducts: [],
     documents: [
@@ -390,26 +346,7 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         ],
       },
     ],
-    configOptions: {
-      colors: [
-        "White",
-        "Yellow",
-        "Blue",
-        "Red",
-        "Black",
-        "Green",
-        "High-visibility Green",
-        "Orange",
-      ],
-      sizes: ["S", "M", "L", "XL"],
-      suspensionOptions: ["4-point", "6-point", "Ratchet"],
-      ratchetIncluded: true,
-      customBranding: true,
-      faceShieldCompatible: true,
-      earmuffCompatible: true,
-      reflectiveMarkings: "Optional",
-      accessorySlot: "Universal 30 mm",
-    },
+    configurator: createX5000HelmetConfigurator(),
     spareParts: [
       {
         id: "sp-1",
@@ -788,7 +725,7 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
 export const NEW_PRODUCT_FIELDS: FieldConfig[] = [
   {
     name: "manufacturer",
-    label: "Manufacturer",
+    label: "OEM",
     type: "select",
     required: true,
     options: VEZAONE_MANUFACTURERS.map((m) => ({ label: m, value: m })),

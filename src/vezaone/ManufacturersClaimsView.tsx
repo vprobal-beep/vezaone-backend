@@ -1,20 +1,21 @@
 import * as React from "react"
 import {
-  ArrowLeftIcon,
   CheckCircle2Icon,
+  ClipboardCheckIcon,
   FileCheck2Icon,
   GlobeIcon,
   ImageIcon,
+  MailIcon,
+  MapPinIcon,
+  PhoneIcon,
   PlusIcon,
   SaveIcon,
-  SearchIcon,
   ShieldCheckIcon,
-  SlidersHorizontalIcon,
   Trash2Icon,
   UploadIcon,
+  UserIcon,
   UserPlusIcon,
   XCircleIcon,
-  XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -37,6 +38,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
@@ -48,77 +57,125 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Switch } from "@/components/ui/switch"
+import {
+  TabCount,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { MetricStrip, RecordDialog, type MetricItem } from "@/src/wireframe"
 import type { StewardshipType, VezaOneProduct } from "@/src/vezaone/catalog-data"
+import type {
+  BusinessRegistrationRecord,
+  BusinessRegistrationStatus,
+} from "@/src/vezaone/enterprise-data"
 import {
   INITIAL_BRAND_GUIDELINES,
   INITIAL_MANUFACTURERS,
   NEW_GUIDELINE_FIELDS,
-  NEW_MANUFACTURER_FIELDS,
+  resolveBrandLogoUrl,
   type BrandClaimRecord,
   type BrandGuidelineRecord,
   type ClaimStatus,
   type ManufacturerRecord,
   type ManufacturerStatus,
 } from "@/src/vezaone/manufacturers-data"
+import {
+  ConfirmRemoveContent,
+  ConfirmRemoveDialog,
+} from "@/src/vezaone/ConfirmRemoveDialog"
+import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
+import {
+  FilterSelect,
+  TableFilterToolbar,
+} from "@/src/vezaone/TableFilterToolbar"
 
-type ManufacturersTab = "manufacturers" | "claims" | "guidelines"
+export type ManufacturersTab =
+  | "manufacturers"
+  | "claims"
+  | "registrations"
+  | "guidelines"
 
 interface ManufacturersClaimsViewProps {
   manufacturers: ManufacturerRecord[]
   setManufacturers: React.Dispatch<React.SetStateAction<ManufacturerRecord[]>>
   claims: BrandClaimRecord[]
   setClaims: React.Dispatch<React.SetStateAction<BrandClaimRecord[]>>
+  registrations: BusinessRegistrationRecord[]
+  setRegistrations: React.Dispatch<
+    React.SetStateAction<BusinessRegistrationRecord[]>
+  >
   products: VezaOneProduct[]
+  initialManufacturerId?: string | null
+  onClearInitialManufacturerId?: () => void
   initialClaimId?: string | null
   onClearInitialClaimId?: () => void
+  initialRegistrationId?: string | null
+  onClearInitialRegistrationId?: () => void
+  initialTab?: ManufacturersTab | null
+  onClearInitialTab?: () => void
   onOpenProduct?: (productId: string) => void
+}
+
+function BrandLogoMark({
+  name,
+  monogram,
+  logoUrl,
+  size = "row",
+}: {
+  name: string
+  monogram?: string
+  logoUrl?: string
+  size?: "row" | "header"
+}) {
+  const dimensions =
+    size === "header" ? "size-11 p-1.5" : "size-9 p-1.5"
+
+  if (logoUrl) {
+    return (
+      <div
+        className={`flex ${dimensions} shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white overflow-hidden`}
+      >
+        <img
+          src={logoUrl}
+          alt={`${name} logo`}
+          className="max-h-full max-w-full w-auto h-auto object-contain"
+          loading="lazy"
+        />
+      </div>
+    )
+  }
+
+  return (
+    <div
+      className={`flex ${size === "header" ? "size-11" : "size-9"} shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-muted/50 tabular-nums text-xs font-semibold text-foreground`}
+    >
+      {monogram || name.trim().slice(0, 2).toUpperCase()}
+    </div>
+  )
 }
 
 function StewardshipBadge({ value }: { value: StewardshipType }) {
   if (value === "OEM Managed") {
     return (
-      <span className="inline-flex items-center rounded border border-border bg-primary/5 px-2 py-0.5 text-[11px] font-medium leading-none text-foreground whitespace-nowrap">
+      <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#f2dc84] bg-[#fef0b5] px-2.5 py-1 text-[11px] font-semibold leading-none text-[#081b49] whitespace-nowrap">
         OEM Managed
       </span>
     )
   }
   return (
-    <span className="inline-flex items-center rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
+    <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#bedaf5] bg-[#d9ecfd] px-2.5 py-1 text-[11px] font-semibold leading-none text-[#081b49] whitespace-nowrap">
       VezaOne Managed
     </span>
   )
 }
 
 function StatusBadge({ status }: { status: string }) {
-  if (status === "Active" || status === "Approved" || status === "Published") {
-    return (
-      <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium leading-none text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-400 whitespace-nowrap">
-        {status}
-      </span>
-    )
-  }
-  if (status === "Pending") {
-    return (
-      <span className="inline-flex items-center rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium leading-none text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-400 whitespace-nowrap">
-        {status}
-      </span>
-    )
-  }
-  if (status === "Rejected") {
-    return (
-      <span className="inline-flex items-center rounded border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium leading-none text-destructive whitespace-nowrap">
-        {status}
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex items-center rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
-      {status}
-    </span>
-  )
+  return <StatusIndicator status={status} />
 }
 
 export function ManufacturersClaimsView({
@@ -126,36 +183,89 @@ export function ManufacturersClaimsView({
   setManufacturers,
   claims,
   setClaims,
+  registrations,
+  setRegistrations,
   products,
+  initialManufacturerId,
+  onClearInitialManufacturerId,
   initialClaimId,
   onClearInitialClaimId,
+  initialRegistrationId,
+  onClearInitialRegistrationId,
+  initialTab,
+  onClearInitialTab,
   onOpenProduct,
 }: ManufacturersClaimsViewProps) {
   const [activeTab, setActiveTab] = React.useState<ManufacturersTab>(
-    initialClaimId ? "claims" : "manufacturers"
+    initialRegistrationId
+      ? "registrations"
+      : initialClaimId
+        ? "claims"
+        : (initialTab ?? "manufacturers")
   )
   const [guidelines, setGuidelines] = React.useState<BrandGuidelineRecord[]>(
     INITIAL_BRAND_GUIDELINES
   )
 
   // Drill-down states
-  const [editingMfrId, setEditingMfrId] = React.useState<string | null>(null)
+  const [editingMfrId, setEditingMfrId] = React.useState<string | null>(
+    initialManufacturerId ?? null
+  )
   const [reviewingClaimId, setReviewingClaimId] = React.useState<string | null>(
     initialClaimId ?? null
+  )
+  const [reviewingRegId, setReviewingRegId] = React.useState<string | null>(
+    initialRegistrationId ?? null
   )
   const [editingGuidelineId, setEditingGuidelineId] = React.useState<
     string | null
   >(null)
 
   React.useEffect(() => {
+    if (initialManufacturerId) {
+      setActiveTab("manufacturers")
+      setEditingMfrId(initialManufacturerId)
+      setReviewingClaimId(null)
+      setReviewingRegId(null)
+      setEditingGuidelineId(null)
+      onClearInitialManufacturerId?.()
+    }
+  }, [initialManufacturerId, onClearInitialManufacturerId])
+
+  React.useEffect(() => {
     if (initialClaimId) {
       setActiveTab("claims")
       setReviewingClaimId(initialClaimId)
       setEditingMfrId(null)
+      setReviewingRegId(null)
       setEditingGuidelineId(null)
       onClearInitialClaimId?.()
     }
   }, [initialClaimId, onClearInitialClaimId])
+
+  React.useEffect(() => {
+    if (initialRegistrationId) {
+      setActiveTab("registrations")
+      setReviewingRegId(initialRegistrationId)
+      setEditingMfrId(null)
+      setReviewingClaimId(null)
+      setEditingGuidelineId(null)
+      onClearInitialRegistrationId?.()
+      onClearInitialTab?.()
+    } else if (initialTab) {
+      setActiveTab(initialTab)
+      setEditingMfrId(null)
+      setReviewingClaimId(null)
+      setReviewingRegId(null)
+      setEditingGuidelineId(null)
+      onClearInitialTab?.()
+    }
+  }, [
+    initialRegistrationId,
+    initialTab,
+    onClearInitialRegistrationId,
+    onClearInitialTab,
+  ])
 
   // Filters
   const [mfrSearch, setMfrSearch] = React.useState("")
@@ -166,6 +276,9 @@ export function ManufacturersClaimsView({
   const [claimSearch, setClaimSearch] = React.useState("")
   const [claimStatusFilter, setClaimStatusFilter] =
     React.useState<string>("all")
+
+  const [regSearch, setRegSearch] = React.useState("")
+  const [regStatusFilter, setRegStatusFilter] = React.useState<string>("all")
 
   const [gdlSearch, setGdlSearch] = React.useState("")
 
@@ -190,13 +303,16 @@ export function ManufacturersClaimsView({
     totalManufacturersDisplay - oemManagedDisplay
   )
   const pendingClaimsCount = claims.filter((c) => c.status === "Pending").length
+  const pendingRegistrationsCount = registrations.filter(
+    (r) => r.status === "Pending review"
+  ).length
 
   const metrics: MetricItem[] = [
     {
       id: "mfr-total",
-      label: "Total manufacturers",
+      label: "Total OEMs",
       value: totalManufacturersDisplay.toLocaleString(),
-      helper: "Verified directory + reference OEMs",
+      helper: "Verified directory + reference OEM",
     },
     {
       id: "mfr-oem",
@@ -214,7 +330,10 @@ export function ManufacturersClaimsView({
       id: "mfr-claims",
       label: "Pending claims",
       value: pendingClaimsCount,
-      helper: "Awaiting stewardship verification",
+      helper:
+        pendingRegistrationsCount > 0
+          ? `${pendingRegistrationsCount} OEM registration${pendingRegistrationsCount === 1 ? "" : "s"} pending`
+          : "Awaiting stewardship verification",
     },
   ]
 
@@ -252,6 +371,22 @@ export function ManufacturersClaimsView({
     })
   }, [claims, claimSearch, claimStatusFilter])
 
+  const filteredRegistrations = React.useMemo(() => {
+    const q = regSearch.trim().toLowerCase()
+    return registrations.filter((r) => {
+      if (regStatusFilter !== "all" && r.status !== regStatusFilter)
+        return false
+      if (!q) return true
+      return (
+        r.brandName.toLowerCase().includes(q) ||
+        r.legalCompanyName.toLowerCase().includes(q) ||
+        r.country.toLowerCase().includes(q) ||
+        r.primaryIndustry.toLowerCase().includes(q) ||
+        r.corporateEmail.toLowerCase().includes(q)
+      )
+    })
+  }, [registrations, regSearch, regStatusFilter])
+
   const filteredGuidelines = React.useMemo(() => {
     const q = gdlSearch.trim().toLowerCase()
     if (!q) return guidelines
@@ -271,6 +406,10 @@ export function ManufacturersClaimsView({
   const reviewingClaim = React.useMemo(
     () => claims.find((c) => c.id === reviewingClaimId) ?? null,
     [claims, reviewingClaimId]
+  )
+  const reviewingRegistration = React.useMemo(
+    () => registrations.find((r) => r.id === reviewingRegId) ?? null,
+    [registrations, reviewingRegId]
   )
   const editingGuideline = React.useMemo(
     () => guidelines.find((g) => g.id === editingGuidelineId) ?? null,
@@ -326,6 +465,7 @@ export function ManufacturersClaimsView({
           headquarters: "Verified corporate HQ",
           bio: `Verified OEM profile onboarded via stewardship claim ${claim.id}.`,
           logoFileName: `${claim.brandName.toLowerCase().replace(/\s+/g, "-")}.svg`,
+          logoPreviewUrl: resolveBrandLogoUrl(claim.brandName),
           totalProducts: claim.affectedSkus,
           stewardship: "OEM Managed",
           status: "Active",
@@ -361,7 +501,86 @@ export function ManufacturersClaimsView({
       )
     )
     setReviewingClaimId(null)
-    toast.success(`Rejected claim request for ${claim.brandName}`)
+    toast.success(`Rejected profile claim for ${claim.brandName}`)
+  }
+
+  function handleApproveRegistration(reg: BusinessRegistrationRecord) {
+    setRegistrations((prev) =>
+      prev.map((item) =>
+        item.id === reg.id
+          ? {
+              ...item,
+              status: "Approved" as BusinessRegistrationStatus,
+              reviewNote: undefined,
+            }
+          : item
+      )
+    )
+
+    setManufacturers((prev) => {
+      const exists = prev.some(
+        (m) => m.name.toLowerCase() === reg.brandName.toLowerCase()
+      )
+      if (exists) return prev
+      const nextId = `MFR-${String(prev.length + 1).padStart(3, "0")}`
+      return [
+        {
+          id: nextId,
+          name: reg.brandName,
+          monogram: reg.monogram,
+          website: reg.website,
+          headquarters: reg.headquartersAddress || reg.country,
+          bio: reg.description,
+          logoFileName: reg.logoFileName,
+          logoPreviewUrl: resolveBrandLogoUrl(reg.brandName),
+          totalProducts: 0,
+          stewardship: "OEM Managed",
+          status: "Active",
+          featuredOnHomepage: false,
+          updatedAt: "Just now",
+          assignedUsers: [
+            {
+              id: `u-${Date.now()}`,
+              name: reg.contactName,
+              email: reg.corporateEmail,
+              role: reg.jobTitle || "OEM Account Steward",
+            },
+          ],
+        },
+        ...prev,
+      ]
+    })
+
+    setReviewingRegId(null)
+    toast.success(`Approved ${reg.brandName} and published profile to All OEMs`)
+  }
+
+  function handleRejectOrRequestChanges(
+    reg: BusinessRegistrationRecord,
+    decision: "Changes requested" | "Rejected",
+    note: string
+  ) {
+    setRegistrations((prev) =>
+      prev.map((item) =>
+        item.id === reg.id
+          ? {
+              ...item,
+              status: decision,
+              reviewNote:
+                note.trim() ||
+                (decision === "Changes requested"
+                  ? "Please verify company registration details and re-submit."
+                  : "Application did not meet VezaOne verification requirements."),
+            }
+          : item
+      )
+    )
+    setReviewingRegId(null)
+    toast.success(
+      decision === "Changes requested"
+        ? `Requested changes from ${reg.brandName}`
+        : `Rejected registration for ${reg.brandName}`
+    )
   }
 
   // Drill-down 1: Brand Profile Editor
@@ -384,7 +603,7 @@ export function ManufacturersClaimsView({
           const target = manufacturers.find((m) => m.id === id)
           setManufacturers((prev) => prev.filter((m) => m.id !== id))
           setEditingMfrId(null)
-          if (target) toast.success(`Removed manufacturer ${target.name}`)
+          if (target) toast.success(`Removed OEM ${target.name}`)
         }}
         onOpenProduct={onOpenProduct}
       />
@@ -396,6 +615,11 @@ export function ManufacturersClaimsView({
     return (
       <ClaimReviewDetail
         claim={reviewingClaim}
+        logoUrl={resolveBrandLogoUrl(
+          reviewingClaim.brandName,
+          manufacturers,
+          reviewingClaim.manufacturerId
+        )}
         onBack={() => setReviewingClaimId(null)}
         onApprove={() => handleApproveClaim(reviewingClaim)}
         onReject={(reason) => handleRejectClaim(reviewingClaim, reason)}
@@ -403,7 +627,21 @@ export function ManufacturersClaimsView({
     )
   }
 
-  // Drill-down 3: Brand Guideline Editor
+  // Drill-down 3: OEM Registration Review Screen
+  if (reviewingRegistration) {
+    return (
+      <RegistrationReviewDetail
+        registration={reviewingRegistration}
+        onBack={() => setReviewingRegId(null)}
+        onApprove={() => handleApproveRegistration(reviewingRegistration)}
+        onRejectOrRequest={(decision, note) =>
+          handleRejectOrRequestChanges(reviewingRegistration, decision, note)
+        }
+      />
+    )
+  }
+
+  // Drill-down 4: Brand Guideline Editor
   if (editingGuideline) {
     return (
       <BrandGuidelineEditor
@@ -437,13 +675,22 @@ export function ManufacturersClaimsView({
   return (
     <div className="flex flex-col gap-6">
       {/* 1. Page Header */}
-      <div>
-        <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
-          Manufacturers & Claims
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Manage the OEM directory, review brand stewardship claim requests, and maintain asset guidelines.
-        </p>
+      <div className="flex flex-col gap-2">
+        <WorkspaceBreadcrumb items={[{ label: "OEMs" }]} />
+        <div>
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="w-1 h-6 shrink-0 rounded-full bg-[var(--accent-yellow)]"
+            />
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              OEMs
+            </h1>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Manage the OEM directory, review stewardship claims and OEM registrations, and maintain asset guidelines.
+          </p>
+        </div>
       </div>
 
       {/* 2. KPI Strip */}
@@ -455,118 +702,102 @@ export function ManufacturersClaimsView({
         onValueChange={(v) => setActiveTab(v as ManufacturersTab)}
         className="w-full"
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList className="flex-wrap h-auto">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-[var(--border-subtle)]">
+          <TabsList className="flex-wrap h-auto w-auto border-b-0 -mb-px">
             <TabsTrigger
               value="manufacturers"
               className="whitespace-nowrap shrink-0"
             >
-              All manufacturers ({manufacturers.length})
+              <span>All OEMs</span>
+              <TabCount count={manufacturers.length} />
             </TabsTrigger>
             <TabsTrigger value="claims" className="whitespace-nowrap shrink-0">
-              Claim requests ({pendingClaimsCount})
+              <span>Profile Claims</span>
+              <TabCount count={pendingClaimsCount} />
+            </TabsTrigger>
+            <TabsTrigger
+              value="registrations"
+              className="whitespace-nowrap shrink-0"
+            >
+              <span>OEM registrations</span>
+              <TabCount count={pendingRegistrationsCount} />
             </TabsTrigger>
             <TabsTrigger
               value="guidelines"
               className="whitespace-nowrap shrink-0"
             >
-              Brand guidelines ({guidelines.length})
+              <span>Brand guidelines</span>
+              <TabCount count={guidelines.length} />
             </TabsTrigger>
           </TabsList>
 
-          {activeTab !== "claims" && (
+          {activeTab !== "claims" && activeTab !== "registrations" && (
             <Button
               onClick={() =>
                 activeTab === "guidelines"
                   ? setCreateGuidelineOpen(true)
                   : setCreateMfrOpen(true)
               }
-              className="self-start sm:self-auto whitespace-nowrap shrink-0"
+              className="self-start sm:self-auto mb-2 whitespace-nowrap shrink-0"
             >
               <PlusIcon className="size-4" />
               {activeTab === "guidelines"
                 ? "Add guideline"
-                : "Add manufacturer"}
+                : "Add OEM"}
             </Button>
           )}
         </div>
 
         {/* TAB 1: ALL MANUFACTURERS */}
-        <TabsContent value="manufacturers" className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-2 md:flex-row md:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={mfrSearch}
-                onChange={(e) => setMfrSearch(e.target.value)}
-                placeholder="Search brand name or headquarters..."
-                className="pl-9"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Select
-                value={mfrStewardshipFilter}
-                onValueChange={setMfrStewardshipFilter}
-              >
-                <SelectTrigger className="w-full sm:w-44">
-                  <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                  <SelectValue placeholder="Stewardship" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All stewardship</SelectItem>
-                  <SelectItem value="OEM Managed">OEM Managed</SelectItem>
-                  <SelectItem value="VezaOne Managed">
-                    VezaOne Managed
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select
-                value={mfrStatusFilter}
-                onValueChange={setMfrStatusFilter}
-              >
-                <SelectTrigger className="w-full sm:w-36">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  <SelectItem value="Active">Active</SelectItem>
-                  <SelectItem value="Draft">Draft</SelectItem>
-                </SelectContent>
-              </Select>
-
-              {hasMfrFilters && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setMfrSearch("")
-                    setMfrStewardshipFilter("all")
-                    setMfrStatusFilter("all")
-                  }}
-                >
-                  <XIcon className="size-3.5" />
-                  Reset
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <Card className="shadow-none overflow-hidden">
+        <TabsContent value="manufacturers" className="mt-4">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={mfrSearch}
+              onSearchChange={setMfrSearch}
+              searchPlaceholder="Search brand name or headquarters..."
+              shownCount={filteredManufacturers.length}
+              totalCount={manufacturers.length}
+              hasActiveFilters={hasMfrFilters}
+              onReset={() => {
+                setMfrSearch("")
+                setMfrStewardshipFilter("all")
+                setMfrStatusFilter("all")
+              }}
+              filters={
+                <>
+                  <FilterSelect
+                    label="Stewardship"
+                    value={mfrStewardshipFilter}
+                    onValueChange={setMfrStewardshipFilter}
+                    options={[
+                      { value: "OEM Managed", label: "OEM Managed" },
+                      { value: "VezaOne Managed", label: "VezaOne Managed" },
+                    ]}
+                  />
+                  <FilterSelect
+                    label="Status"
+                    value={mfrStatusFilter}
+                    onValueChange={setMfrStatusFilter}
+                    options={[
+                      { value: "Active", label: "Active" },
+                      { value: "Draft", label: "Draft" },
+                    ]}
+                  />
+                </>
+              }
+            />
             {filteredManufacturers.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
-                  No manufacturers match the selected filters
+                  No OEMs match the selected filters
                 </p>
-                <p className="text-sm text-muted-foreground mt-1 max-w-md">
-                  Reset your search or stewardship filter, or add a new manufacturer profile.
+                <p className="text-xs text-muted-foreground mt-1 max-w-md">
+                  Reset your search or stewardship filter, or add a new OEM profile.
                 </p>
               </CardContent>
             ) : (
               <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
                   <div className="col-span-5">Brand</div>
                   <div className="col-span-2">Total products</div>
                   <div className="col-span-2">Stewardship</div>
@@ -582,13 +813,25 @@ export function ManufacturersClaimsView({
                       className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0 lg:col-span-5">
-                        <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 font-mono text-xs font-semibold text-foreground">
-                          {mfr.monogram}
-                        </div>
+                        <BrandLogoMark
+                          name={mfr.name}
+                          monogram={mfr.monogram}
+                          logoUrl={
+                            mfr.logoPreviewUrl ??
+                            resolveBrandLogoUrl(mfr.name)
+                          }
+                        />
                         <div className="flex flex-col min-w-0">
-                          <span className="text-sm font-medium text-foreground truncate">
-                            {mfr.name}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-medium text-foreground truncate">
+                              {mfr.name}
+                            </span>
+                            {mfr.featuredOnHomepage && (
+                              <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[10px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
+                                Featured
+                              </span>
+                            )}
+                          </div>
                           <span className="text-xs text-muted-foreground truncate">
                             {mfr.headquarters}
                           </span>
@@ -636,64 +879,45 @@ export function ManufacturersClaimsView({
           </Card>
         </TabsContent>
 
-        {/* TAB 2: CLAIM REQUESTS */}
-        <TabsContent value="claims" className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={claimSearch}
-                onChange={(e) => setClaimSearch(e.target.value)}
-                placeholder="Search brand, requester, or corporate email..."
-                className="pl-9"
-              />
-            </div>
-
-            <Select
-              value={claimStatusFilter}
-              onValueChange={setClaimStatusFilter}
-            >
-              <SelectTrigger className="w-full sm:w-40">
-                <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="Pending">Pending</SelectItem>
-                <SelectItem value="Approved">Approved</SelectItem>
-                <SelectItem value="Rejected">Rejected</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {hasClaimFilters && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setClaimSearch("")
-                  setClaimStatusFilter("all")
-                }}
-              >
-                <XIcon className="size-3.5" />
-                Reset
-              </Button>
-            )}
-          </div>
-
-          <Card className="shadow-none overflow-hidden">
+        {/* TAB 2: PROFILE CLAIMS */}
+        <TabsContent value="claims" className="mt-4">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={claimSearch}
+              onSearchChange={setClaimSearch}
+              searchPlaceholder="Search brand, requester, or corporate email..."
+              shownCount={filteredClaims.length}
+              totalCount={claims.length}
+              hasActiveFilters={hasClaimFilters}
+              onReset={() => {
+                setClaimSearch("")
+                setClaimStatusFilter("all")
+              }}
+              filters={
+                <FilterSelect
+                  label="Status"
+                  value={claimStatusFilter}
+                  onValueChange={setClaimStatusFilter}
+                  options={[
+                    { value: "Pending", label: "Pending" },
+                    { value: "Approved", label: "Approved" },
+                    { value: "Rejected", label: "Rejected" },
+                  ]}
+                />
+              }
+            />
             {filteredClaims.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No brand claims match your filter
                 </p>
-                <p className="text-sm text-muted-foreground mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   All submitted OEM stewardship claims will appear here for review.
                 </p>
               </CardContent>
             ) : (
               <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
                   <div className="col-span-3">Brand & requester</div>
                   <div className="col-span-3">Corporate email</div>
                   <div className="col-span-3">Submitted proof</div>
@@ -708,28 +932,38 @@ export function ManufacturersClaimsView({
                       onClick={() => setReviewingClaimId(claim.id)}
                       className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
                     >
-                      <div className="flex flex-col min-w-0 lg:col-span-3">
-                        <span className="text-sm font-medium text-foreground">
-                          {claim.brandName}
-                        </span>
-                        <span className="text-xs text-muted-foreground truncate">
-                          {claim.requesterName} · {claim.affectedSkus} SKUs
-                        </span>
-                        <div className="flex flex-wrap items-center gap-2 mt-1.5 lg:hidden">
-                          <span className="font-mono text-xs text-muted-foreground truncate">
-                            {claim.corporateEmail}
+                      <div className="flex items-center gap-3 min-w-0 lg:col-span-3">
+                        <BrandLogoMark
+                          name={claim.brandName}
+                          logoUrl={resolveBrandLogoUrl(
+                            claim.brandName,
+                            manufacturers,
+                            claim.manufacturerId
+                          )}
+                        />
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-sm font-medium text-foreground truncate">
+                            {claim.brandName}
                           </span>
-                          <StatusBadge status={claim.status} />
+                          <span className="text-xs text-muted-foreground truncate">
+                            {claim.requesterName} · {claim.affectedSkus} SKUs
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2 mt-1.5 lg:hidden">
+                            <span className="tabular-nums text-xs text-muted-foreground truncate">
+                              {claim.corporateEmail}
+                            </span>
+                            <StatusBadge status={claim.status} />
+                          </div>
                         </div>
                       </div>
 
-                      <div className="hidden lg:block lg:col-span-3 font-mono text-xs text-muted-foreground truncate">
+                      <div className="hidden lg:block lg:col-span-3 tabular-nums text-xs text-muted-foreground truncate">
                         {claim.corporateEmail}
                       </div>
 
                       <div className="hidden lg:flex lg:col-span-3 items-center gap-1.5 text-xs text-muted-foreground min-w-0">
                         <FileCheck2Icon className="size-3.5 shrink-0" />
-                        <span className="truncate font-mono">
+                        <span className="truncate tabular-nums">
                           {claim.proofFileName}
                         </span>
                       </div>
@@ -760,42 +994,167 @@ export function ManufacturersClaimsView({
           </Card>
         </TabsContent>
 
-        {/* TAB 3: BRAND GUIDELINES */}
-        <TabsContent value="guidelines" className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={gdlSearch}
-                onChange={(e) => setGdlSearch(e.target.value)}
-                placeholder="Search brand guidelines..."
-                className="pl-9"
-              />
-            </div>
-            {gdlSearch && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setGdlSearch("")}
-              >
-                <XIcon className="size-3.5" />
-                Reset
-              </Button>
+        {/* TAB 3: OEM REGISTRATIONS */}
+        <TabsContent value="registrations" className="mt-4">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={regSearch}
+              onSearchChange={setRegSearch}
+              searchPlaceholder="Search company, country, industry, or email..."
+              shownCount={filteredRegistrations.length}
+              totalCount={registrations.length}
+              hasActiveFilters={
+                Boolean(regSearch.trim()) || regStatusFilter !== "all"
+              }
+              onReset={() => {
+                setRegSearch("")
+                setRegStatusFilter("all")
+              }}
+              filters={
+                <FilterSelect
+                  label="Status"
+                  value={regStatusFilter}
+                  onValueChange={setRegStatusFilter}
+                  options={[
+                    { value: "Pending review", label: "Pending review" },
+                    { value: "Approved", label: "Approved" },
+                    { value: "Changes requested", label: "Changes requested" },
+                    { value: "Rejected", label: "Rejected" },
+                  ]}
+                />
+              }
+            />
+            {filteredRegistrations.length === 0 ? (
+              <CardContent className="flex flex-col items-center justify-center py-14 text-center">
+                <p className="font-heading text-base font-medium">
+                  No OEM registrations match the selected filters
+                </p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-md">
+                  Incoming applications from the public Register your OEM form will appear here for approval.
+                </p>
+              </CardContent>
+            ) : (
+              <div>
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
+                  <div className="col-span-3">Company / Brand</div>
+                  <div className="col-span-2">Country & industry</div>
+                  <div className="col-span-3">Representative email</div>
+                  <div className="col-span-1">Submitted</div>
+                  <div className="col-span-1">Status</div>
+                  <div className="col-span-2 text-right" />
+                </div>
+
+                <div className="divide-y divide-border">
+                  {filteredRegistrations.map((reg) => (
+                    <div
+                      key={reg.id}
+                      onClick={() => setReviewingRegId(reg.id)}
+                      className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 lg:col-span-3">
+                        <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 tabular-nums text-xs font-semibold text-foreground">
+                          {reg.monogram}
+                        </div>
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-sm font-medium text-foreground truncate">
+                            {reg.brandName}
+                          </span>
+                          <span className="text-xs text-muted-foreground truncate">
+                            {reg.legalCompanyName}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
+                            <span>{reg.country}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{reg.primaryIndustry}</span>
+                            <StatusBadge status={reg.status} />
+                          </div>
+                          <span className="text-xs tabular-nums text-muted-foreground truncate mt-0.5 lg:hidden">
+                            {reg.corporateEmail} · {reg.submittedAt}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="hidden lg:flex lg:col-span-2 flex-col min-w-0 text-xs">
+                        <span className="text-sm text-foreground truncate">
+                          {reg.country}
+                        </span>
+                        <span className="text-muted-foreground truncate">
+                          {reg.primaryIndustry}
+                        </span>
+                      </div>
+
+                      <div className="hidden lg:flex lg:col-span-3 flex-col min-w-0">
+                        <span className="tabular-nums text-[13px] font-medium text-foreground truncate">
+                          {reg.corporateEmail}
+                        </span>
+                        <span className="text-xs text-muted-foreground truncate">
+                          {reg.contactName} · {reg.jobTitle}
+                        </span>
+                      </div>
+
+                      <div className="hidden lg:block lg:col-span-1 text-xs text-muted-foreground tabular-nums">
+                        {reg.submittedAt}
+                      </div>
+
+                      <div className="hidden lg:block lg:col-span-1">
+                        <StatusBadge status={reg.status} />
+                      </div>
+
+                      <div className="lg:col-span-2 flex justify-end">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="w-full sm:w-auto whitespace-nowrap"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setReviewingRegId(reg.id)
+                          }}
+                        >
+                          View details
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
-          </div>
+          </Card>
+        </TabsContent>
 
-          <Card className="shadow-none overflow-hidden">
-            <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
-              <div className="col-span-5">Guideline rule</div>
-              <div className="col-span-2">Scope</div>
-              <div className="col-span-2">Version & updated</div>
-              <div className="col-span-1">Status</div>
-              <div className="col-span-2 text-right" />
-            </div>
+        {/* TAB 4: BRAND GUIDELINES */}
+        <TabsContent value="guidelines" className="mt-4">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={gdlSearch}
+              onSearchChange={setGdlSearch}
+              searchPlaceholder="Search brand guidelines..."
+              shownCount={filteredGuidelines.length}
+              totalCount={guidelines.length}
+              hasActiveFilters={Boolean(gdlSearch.trim())}
+              onReset={() => setGdlSearch("")}
+            />
+            {filteredGuidelines.length === 0 ? (
+              <CardContent className="flex flex-col items-center justify-center py-14 text-center">
+                <p className="font-heading text-base font-medium">
+                  No brand guidelines match your search
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Try another search term or reset filters to see all guidelines.
+                </p>
+              </CardContent>
+            ) : (
+              <div>
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
+                  <div className="col-span-5">Guideline rule</div>
+                  <div className="col-span-2">Scope</div>
+                  <div className="col-span-2">Version & updated</div>
+                  <div className="col-span-1">Status</div>
+                  <div className="col-span-2 text-right" />
+                </div>
 
-            <div className="divide-y divide-border">
-              {filteredGuidelines.map((gdl) => (
+                <div className="divide-y divide-border">
+                  {filteredGuidelines.map((gdl) => (
                 <div
                   key={gdl.id}
                   onClick={() => setEditingGuidelineId(gdl.id)}
@@ -811,7 +1170,7 @@ export function ManufacturersClaimsView({
                     <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
                       <span>{gdl.scope}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono">{gdl.version}</span>
+                      <span className="tabular-nums">{gdl.version}</span>
                       <StatusBadge status={gdl.status} />
                     </div>
                   </div>
@@ -821,7 +1180,7 @@ export function ManufacturersClaimsView({
                   </div>
 
                   <div className="hidden lg:block lg:col-span-2 text-xs text-muted-foreground tabular-nums">
-                    <span className="font-mono">{gdl.version}</span> ·{" "}
+                    <span className="tabular-nums">{gdl.version}</span> ·{" "}
                     {gdl.updatedAt}
                   </div>
 
@@ -844,49 +1203,40 @@ export function ManufacturersClaimsView({
                     </Button>
                   </div>
                 </div>
-              ))}
-            </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </Card>
         </TabsContent>
       </Tabs>
 
       {/* Create Manufacturer Dialog */}
-      <RecordDialog<ManufacturerRecord>
+      <CreateManufacturerDialog
         open={createMfrOpen}
         onOpenChange={setCreateMfrOpen}
-        title="Add manufacturer"
-        description="Register an OEM brand profile in the VezaOne directory."
-        fields={NEW_MANUFACTURER_FIELDS}
-        initialValues={{
-          id: "",
-          name: "",
-          monogram: "",
-          website: "",
-          headquarters: "",
-          bio: "",
-          logoFileName: "",
-          totalProducts: 0,
-          stewardship: "VezaOne Managed",
-          status: "Active",
-          assignedUsers: [],
-          updatedAt: "Just now",
-        }}
-        submitLabel="Add manufacturer"
         onSubmit={(values) => {
           const nextId = `MFR-${String(manufacturers.length + 1).padStart(3, "0")}`
+          const resolvedLogo =
+            values.logoPreviewUrl ?? resolveBrandLogoUrl(values.name)
           const created: ManufacturerRecord = {
             ...values,
             id: nextId,
             monogram: values.name.trim().slice(0, 2).toUpperCase() || "OM",
-            bio: `Industrial PPE manufacturer profile for ${values.name.trim()}.`,
-            logoFileName: "",
+            bio:
+              values.bio.trim() ||
+              `Industrial PPE OEM profile for ${values.name.trim()}.`,
+            logoFileName:
+              values.logoFileName ||
+              (resolvedLogo ? resolvedLogo.split("/").pop() ?? "" : ""),
+            logoPreviewUrl: resolvedLogo,
             totalProducts: 0,
             assignedUsers: [],
             updatedAt: "Just now",
           }
           setManufacturers((prev) => [created, ...prev])
           setEditingMfrId(nextId)
-          toast.success(`Added manufacturer "${created.name}"`)
+          toast.success(`Added OEM "${created.name}"`)
         }}
       />
 
@@ -926,6 +1276,411 @@ export function ManufacturersClaimsView({
   )
 }
 
+/* ==================== SHARED: BRAND MEDIA FIELDS ==================== */
+
+function BrandMediaFields({
+  brandName,
+  logoFileName,
+  logoPreviewUrl,
+  coverBannerFileName,
+  coverBannerUrl,
+  onSelectLogo,
+  onRemoveLogo,
+  onSelectBanner,
+  onRemoveBanner,
+}: {
+  brandName: string
+  logoFileName: string
+  logoPreviewUrl?: string
+  coverBannerFileName?: string
+  coverBannerUrl?: string
+  onSelectLogo: (fileName: string, previewUrl: string) => void
+  onRemoveLogo?: () => void
+  onSelectBanner: (fileName: string, previewUrl: string) => void
+  onRemoveBanner: () => void
+}) {
+  const logoInputRef = React.useRef<HTMLInputElement | null>(null)
+  const bannerInputRef = React.useRef<HTMLInputElement | null>(null)
+  const [confirmRemoveLogoOpen, setConfirmRemoveLogoOpen] =
+    React.useState(false)
+  const [confirmRemoveBannerOpen, setConfirmRemoveBannerOpen] =
+    React.useState(false)
+
+  const hasLogo = Boolean(logoPreviewUrl || logoFileName.trim())
+  const hasBanner = Boolean(coverBannerUrl || coverBannerFileName?.trim())
+
+  return (
+    <div className="flex flex-col gap-5">
+      {/* Brand Logo (1:1 Square) */}
+      <div className="flex flex-col gap-2">
+        <Label>Brand logo</Label>
+        <input
+          ref={logoInputRef}
+          type="file"
+          accept="image/svg+xml,image/png,image/jpeg"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (!file) return
+            onSelectLogo(file.name, URL.createObjectURL(file))
+            e.target.value = ""
+            toast.success(`Selected logo "${file.name}"`)
+          }}
+        />
+        <div className="flex flex-col gap-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/50 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-16 h-16 rounded-lg border border-slate-200 bg-white flex items-center justify-center p-2 shrink-0 overflow-hidden">
+              {logoPreviewUrl ? (
+                <img
+                  src={logoPreviewUrl}
+                  alt={`${brandName || "Brand"} logo`}
+                  className="max-h-full max-w-full w-auto h-auto object-contain"
+                />
+              ) : (
+                <ImageIcon className="size-5 text-slate-400" />
+              )}
+            </div>
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="text-sm font-medium text-slate-900 truncate">
+                {logoFileName || "No logo uploaded"}
+              </span>
+              <span className="text-xs text-slate-500">
+                1:1 square · 400 × 400 px recommended (min 240 × 240 px) · SVG or transparent PNG
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => logoInputRef.current?.click()}
+              className="whitespace-nowrap"
+            >
+              <UploadIcon className="size-3.5" />
+              {hasLogo ? "Replace logo" : "Upload logo"}
+            </Button>
+            {hasLogo && onRemoveLogo && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Remove logo"
+                onClick={() => setConfirmRemoveLogoOpen(true)}
+                className="size-8 text-slate-500 hover:text-destructive shrink-0"
+              >
+                <Trash2Icon className="size-4" />
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Profile Cover Banner (5:1 Wide) */}
+      <div className="flex flex-col gap-2">
+        <Label>Profile cover banner</Label>
+        <input
+          ref={bannerInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (!file) return
+            onSelectBanner(file.name, URL.createObjectURL(file))
+            e.target.value = ""
+            toast.success(`Selected cover banner "${file.name}"`)
+          }}
+        />
+        <div className="flex flex-col gap-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/50 p-3.5">
+          <div className="h-24 w-full rounded-lg border border-slate-200 overflow-hidden relative bg-white">
+            {coverBannerUrl ? (
+              <>
+                <img
+                  src={coverBannerUrl}
+                  alt={`${brandName || "Brand"} profile cover banner`}
+                  className="h-full w-full object-cover object-right"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/75 to-transparent"
+                />
+              </>
+            ) : (
+              <div className="flex h-full w-full items-center justify-center gap-2 text-xs text-slate-500">
+                <ImageIcon className="size-4 text-slate-400 shrink-0" />
+                <span>No cover banner uploaded</span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="text-sm font-medium text-slate-900 truncate">
+                {coverBannerFileName || "No cover banner uploaded"}
+              </span>
+              <span className="text-xs text-slate-500">
+                5:1 wide · 1600 × 320 px recommended (min 1200 × 240 px) · JPG, PNG, or WebP · Keep key visuals on the right for text legibility
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => bannerInputRef.current?.click()}
+                className="whitespace-nowrap"
+              >
+                <UploadIcon className="size-3.5" />
+                {hasBanner ? "Replace banner" : "Upload banner"}
+              </Button>
+              {hasBanner && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Remove banner"
+                  onClick={() => setConfirmRemoveBannerOpen(true)}
+                  className="size-8 text-slate-500 hover:text-destructive shrink-0"
+                >
+                  <Trash2Icon className="size-4" />
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {onRemoveLogo && (
+        <ConfirmRemoveDialog
+          open={confirmRemoveLogoOpen}
+          onOpenChange={setConfirmRemoveLogoOpen}
+          title="Remove brand logo?"
+          description={`This will remove "${logoFileName || "the brand logo"}" from ${brandName || "this brand profile"}. You can upload a new logo at any time.`}
+          confirmLabel="Remove logo"
+          onConfirm={() => {
+            onRemoveLogo()
+            toast.success("Removed brand logo")
+            setConfirmRemoveLogoOpen(false)
+          }}
+        />
+      )}
+
+      <ConfirmRemoveDialog
+        open={confirmRemoveBannerOpen}
+        onOpenChange={setConfirmRemoveBannerOpen}
+        title="Remove cover banner?"
+        description={`This will remove "${coverBannerFileName || "the cover banner"}" from ${brandName || "this brand profile"}. You can upload a new banner at any time.`}
+        confirmLabel="Remove banner"
+        onConfirm={() => {
+          onRemoveBanner()
+          toast.success("Removed cover banner")
+          setConfirmRemoveBannerOpen(false)
+        }}
+      />
+    </div>
+  )
+}
+
+/* ==================== DIALOG: CREATE MANUFACTURER ==================== */
+
+function CreateManufacturerDialog({
+  open,
+  onOpenChange,
+  onSubmit,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onSubmit: (values: ManufacturerRecord) => void
+}) {
+  const createInitialState = React.useCallback(
+    (): ManufacturerRecord => ({
+      id: "",
+      name: "",
+      monogram: "",
+      website: "",
+      headquarters: "",
+      bio: "",
+      logoFileName: "",
+      logoPreviewUrl: undefined,
+      coverBannerFileName: "",
+      coverBannerUrl: undefined,
+      totalProducts: 0,
+      stewardship: "VezaOne Managed",
+      status: "Active",
+      assignedUsers: [],
+      updatedAt: "Just now",
+    }),
+    []
+  )
+
+  const [form, setForm] = React.useState<ManufacturerRecord>(createInitialState)
+
+  React.useEffect(() => {
+    if (open) setForm(createInitialState())
+  }, [open, createInitialState])
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!form.name.trim()) {
+      toast.error("Enter a brand name")
+      return
+    }
+    if (!form.website.trim()) {
+      toast.error("Enter a corporate website")
+      return
+    }
+    onSubmit(form)
+    onOpenChange(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Add OEM</DialogTitle>
+          <DialogDescription>
+            Register an OEM brand profile in the VezaOne directory.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-1">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="new-mfr-name">Brand name</Label>
+              <Input
+                id="new-mfr-name"
+                value={form.name}
+                placeholder="e.g., Petzl"
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, name: e.target.value }))
+                }
+                required
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="new-mfr-hq">Headquarters</Label>
+              <Input
+                id="new-mfr-hq"
+                value={form.headquarters}
+                placeholder="e.g., Crolles, France"
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, headquarters: e.target.value }))
+                }
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="new-mfr-website">Corporate website</Label>
+            <Input
+              id="new-mfr-website"
+              value={form.website}
+              placeholder="https://www.petzl.com"
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, website: e.target.value }))
+              }
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label>Stewardship</Label>
+              <Select
+                value={form.stewardship}
+                onValueChange={(v) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    stewardship: v as StewardshipType,
+                  }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="VezaOne Managed">VezaOne Managed</SelectItem>
+                  <SelectItem value="OEM Managed">OEM Managed</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label>Status</Label>
+              <Select
+                value={form.status}
+                onValueChange={(v) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    status: v as ManufacturerStatus,
+                  }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Active">Active</SelectItem>
+                  <SelectItem value="Draft">Draft</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <Separator />
+
+          <BrandMediaFields
+            brandName={form.name}
+            logoFileName={form.logoFileName}
+            logoPreviewUrl={form.logoPreviewUrl}
+            coverBannerFileName={form.coverBannerFileName}
+            coverBannerUrl={form.coverBannerUrl}
+            onSelectLogo={(fileName, previewUrl) =>
+              setForm((prev) => ({
+                ...prev,
+                logoFileName: fileName,
+                logoPreviewUrl: previewUrl,
+              }))
+            }
+            onRemoveLogo={() =>
+              setForm((prev) => ({
+                ...prev,
+                logoFileName: "",
+                logoPreviewUrl: undefined,
+              }))
+            }
+            onSelectBanner={(fileName, previewUrl) =>
+              setForm((prev) => ({
+                ...prev,
+                coverBannerFileName: fileName,
+                coverBannerUrl: previewUrl,
+              }))
+            }
+            onRemoveBanner={() =>
+              setForm((prev) => ({
+                ...prev,
+                coverBannerFileName: "",
+                coverBannerUrl: undefined,
+              }))
+            }
+          />
+
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit">Add OEM</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /* ==================== SUB-VIEW: BRAND PROFILE EDITOR ==================== */
 
 function BrandProfileEditor({
@@ -947,10 +1702,15 @@ function BrandProfileEditor({
   const [newUserName, setNewUserName] = React.useState("")
   const [newUserEmail, setNewUserEmail] = React.useState("")
   const [newUserRole, setNewUserRole] = React.useState("OEM Catalog Lead")
-  const logoInputRef = React.useRef<HTMLInputElement | null>(null)
+  const [pendingUserRemove, setPendingUserRemove] = React.useState<{
+    id: string
+    name: string
+    email: string
+  } | null>(null)
 
   React.useEffect(() => {
     setDraft(manufacturer)
+    setPendingUserRemove(null)
   }, [manufacturer])
 
   function handleSave(e: React.FormEvent) {
@@ -992,30 +1752,39 @@ function BrandProfileEditor({
   }
 
   return (
+    <>
     <form onSubmit={handleSave} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to manufacturers & claims</span>
-          </Button>
+          <WorkspaceBreadcrumb
+            items={[
+              { label: "OEMs", onClick: onBack },
+              { label: draft.name || "OEM" },
+            ]}
+          />
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono tabular-nums">
+            <div className="flex items-center gap-3">
+              <BrandLogoMark
+                name={draft.name}
+                monogram={draft.monogram}
+                logoUrl={
+                  draft.logoFileName
+                    ? (draft.logoPreviewUrl ?? resolveBrandLogoUrl(draft.name))
+                    : draft.logoPreviewUrl
+                }
+                size="header"
+              />
+              <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+                {draft.name}
+              </h1>
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
               <span>{draft.id}</span>
               <span aria-hidden="true">·</span>
               <span>{draft.stewardship}</span>
               <span aria-hidden="true">·</span>
-              <span>{draft.status}</span>
+              <StatusIndicator status={draft.status} />
             </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {draft.name}
-            </h1>
           </div>
         </div>
 
@@ -1032,20 +1801,20 @@ function BrandProfileEditor({
                 <span>Delete</span>
               </Button>
             </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete {draft.name}?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This removes the manufacturer profile from the directory. Linked catalog products will remain intact.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={() => onDelete(draft.id)}>
-                  Delete manufacturer
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
+            <ConfirmRemoveContent
+              title={`Delete ${draft.name}?`}
+              description={
+                <>
+                  This removes{" "}
+                  <span className="font-semibold text-[#081b49]">
+                    {draft.name}
+                  </span>{" "}
+                  from the OEM directory. Linked catalog products will remain intact.
+                </>
+              }
+              confirmLabel="Delete OEM"
+              onConfirm={() => onDelete(draft.id)}
+            />
           </AlertDialog>
 
           <Button type="button" variant="outline" size="sm" onClick={onBack}>
@@ -1059,13 +1828,13 @@ function BrandProfileEditor({
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="shadow-none lg:col-span-7">
+        <Card className="lg:col-span-7">
           <CardHeader>
             <CardTitle className="font-heading text-base font-semibold">
               Brand profile
             </CardTitle>
             <CardDescription>
-              Public manufacturer bio, corporate details, and brand logo shown on VezaOne manufacturer pages.
+              Public OEM bio, corporate details, and brand logo shown on VezaOne OEM pages.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
@@ -1087,7 +1856,7 @@ function BrandProfileEditor({
                   id="mfr-monogram"
                   value={draft.monogram}
                   maxLength={3}
-                  className="font-mono uppercase"
+                  className="tabular-nums uppercase"
                   onChange={(e) =>
                     setDraft((prev) => ({ ...prev, monogram: e.target.value }))
                   }
@@ -1135,63 +1904,50 @@ function BrandProfileEditor({
 
             <Separator />
 
-            <div className="flex flex-col gap-2.5">
-              <Label>Brand logo</Label>
-              <input
-                ref={logoInputRef}
-                type="file"
-                accept="image/svg+xml,image/png,image/jpeg"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (!file) return
-                  setDraft((prev) => ({
-                    ...prev,
-                    logoFileName: file.name,
-                    logoPreviewUrl: URL.createObjectURL(file),
-                  }))
-                  toast.success(`Selected logo "${file.name}"`)
-                }}
-              />
-              <div className="flex flex-col gap-3 rounded-md border border-dashed bg-muted/25 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex size-12 shrink-0 items-center justify-center rounded-md border bg-background overflow-hidden">
-                    {draft.logoPreviewUrl ? (
-                      <img
-                        src={draft.logoPreviewUrl}
-                        alt={`${draft.name} logo`}
-                        className="h-full w-full object-contain p-1"
-                      />
-                    ) : (
-                      <ImageIcon className="size-5 text-muted-foreground" />
-                    )}
-                  </div>
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-sm font-medium truncate">
-                      {draft.logoFileName || "No logo uploaded"}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      SVG or transparent PNG · Min 800 px wide
-                    </span>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => logoInputRef.current?.click()}
-                  className="shrink-0"
-                >
-                  <UploadIcon className="size-3.5" />
-                  Upload logo
-                </Button>
-              </div>
-            </div>
+            <BrandMediaFields
+              brandName={draft.name}
+              logoFileName={draft.logoFileName}
+              logoPreviewUrl={
+                draft.logoFileName
+                  ? (draft.logoPreviewUrl ?? resolveBrandLogoUrl(draft.name))
+                  : draft.logoPreviewUrl
+              }
+              coverBannerFileName={draft.coverBannerFileName}
+              coverBannerUrl={draft.coverBannerUrl}
+              onSelectLogo={(fileName, previewUrl) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  logoFileName: fileName,
+                  logoPreviewUrl: previewUrl,
+                }))
+              }
+              onRemoveLogo={() =>
+                setDraft((prev) => ({
+                  ...prev,
+                  logoFileName: "",
+                  logoPreviewUrl: undefined,
+                }))
+              }
+              onSelectBanner={(fileName, previewUrl) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  coverBannerFileName: fileName,
+                  coverBannerUrl: previewUrl,
+                }))
+              }
+              onRemoveBanner={() =>
+                setDraft((prev) => ({
+                  ...prev,
+                  coverBannerFileName: "",
+                  coverBannerUrl: undefined,
+                }))
+              }
+            />
           </CardContent>
         </Card>
 
         <div className="flex flex-col gap-6 lg:col-span-5">
-          <Card className="shadow-none">
+          <Card className="border-[#D8E6F5] bg-[#F7FAFE]">
             <CardHeader>
               <CardTitle className="font-heading text-base font-semibold">
                 Stewardship & status
@@ -1211,20 +1967,59 @@ function BrandProfileEditor({
                 }
                 className="flex flex-col gap-2.5"
               >
-                <label className="flex items-start gap-3 rounded-md border p-3 cursor-pointer">
-                  <RadioGroupItem value="OEM Managed" className="mt-0.5" />
-                  <div className="flex flex-col">
-                    <span className="text-sm font-medium">OEM Managed</span>
-                    <span className="text-xs text-muted-foreground">
+                <label
+                  className={`flex items-start gap-3 rounded-md border p-3 cursor-pointer transition-colors ${
+                    draft.stewardship === "OEM Managed"
+                      ? "border-[#e6c84f] bg-[#fef0b5]/75"
+                      : "border-[#D8E6F5] bg-white hover:border-[#f2dc84] hover:bg-[#fef9df]/60"
+                  }`}
+                >
+                  <RadioGroupItem
+                    value="OEM Managed"
+                    className="mt-0.5 border-[#d8c068] data-checked:border-[#c99700] data-checked:bg-[#c99700] focus-visible:border-[#c99700] focus-visible:ring-[#c99700]/25"
+                  />
+                  <div className="flex flex-col gap-0.5">
+                    <span className="flex items-center gap-2 text-sm font-semibold text-[#081b49]">
+                      <span
+                        aria-hidden="true"
+                        className="size-2 shrink-0 rounded-full bg-[#e6a800]"
+                      />
+                      OEM Managed
+                    </span>
+                    <span
+                      className={`text-xs ${
+                        draft.stewardship === "OEM Managed"
+                          ? "text-[#5c4b14]"
+                          : "text-muted-foreground"
+                      }`}
+                    >
                       Brand team updates specs and datasheets directly.
                     </span>
                   </div>
                 </label>
-                <label className="flex items-start gap-3 rounded-md border p-3 cursor-pointer">
+                <label
+                  className={`flex items-start gap-3 rounded-md border p-3 cursor-pointer transition-colors ${
+                    draft.stewardship === "VezaOne Managed"
+                      ? "border-[#9bc6ef] bg-[#d9ecfd]/80"
+                      : "border-[#D8E6F5] bg-white hover:border-[#bedaf5] hover:bg-[#eef6fe]/70"
+                  }`}
+                >
                   <RadioGroupItem value="VezaOne Managed" className="mt-0.5" />
-                  <div className="flex flex-col">
-                    <span className="text-sm font-medium">VezaOne Managed</span>
-                    <span className="text-xs text-muted-foreground">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="flex items-center gap-2 text-sm font-semibold text-[#081b49]">
+                      <span
+                        aria-hidden="true"
+                        className="size-2 shrink-0 rounded-full bg-[#0754ca]"
+                      />
+                      VezaOne Managed
+                    </span>
+                    <span
+                      className={`text-xs ${
+                        draft.stewardship === "VezaOne Managed"
+                          ? "text-[#294c70]"
+                          : "text-muted-foreground"
+                      }`}
+                    >
                       Curated by VezaOne catalog specialists.
                     </span>
                   </div>
@@ -1251,13 +2046,34 @@ function BrandProfileEditor({
                   </SelectContent>
                 </Select>
               </div>
+
+              <div className="flex items-center justify-between gap-4 rounded-[var(--radius-field)] border border-[var(--border-subtle)] bg-[var(--surface-tint)]/50 px-3 py-2.5">
+                <div className="flex flex-col">
+                  <span className="text-sm font-medium text-foreground">
+                    Featured in Popular OEMs
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Display brand card in the VezaOne homepage OEM strip.
+                  </span>
+                </div>
+                <Switch
+                  checked={Boolean(draft.featuredOnHomepage)}
+                  onCheckedChange={(checked) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      featuredOnHomepage: checked,
+                    }))
+                  }
+                />
+              </div>
             </CardContent>
           </Card>
 
-          <Card className="shadow-none">
+          <Card className="border-[#D8E6F5] bg-[#F7FAFE]">
             <CardHeader>
-              <CardTitle className="font-heading text-base font-semibold">
-                Assigned OEM users ({draft.assignedUsers.length})
+              <CardTitle className="font-heading text-base font-semibold flex items-center gap-2">
+                <span>Assigned OEM users</span>
+                <TabCount count={draft.assignedUsers.length} />
               </CardTitle>
               <CardDescription>
                 Authorized brand representatives with OEM portal edit access.
@@ -1269,7 +2085,7 @@ function BrandProfileEditor({
                   No OEM portal users assigned yet.
                 </p>
               ) : (
-                <div className="divide-y divide-border rounded-md border">
+                <div className="divide-y divide-border rounded-md border border-[#D8E6F5] bg-white">
                   {draft.assignedUsers.map((user) => (
                     <div
                       key={user.id}
@@ -1279,7 +2095,7 @@ function BrandProfileEditor({
                         <span className="text-sm font-medium truncate">
                           {user.name}
                         </span>
-                        <span className="text-xs text-muted-foreground font-mono truncate">
+                        <span className="text-xs text-muted-foreground tabular-nums truncate">
                           {user.email} · {user.role}
                         </span>
                       </div>
@@ -1287,17 +2103,17 @@ function BrandProfileEditor({
                         type="button"
                         variant="ghost"
                         size="icon"
+                        aria-label={`Remove ${user.name}`}
                         className="size-7 text-muted-foreground hover:text-destructive shrink-0"
                         onClick={() =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            assignedUsers: prev.assignedUsers.filter(
-                              (u) => u.id !== user.id
-                            ),
-                          }))
+                          setPendingUserRemove({
+                            id: user.id,
+                            name: user.name,
+                            email: user.email,
+                          })
                         }
                       >
-                        <XIcon className="size-3.5" />
+                        <Trash2Icon className="size-3.5" />
                       </Button>
                     </div>
                   ))}
@@ -1310,13 +2126,12 @@ function BrandProfileEditor({
                     value={newUserName}
                     onChange={(e) => setNewUserName(e.target.value)}
                     placeholder="Full name"
-                    className="h-8 text-xs"
                   />
                   <Input
                     value={newUserEmail}
                     onChange={(e) => setNewUserEmail(e.target.value)}
                     placeholder="Corporate email"
-                    className="h-8 text-xs font-mono"
+                    className="tabular-nums"
                   />
                 </div>
                 <div className="flex items-center gap-2">
@@ -1324,14 +2139,13 @@ function BrandProfileEditor({
                     value={newUserRole}
                     onChange={(e) => setNewUserRole(e.target.value)}
                     placeholder="Role title"
-                    className="h-8 text-xs flex-1"
+                    className="flex-1"
                   />
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
                     onClick={handleAddUser}
-                    className="h-8 text-xs whitespace-nowrap"
+                    className="h-10 px-3.5 whitespace-nowrap shrink-0"
                   >
                     <UserPlusIcon className="size-3.5" />
                     Assign user
@@ -1344,10 +2158,11 @@ function BrandProfileEditor({
       </div>
 
       {/* Linked Products */}
-      <Card className="shadow-none">
+      <Card>
         <CardHeader>
-          <CardTitle className="font-heading text-base font-semibold">
-            Linked catalog products ({linkedProducts.length} in active registry)
+          <CardTitle className="font-heading text-base font-semibold flex items-center gap-2">
+            <span>Linked catalog products</span>
+            <TabCount count={linkedProducts.length} />
           </CardTitle>
           <CardDescription>
             Sample SKUs currently assigned to {draft.name} in Catalog & Specs.
@@ -1369,7 +2184,7 @@ function BrandProfileEditor({
                     <span className="text-sm font-medium">
                       {prod.name} ({prod.model})
                     </span>
-                    <span className="text-xs text-muted-foreground font-mono">
+                    <span className="text-xs text-muted-foreground tabular-nums">
                       SKU: {prod.sku} · {prod.category} · {prod.lifecycle}
                     </span>
                   </div>
@@ -1391,6 +2206,39 @@ function BrandProfileEditor({
         </CardContent>
       </Card>
     </form>
+
+    <ConfirmRemoveDialog
+      open={pendingUserRemove !== null}
+      onOpenChange={(open) => {
+        if (!open) setPendingUserRemove(null)
+      }}
+      title="Remove assigned user?"
+      description={
+        pendingUserRemove ? (
+          <>
+            Remove{" "}
+            <span className="font-semibold text-[#081b49]">
+              {pendingUserRemove.name}
+            </span>{" "}
+            ({pendingUserRemove.email}) from {draft.name}? They will lose access to this brand&apos;s catalog management.
+          </>
+        ) : (
+          ""
+        )
+      }
+      confirmLabel="Remove user"
+      onConfirm={() => {
+        if (!pendingUserRemove) return
+        setDraft((prev) => ({
+          ...prev,
+          assignedUsers: prev.assignedUsers.filter(
+            (u) => u.id !== pendingUserRemove.id
+          ),
+        }))
+        setPendingUserRemove(null)
+      }}
+    />
+    </>
   )
 }
 
@@ -1398,11 +2246,13 @@ function BrandProfileEditor({
 
 function ClaimReviewDetail({
   claim,
+  logoUrl,
   onBack,
   onApprove,
   onReject,
 }: {
   claim: BrandClaimRecord
+  logoUrl?: string
   onBack: () => void
   onApprove: () => void
   onReject: (reason: string) => void
@@ -1413,59 +2263,36 @@ function ClaimReviewDetail({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to manufacturers & claims</span>
-          </Button>
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono tabular-nums">
-              <span>{claim.id}</span>
-              <span aria-hidden="true">·</span>
-              <span>Submitted {claim.submittedAt}</span>
-              <span aria-hidden="true">·</span>
-              <StatusBadge status={claim.status} />
-            </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
+      <div className="flex flex-col gap-2">
+        <WorkspaceBreadcrumb
+          items={[
+            { label: "OEMs", onClick: onBack },
+            { label: `Brand claim: ${claim.brandName}` },
+          ]}
+        />
+        <div>
+          <div className="flex items-center gap-3">
+            <BrandLogoMark
+              name={claim.brandName}
+              logoUrl={logoUrl}
+              size="header"
+            />
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
               Brand claim: {claim.brandName}
             </h1>
           </div>
-        </div>
-
-        {claim.status === "Pending" && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="text-destructive hover:text-destructive whitespace-nowrap"
-              onClick={() => onReject(rejectionReason)}
-            >
-              <XCircleIcon className="size-4" />
-              Reject
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              className="whitespace-nowrap"
-              onClick={onApprove}
-            >
-              <CheckCircle2Icon className="size-4" />
-              Approve & transfer stewardship
-            </Button>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
+            <span>{claim.id}</span>
+            <span aria-hidden="true">·</span>
+            <span>Submitted {claim.submittedAt}</span>
+            <span aria-hidden="true">·</span>
+            <StatusBadge status={claim.status} />
           </div>
-        )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="shadow-none lg:col-span-7">
+        <Card className="lg:col-span-7">
           <CardHeader>
             <CardTitle className="font-heading text-base font-semibold">
               Requester & domain verification
@@ -1486,7 +2313,7 @@ function ClaimReviewDetail({
                 <span className="text-xs text-muted-foreground">
                   Corporate email
                 </span>
-                <p className="text-sm font-mono mt-0.5 truncate">
+                <p className="text-sm tabular-nums mt-0.5 truncate">
                   {claim.corporateEmail}
                 </p>
               </div>
@@ -1526,7 +2353,7 @@ function ClaimReviewDetail({
                 Submitted proof of ownership
               </span>
               <div className="rounded-md border bg-muted/30 p-3.5 flex flex-col gap-2">
-                <div className="flex items-center gap-2 text-sm font-mono font-medium">
+                <div className="flex items-center gap-2 text-sm tabular-nums font-medium">
                   <FileCheck2Icon className="size-4 text-muted-foreground shrink-0" />
                   <span className="truncate">{claim.proofFileName}</span>
                 </div>
@@ -1538,7 +2365,7 @@ function ClaimReviewDetail({
           </CardContent>
         </Card>
 
-        <Card className="shadow-none lg:col-span-5 h-fit">
+        <Card className="lg:col-span-5 h-fit border-[#D8E6F5] bg-[#F7FAFE]">
           <CardHeader>
             <CardTitle className="font-heading text-base font-semibold">
               Review decision
@@ -1606,12 +2433,20 @@ function BrandGuidelineEditor({
 }) {
   const [draft, setDraft] = React.useState<BrandGuidelineRecord>(guideline)
   const [newRule, setNewRule] = React.useState("")
+  const [deleteGuidelineOpen, setDeleteGuidelineOpen] = React.useState(false)
+  const [pendingRuleRemove, setPendingRuleRemove] = React.useState<{
+    index: number
+    text: string
+  } | null>(null)
 
   React.useEffect(() => {
     setDraft(guideline)
+    setDeleteGuidelineOpen(false)
+    setPendingRuleRemove(null)
   }, [guideline])
 
   return (
+    <>
     <form
       onSubmit={(e) => {
         e.preventDefault()
@@ -1619,29 +2454,25 @@ function BrandGuidelineEditor({
       }}
       className="flex flex-col gap-6"
     >
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to manufacturers & claims</span>
-          </Button>
+          <WorkspaceBreadcrumb
+            items={[
+              { label: "OEMs", onClick: onBack },
+              { label: draft.title || "Asset guideline" },
+            ]}
+          />
           <div>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              {draft.title}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
               <span>{draft.id}</span>
               <span aria-hidden="true">·</span>
               <span>{draft.version}</span>
               <span aria-hidden="true">·</span>
               <span>{draft.scope}</span>
             </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {draft.title}
-            </h1>
           </div>
         </div>
 
@@ -1651,7 +2482,7 @@ function BrandGuidelineEditor({
             variant="outline"
             size="sm"
             className="text-destructive hover:text-destructive"
-            onClick={() => onDelete(draft.id)}
+            onClick={() => setDeleteGuidelineOpen(true)}
           >
             <Trash2Icon className="size-4" />
             Delete
@@ -1666,7 +2497,7 @@ function BrandGuidelineEditor({
         </div>
       </div>
 
-      <Card className="shadow-none">
+      <Card>
         <CardHeader>
           <CardTitle className="font-heading text-base font-semibold">
             Guideline details
@@ -1690,7 +2521,7 @@ function BrandGuidelineEditor({
               <Input
                 id="gdl-ver"
                 value={draft.version}
-                className="font-mono"
+                className="tabular-nums"
                 onChange={(e) =>
                   setDraft((prev) => ({ ...prev, version: e.target.value }))
                 }
@@ -1762,7 +2593,10 @@ function BrandGuidelineEditor({
           <Separator />
 
           <div className="flex flex-col gap-3">
-            <Label>Compliance rules ({draft.rules.length})</Label>
+            <Label>
+              <span>Compliance rules</span>
+              <TabCount count={draft.rules.length} />
+            </Label>
             <div className="divide-y divide-border rounded-md border">
               {draft.rules.map((rule, idx) => (
                 <div
@@ -1774,15 +2608,13 @@ function BrandGuidelineEditor({
                     type="button"
                     variant="ghost"
                     size="icon"
+                    aria-label="Remove compliance rule"
                     className="size-7 text-muted-foreground hover:text-destructive shrink-0"
                     onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        rules: prev.rules.filter((_, i) => i !== idx),
-                      }))
+                      setPendingRuleRemove({ index: idx, text: rule })
                     }
                   >
-                    <XIcon className="size-3.5" />
+                    <Trash2Icon className="size-3.5" />
                   </Button>
                 </div>
               ))}
@@ -1797,7 +2629,6 @@ function BrandGuidelineEditor({
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
                 onClick={() => {
                   if (!newRule.trim()) return
                   setDraft((prev) => ({
@@ -1806,6 +2637,7 @@ function BrandGuidelineEditor({
                   }))
                   setNewRule("")
                 }}
+                className="h-10 px-3.5 whitespace-nowrap shrink-0"
               >
                 Add rule
               </Button>
@@ -1814,5 +2646,385 @@ function BrandGuidelineEditor({
         </CardContent>
       </Card>
     </form>
+
+    <ConfirmRemoveDialog
+      open={deleteGuidelineOpen}
+      onOpenChange={setDeleteGuidelineOpen}
+      title="Delete asset guideline?"
+      description={`This will permanently delete "${draft.title}" (${draft.version}) and all of its compliance rules.`}
+      confirmLabel="Delete guideline"
+      onConfirm={() => onDelete(draft.id)}
+    />
+
+    <ConfirmRemoveDialog
+      open={pendingRuleRemove !== null}
+      onOpenChange={(open) => {
+        if (!open) setPendingRuleRemove(null)
+      }}
+      title="Remove compliance rule?"
+      description={
+        pendingRuleRemove ? (
+          <>
+            Remove{" "}
+            <span className="font-semibold text-[#081b49]">
+              {pendingRuleRemove.text}
+            </span>{" "}
+            from {draft.title}?
+          </>
+        ) : (
+          ""
+        )
+      }
+      confirmLabel="Remove rule"
+      onConfirm={() => {
+        if (!pendingRuleRemove) return
+        setDraft((prev) => ({
+          ...prev,
+          rules: prev.rules.filter((_, i) => i !== pendingRuleRemove.index),
+        }))
+        setPendingRuleRemove(null)
+      }}
+    />
+    </>
   )
 }
+
+/* ==================== SUB-VIEW 4: OEM REGISTRATION REVIEW DETAIL ==================== */
+
+function RegistrationReviewDetail({
+  registration,
+  onBack,
+  onApprove,
+  onRejectOrRequest,
+}: {
+  registration: BusinessRegistrationRecord
+  onBack: () => void
+  onApprove: () => void
+  onRejectOrRequest: (
+    decision: "Changes requested" | "Rejected",
+    note: string
+  ) => void
+}) {
+  const [reviewNote, setReviewNote] = React.useState(
+    registration.reviewNote ?? ""
+  )
+
+  React.useEffect(() => {
+    setReviewNote(registration.reviewNote ?? "")
+  }, [registration])
+
+  const isPending = registration.status === "Pending review"
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Header */}
+      <div className="flex flex-col gap-2">
+        <WorkspaceBreadcrumb
+          items={[
+            { label: "OEMs", onClick: onBack },
+            { label: registration.brandName || "Registration" },
+          ]}
+        />
+        <div>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+            {registration.brandName}
+          </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
+            <span>{registration.id}</span>
+            <span aria-hidden="true">·</span>
+            <span>Submitted {registration.submittedAt}</span>
+            <span aria-hidden="true">·</span>
+            <StatusBadge status={registration.status} />
+          </div>
+        </div>
+      </div>
+
+      {/* Two clean cards mirroring the public Register your OEM form */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Card 1: Company details */}
+        <Card className="lg:col-span-7">
+          <CardHeader>
+            <CardTitle className="font-heading text-base font-semibold flex items-center gap-2">
+              <ClipboardCheckIcon className="size-4 text-muted-foreground" />
+              Company details
+            </CardTitle>
+            <CardDescription>
+              OEM profile fields submitted via the public Register your OEM form.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-5">
+            {/* Logo placeholder + brand header */}
+            <div className="flex items-center gap-4 rounded-md border border-dashed bg-muted/25 p-4">
+              <div className="flex size-14 shrink-0 items-center justify-center rounded-md border bg-background tabular-nums text-sm font-semibold text-foreground">
+                {registration.monogram}
+              </div>
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm font-medium text-foreground">
+                  {registration.brandName}
+                </span>
+                <span className="text-xs text-muted-foreground tabular-nums truncate">
+                  {registration.logoFileName || "No logo file uploaded"}
+                </span>
+                <span className="text-xs text-muted-foreground mt-0.5">
+                  Submitted brand logo asset
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <p className="text-xs text-muted-foreground">
+                  OEM / Brand name
+                </p>
+                <p className="text-sm font-medium text-foreground mt-0.5">
+                  {registration.brandName}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">
+                  Legal company name
+                </p>
+                <p className="text-sm font-medium text-foreground mt-0.5">
+                  {registration.legalCompanyName}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-muted-foreground">
+                  Official website
+                </p>
+                <p className="text-sm tabular-nums text-foreground mt-0.5 flex items-center gap-1.5 break-all">
+                  <GlobeIcon className="size-3.5 text-muted-foreground shrink-0" />
+                  <span>{registration.website}</span>
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Country</p>
+                <p className="text-sm font-medium text-foreground mt-0.5">
+                  {registration.country}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-muted-foreground">Company email</p>
+                <p className="text-sm tabular-nums text-foreground mt-0.5 break-all">
+                  {registration.companyEmail}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">
+                  Primary industry
+                </p>
+                <p className="text-sm font-medium text-foreground mt-0.5">
+                  {registration.primaryIndustry}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs text-muted-foreground">
+                Headquarters address
+              </p>
+              <p className="text-sm text-foreground mt-0.5 flex items-start gap-1.5">
+                <MapPinIcon className="size-3.5 text-muted-foreground shrink-0 mt-0.5" />
+                <span>{registration.headquartersAddress}</span>
+              </p>
+            </div>
+
+            <div>
+              <p className="text-xs text-muted-foreground">
+                Company description
+              </p>
+              <p className="text-sm text-foreground mt-1 leading-relaxed">
+                {registration.description}
+              </p>
+            </div>
+
+            <Separator />
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <p className="text-xs text-muted-foreground">
+                  Year established
+                </p>
+                <p className="text-sm font-medium tabular-nums text-foreground mt-0.5">
+                  {registration.yearEstablished}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Company type</p>
+                <p className="text-sm font-medium text-foreground mt-0.5">
+                  {registration.companyType}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Employee count</p>
+                <p className="text-sm font-medium tabular-nums text-foreground mt-0.5">
+                  {registration.employeeCount}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">
+                  Company registration number
+                </p>
+                <p className="text-sm tabular-nums text-foreground mt-0.5 break-all">
+                  {registration.registrationNumber}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Card 2: Representative details + review notes */}
+        <div className="flex flex-col gap-6 lg:col-span-5">
+          <Card className="border-[#D8E6F5] bg-[#F7FAFE]">
+            <CardHeader>
+              <CardTitle className="font-heading text-base font-semibold flex items-center gap-2">
+                <UserIcon className="size-4 text-muted-foreground" />
+                Representative details
+              </CardTitle>
+              <CardDescription>
+                Primary authorized point of contact for account onboarding and verification.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
+                <div>
+                  <p className="text-xs text-muted-foreground">Contact name</p>
+                  <p className="text-sm font-medium text-foreground mt-0.5">
+                    {registration.contactName}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Job title</p>
+                  <p className="text-sm font-medium text-foreground mt-0.5">
+                    {registration.jobTitle}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">
+                    Corporate email
+                  </p>
+                  <p className="text-sm tabular-nums text-foreground mt-0.5 flex items-center gap-1.5 break-all">
+                    <MailIcon className="size-3.5 text-muted-foreground shrink-0" />
+                    <span>{registration.corporateEmail}</span>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Phone number</p>
+                  <p className="text-sm tabular-nums text-foreground mt-0.5 flex items-center gap-1.5">
+                    <PhoneIcon className="size-3.5 text-muted-foreground shrink-0" />
+                    <span>{registration.phoneNumber}</span>
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-[#D8E6F5] bg-[#F7FAFE]">
+            <CardHeader>
+              <CardTitle className="font-heading text-base font-semibold">
+                Review decision
+              </CardTitle>
+              <CardDescription>
+                Approving publishes {registration.brandName} to All OEMs. Add an optional note with your decision.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="reg-review-note">
+                  Review or rejection note (optional)
+                </Label>
+                <Textarea
+                  id="reg-review-note"
+                  rows={3}
+                  value={reviewNote}
+                  onChange={(e) => setReviewNote(e.target.value)}
+                  placeholder={
+                    isPending
+                      ? "Add verification notes or requested changes..."
+                      : "No review notes recorded."
+                  }
+                />
+                {registration.reviewNote && (
+                  <p className="text-xs text-muted-foreground">
+                    Last recorded note: {registration.reviewNote}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Button
+                  type="button"
+                  disabled={registration.status === "Approved"}
+                  onClick={onApprove}
+                  className="w-full"
+                >
+                  <CheckCircle2Icon className="size-4" />
+                  <span>
+                    {registration.status === "Approved"
+                      ? "Profile published"
+                      : "Approve & publish profile"}
+                  </span>
+                </Button>
+
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full text-destructive hover:text-destructive"
+                    >
+                      <XCircleIcon className="size-4" />
+                      <span>Request changes / Reject</span>
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>
+                        Request changes or reject {registration.brandName}?
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Choose whether to ask {registration.contactName} for updated company details or decline this registration.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <div className="flex flex-col gap-2 py-1">
+                      <Label htmlFor="reg-dialog-note">Reviewer note</Label>
+                      <Textarea
+                        id="reg-dialog-note"
+                        rows={3}
+                        value={reviewNote}
+                        onChange={(e) => setReviewNote(e.target.value)}
+                        placeholder="Specify missing registration proof, domain verification issues, or required corrections..."
+                      />
+                    </div>
+                    <AlertDialogFooter className="flex-col gap-2 sm:flex-row">
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        className="bg-muted text-foreground hover:bg-muted/80"
+                        onClick={() =>
+                          onRejectOrRequest("Changes requested", reviewNote)
+                        }
+                      >
+                        Request changes
+                      </AlertDialogAction>
+                      <AlertDialogAction
+                        className="bg-destructive text-white hover:bg-destructive/90"
+                        onClick={() =>
+                          onRejectOrRequest("Rejected", reviewNote)
+                        }
+                      >
+                        Reject application
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  )
+}
+

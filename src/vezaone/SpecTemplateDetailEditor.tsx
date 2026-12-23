@@ -1,24 +1,15 @@
 import * as React from "react"
 import {
   ArrowDownIcon,
-  ArrowLeftIcon,
   ArrowUpIcon,
   PlusIcon,
   SaveIcon,
   Trash2Icon,
-  XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
@@ -40,6 +31,7 @@ import {
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
+import { TabCount } from "@/components/ui/tabs"
 import {
   CERTIFICATION_STANDARDS,
   type CertificationStandard,
@@ -48,6 +40,17 @@ import {
   type SpecTemplateField,
   type TaxonomyCategory,
 } from "@/src/vezaone/taxonomy-data"
+import {
+  ConfirmRemoveContent,
+  ConfirmRemoveDialog,
+} from "@/src/vezaone/ConfirmRemoveDialog"
+import {
+  KEY_VALUE_SELECT_TRIGGER_CLASS,
+  KEY_VALUE_VALUE_INPUT_CLASS,
+  KeyValueList,
+  KeyValueRow,
+} from "@/src/vezaone/KeyValueRow"
+import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
 
 interface SpecTemplateDetailEditorProps {
   template: SpecTemplate
@@ -75,9 +78,14 @@ export function SpecTemplateDetailEditor({
   const [codesText, setCodesText] = React.useState(
     template.standardCodes.join(", ")
   )
+  const [pendingFieldRemove, setPendingFieldRemove] = React.useState<{
+    id: string
+    label: string
+  } | null>(null)
 
   React.useEffect(() => {
     setDraft(template)
+    setPendingFieldRemove(null)
     setCodesText(template.standardCodes.join(", "))
   }, [template])
 
@@ -165,22 +173,22 @@ export function SpecTemplateDetailEditor({
   const comparisonCount = draft.fields.filter((f) => f.showInComparison).length
 
   return (
+    <>
     <form onSubmit={handleSave} className="flex flex-col gap-6">
       {/* Top Drill-Down Header */}
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to taxonomy</span>
-          </Button>
+          <WorkspaceBreadcrumb
+            items={[
+              { label: "Taxonomy", onClick: onBack },
+              { label: draft.name || "Untitled spec template" },
+            ]}
+          />
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono tabular-nums">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              {draft.name || "Untitled spec template"}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
               <span>{draft.id}</span>
               <span aria-hidden="true">·</span>
               <span>{assignedCategory ? assignedCategory.name : "Unassigned"}</span>
@@ -189,9 +197,6 @@ export function SpecTemplateDetailEditor({
               <span aria-hidden="true">·</span>
               <span>Updated {draft.updatedAt}</span>
             </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {draft.name || "Untitled spec template"}
-            </h1>
           </div>
         </div>
 
@@ -208,20 +213,20 @@ export function SpecTemplateDetailEditor({
                 <span>Delete</span>
               </Button>
             </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete {draft.name}?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This will remove the template and unlink it from its assigned category. Existing product values will be preserved.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={() => onDelete(draft.id)}>
-                  Delete template
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
+            <ConfirmRemoveContent
+              title={`Delete ${draft.name}?`}
+              description={
+                <>
+                  This will remove{" "}
+                  <span className="font-semibold text-[#081b49]">
+                    {draft.name}
+                  </span>{" "}
+                  and unlink it from its assigned category. Existing product values will be preserved.
+                </>
+              }
+              confirmLabel="Delete template"
+              onConfirm={() => onDelete(draft.id)}
+            />
           </AlertDialog>
 
           <Button type="button" variant="outline" size="sm" onClick={onBack}>
@@ -236,7 +241,7 @@ export function SpecTemplateDetailEditor({
       </div>
 
       {/* Template Info Card */}
-      <Card className="shadow-none">
+      <Card>
         <CardHeader>
           <CardTitle className="font-heading text-base font-semibold">
             Template info
@@ -299,10 +304,10 @@ export function SpecTemplateDetailEditor({
                       type="button"
                       onClick={() => toggleStandard(std)}
                       aria-pressed={selected}
-                      className={`inline-flex items-center rounded-md border px-3 py-1.5 font-mono text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`inline-flex items-center justify-center text-center rounded-[var(--radius-control)] border px-3 py-1.5 text-xs leading-none font-medium tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         selected
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                          ? "border-[#e5b000] bg-[var(--yellow)] text-[var(--text-primary)]"
+                          : "border-[var(--border-field)] bg-[var(--surface)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
                       }`}
                     >
                       {std}
@@ -319,7 +324,7 @@ export function SpecTemplateDetailEditor({
                 value={codesText}
                 onChange={(e) => setCodesText(e.target.value)}
                 placeholder="e.g., ANSI Z89.1, EN 397"
-                className="font-mono text-xs"
+                className="tabular-nums text-xs"
               />
               <span className="text-xs text-muted-foreground">
                 Comma-separated certification codes shown on template lists and product compliance headers.
@@ -330,11 +335,12 @@ export function SpecTemplateDetailEditor({
       </Card>
 
       {/* Specification Fields Builder */}
-      <Card className="shadow-none">
+      <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle className="font-heading text-base font-semibold">
-              Specification fields builder ({draft.fields.length})
+            <CardTitle className="font-heading text-base font-semibold flex items-center gap-2">
+              <span>Specification fields builder</span>
+              <TabCount count={draft.fields.length} />
             </CardTitle>
             <CardDescription className="tabular-nums">
               {requiredCount} required · {comparisonCount} visible in frontend Product Comparison table
@@ -352,76 +358,94 @@ export function SpecTemplateDetailEditor({
           </Button>
         </CardHeader>
 
-        <CardContent className="flex flex-col gap-3">
+        <CardContent>
           {draft.fields.length === 0 ? (
             <div className="rounded-md border border-dashed py-10 text-center text-xs text-muted-foreground">
               No specification fields defined yet. Click "Add field" to create the first attribute.
             </div>
           ) : (
-            <div className="rounded-md border divide-y divide-border overflow-hidden">
+            <KeyValueList>
               {draft.fields.map((field, idx) => (
-                <div
-                  key={field.id}
-                  className="flex flex-col gap-3 p-3.5"
-                >
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-                    {/* Reorder + index */}
-                    <div className="flex items-center justify-between gap-2 lg:justify-start shrink-0">
-                      <div className="flex items-center gap-1">
-                        <span className="w-6 text-xs font-mono text-muted-foreground tabular-nums">
-                          {String(idx + 1).padStart(2, "0")}
-                        </span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-7 text-muted-foreground"
-                          disabled={idx === 0}
-                          onClick={() => moveField(idx, -1)}
-                          aria-label={`Move field ${idx + 1} up`}
-                        >
-                          <ArrowUpIcon className="size-3.5" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-7 text-muted-foreground"
-                          disabled={idx === draft.fields.length - 1}
-                          onClick={() => moveField(idx, 1)}
-                          aria-label={`Move field ${idx + 1} down`}
-                        >
-                          <ArrowDownIcon className="size-3.5" />
-                        </Button>
-                      </div>
-
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-7 text-muted-foreground hover:text-destructive lg:hidden"
-                        onClick={() => removeField(field.id)}
-                        aria-label={`Remove field ${field.label || idx + 1}`}
-                      >
-                        <XIcon className="size-3.5" />
-                      </Button>
-                    </div>
-
-                    {/* Label & Input Type */}
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12 flex-1 min-w-0">
-                      <div className="sm:col-span-6">
-                        <Input
-                          value={field.label}
-                          onChange={(e) =>
-                            updateField(field.id, { label: e.target.value })
-                          }
-                          placeholder="Field label (e.g., Shell material)"
-                          className="h-9 text-sm"
-                          aria-label="Field label"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-4">
+                <div key={field.id} className="flex flex-col gap-2">
+                  <KeyValueRow
+                    name={field.label}
+                    onNameChange={(val) =>
+                      updateField(field.id, { label: val })
+                    }
+                    namePlaceholder="Field label (e.g., Shell material)"
+                    nameAriaLabel="Field label"
+                    valueSlot={
+                      field.inputType === "Number + Unit" ? (
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Select
+                            value={field.inputType}
+                            onValueChange={(v) =>
+                              updateField(field.id, {
+                                inputType: v as SpecFieldInputType,
+                              })
+                            }
+                          >
+                            <SelectTrigger
+                              className={`${KEY_VALUE_SELECT_TRIGGER_CLASS} flex-1`}
+                              aria-label="Field input type"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {INPUT_TYPES.map((t) => (
+                                <SelectItem key={t} value={t}>
+                                  {t}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <Input
+                            value={field.unit ?? ""}
+                            onChange={(e) =>
+                              updateField(field.id, { unit: e.target.value })
+                            }
+                            placeholder="Unit (g)"
+                            className={`${KEY_VALUE_VALUE_INPUT_CLASS} w-28 shrink-0 tabular-nums`}
+                            aria-label="Measurement unit"
+                          />
+                        </div>
+                      ) : field.inputType === "Dropdown" ? (
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center min-w-0">
+                          <Select
+                            value={field.inputType}
+                            onValueChange={(v) =>
+                              updateField(field.id, {
+                                inputType: v as SpecFieldInputType,
+                              })
+                            }
+                          >
+                            <SelectTrigger
+                              className={`${KEY_VALUE_SELECT_TRIGGER_CLASS} sm:w-40 shrink-0`}
+                              aria-label="Field input type"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {INPUT_TYPES.map((t) => (
+                                <SelectItem key={t} value={t}>
+                                  {t}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <Input
+                            value={field.options ?? ""}
+                            onChange={(e) =>
+                              updateField(field.id, {
+                                options: e.target.value,
+                              })
+                            }
+                            placeholder="Options (e.g., Vented, Non-vented)"
+                            className={`${KEY_VALUE_VALUE_INPUT_CLASS} flex-1`}
+                            aria-label="Dropdown options"
+                          />
+                        </div>
+                      ) : (
                         <Select
                           value={field.inputType}
                           onValueChange={(v) =>
@@ -430,7 +454,10 @@ export function SpecTemplateDetailEditor({
                             })
                           }
                         >
-                          <SelectTrigger className="h-9 text-xs">
+                          <SelectTrigger
+                            className={KEY_VALUE_SELECT_TRIGGER_CLASS}
+                            aria-label="Field input type"
+                          >
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -441,83 +468,102 @@ export function SpecTemplateDetailEditor({
                             ))}
                           </SelectContent>
                         </Select>
-                      </div>
+                      )
+                    }
+                    deleteAriaLabel={`Remove field ${field.label || idx + 1}`}
+                    onDelete={() =>
+                      setPendingFieldRemove({
+                        id: field.id,
+                        label: field.label || `Field ${idx + 1}`,
+                      })
+                    }
+                  />
 
-                      <div className="sm:col-span-2">
-                        {field.inputType === "Number + Unit" ? (
-                          <Input
-                            value={field.unit ?? ""}
-                            onChange={(e) =>
-                              updateField(field.id, { unit: e.target.value })
-                            }
-                            placeholder="Unit (g)"
-                            className="h-9 font-mono text-xs"
-                            aria-label="Measurement unit"
-                          />
-                        ) : (
-                          <div className="hidden sm:flex h-9 items-center text-xs text-muted-foreground px-2">
-                            {field.inputType === "Toggle" ? "Yes / No" : "—"}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Toggles & Remove */}
-                    <div className="flex flex-wrap items-center gap-4 shrink-0">
-                      <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
-                        <Switch
-                          checked={field.required}
-                          onCheckedChange={(checked) =>
-                            updateField(field.id, { required: checked })
-                          }
-                        />
-                        <span className="whitespace-nowrap">Required</span>
-                      </label>
-
-                      <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
-                        <Switch
-                          checked={field.showInComparison}
-                          onCheckedChange={(checked) =>
-                            updateField(field.id, { showInComparison: checked })
-                          }
-                        />
-                        <span className="whitespace-nowrap">
-                          Show in comparison table
-                        </span>
-                      </label>
-
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-0.5 text-xs text-muted-foreground">
+                    <div className="flex items-center gap-1">
+                      <span className="w-5 text-[11px] text-muted-foreground tabular-nums">
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="hidden lg:inline-flex size-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => removeField(field.id)}
-                        aria-label={`Remove field ${field.label || idx + 1}`}
+                        className="size-6 text-muted-foreground"
+                        disabled={idx === 0}
+                        onClick={() => moveField(idx, -1)}
+                        aria-label={`Move field ${idx + 1} up`}
                       >
-                        <XIcon className="size-3.5" />
+                        <ArrowUpIcon className="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-6 text-muted-foreground"
+                        disabled={idx === draft.fields.length - 1}
+                        onClick={() => moveField(idx, 1)}
+                        aria-label={`Move field ${idx + 1} down`}
+                      >
+                        <ArrowDownIcon className="size-3.5" />
                       </Button>
                     </div>
-                  </div>
 
-                  {field.inputType === "Dropdown" && (
-                    <div className="lg:pl-20">
-                      <Input
-                        value={field.options ?? ""}
-                        onChange={(e) =>
-                          updateField(field.id, { options: e.target.value })
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <Switch
+                        checked={field.required}
+                        onCheckedChange={(checked) =>
+                          updateField(field.id, { required: checked })
                         }
-                        placeholder="Dropdown options (comma-separated, e.g., Vented, Non-vented)"
-                        className="h-8 text-xs text-muted-foreground"
-                        aria-label="Dropdown options"
                       />
-                    </div>
-                  )}
+                      <span className="whitespace-nowrap">Required</span>
+                    </label>
+
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <Switch
+                        checked={field.showInComparison}
+                        onCheckedChange={(checked) =>
+                          updateField(field.id, { showInComparison: checked })
+                        }
+                      />
+                      <span className="whitespace-nowrap">
+                        Show in comparison table
+                      </span>
+                    </label>
+                  </div>
                 </div>
               ))}
-            </div>
+            </KeyValueList>
           )}
         </CardContent>
       </Card>
     </form>
+
+    <ConfirmRemoveDialog
+      open={pendingFieldRemove !== null}
+      onOpenChange={(open) => {
+        if (!open) setPendingFieldRemove(null)
+      }}
+      title="Remove template field?"
+      description={
+        pendingFieldRemove ? (
+          <>
+            Remove{" "}
+            <span className="font-semibold text-[#081b49]">
+              {pendingFieldRemove.label}
+            </span>{" "}
+            from {draft.name}?
+          </>
+        ) : (
+          ""
+        )
+      }
+      confirmLabel="Remove field"
+      onConfirm={() => {
+        if (!pendingFieldRemove) return
+        removeField(pendingFieldRemove.id)
+        setPendingFieldRemove(null)
+      }}
+    />
+    </>
   )
 }

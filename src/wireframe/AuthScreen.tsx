@@ -49,7 +49,7 @@ export function AuthScreen({
   }
 
   return (
-    <Card className="w-full max-w-md shadow-none">
+    <Card className="w-full max-w-md">
       <CardHeader>
         <CardTitle className="font-heading text-lg font-semibold">
           {appName}

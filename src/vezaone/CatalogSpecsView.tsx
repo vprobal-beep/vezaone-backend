@@ -3,14 +3,7 @@ import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TabCount, Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   MetricStrip,
   RecordDialog,
@@ -18,7 +11,11 @@ import {
   type ColumnConfig,
   type MetricItem,
 } from "@/src/wireframe"
+import { ConfirmRemoveDialog } from "@/src/vezaone/ConfirmRemoveDialog"
 import { ProductDetailEditor } from "@/src/vezaone/ProductDetailEditor"
+import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
+import { FilterSelect } from "@/src/vezaone/TableFilterToolbar"
 import {
   createDefaultProductDetail,
   formatLifecycleLabel,
@@ -27,23 +24,53 @@ import {
   VEZAONE_CATEGORIES,
   VEZAONE_LIFECYCLE_OPTIONS,
   VEZAONE_STANDARDS,
+  type StewardshipType,
   type VezaOneProduct,
 } from "@/src/vezaone/catalog-data"
+import {
+  INITIAL_TRAINING_LINKS,
+  type TrainingLinkRecord,
+} from "@/src/vezaone/documents-data"
 
 type StewardshipTab = "all" | "oem" | "vezaone"
+
+function StewardshipPill({ value }: { value: StewardshipType }) {
+  if (value === "OEM Managed") {
+    return (
+      <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#f2dc84] bg-[#fef0b5] px-2.5 py-1 text-[11px] font-semibold leading-none text-[#081b49] whitespace-nowrap">
+        OEM Managed
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#bedaf5] bg-[#d9ecfd] px-2.5 py-1 text-[11px] font-semibold leading-none text-[#081b49] whitespace-nowrap">
+      VezaOne Managed
+    </span>
+  )
+}
+
+function LifecyclePill({ status }: { status: VezaOneProduct["lifecycle"] }) {
+  return <StatusIndicator status={status} label={formatLifecycleLabel(status)} />
+}
 
 interface CatalogSpecsViewProps {
   products?: VezaOneProduct[]
   setProducts?: React.Dispatch<React.SetStateAction<VezaOneProduct[]>>
+  trainingLinks?: TrainingLinkRecord[]
+  setTrainingLinks?: React.Dispatch<React.SetStateAction<TrainingLinkRecord[]>>
   initialEditingProductId?: string | null
   onClearInitialEditingProductId?: () => void
+  onManageTrainingLinks?: () => void
 }
 
 export function CatalogSpecsView({
   products: controlledProducts,
   setProducts: controlledSetProducts,
+  trainingLinks: controlledTrainingLinks,
+  setTrainingLinks: controlledSetTrainingLinks,
   initialEditingProductId,
   onClearInitialEditingProductId,
+  onManageTrainingLinks,
 }: CatalogSpecsViewProps = {}) {
   const [internalProducts, setInternalProducts] = React.useState<
     VezaOneProduct[]
@@ -51,13 +78,25 @@ export function CatalogSpecsView({
   const products = controlledProducts ?? internalProducts
   const setProducts = controlledSetProducts ?? setInternalProducts
 
+  const [internalTrainingLinks, setInternalTrainingLinks] = React.useState<
+    TrainingLinkRecord[]
+  >(INITIAL_TRAINING_LINKS)
+  const trainingLinks = controlledTrainingLinks ?? internalTrainingLinks
+  const setTrainingLinks =
+    controlledSetTrainingLinks ?? setInternalTrainingLinks
+
   const [editingProductId, setEditingProductId] = React.useState<string | null>(
     initialEditingProductId ?? null
   )
   const [activeTab, setActiveTab] = React.useState<StewardshipTab>("all")
+  const [manufacturerFilter, setManufacturerFilter] =
+    React.useState<string>("all")
   const [categoryFilter, setCategoryFilter] = React.useState<string>("all")
   const [standardFilter, setStandardFilter] = React.useState<string>("all")
   const [createOpen, setCreateOpen] = React.useState(false)
+  const [pendingBulkDeleteIds, setPendingBulkDeleteIds] = React.useState<
+    string[] | null
+  >(null)
 
   React.useEffect(() => {
     if (initialEditingProductId) {
@@ -81,28 +120,38 @@ export function CatalogSpecsView({
   const metrics: MetricItem[] = [
     {
       id: "cat-total",
-      label: "Listed Products",
+      label: "Listed products",
       value: totalCount,
       helper: `${activeCount} active · ${totalCount - activeCount} workflow or retired`,
     },
     {
       id: "cat-oem",
-      label: "OEM Managed",
+      label: "OEM managed",
       value: oemCount,
       helper: `${totalCount > 0 ? Math.round((oemCount / totalCount) * 100) : 0}% of catalog`,
     },
     {
       id: "cat-veza",
-      label: "VezaOne Managed",
+      label: "VezaOne managed",
       value: vezaCount,
       helper: `${totalCount > 0 ? Math.round((vezaCount / totalCount) * 100) : 0}% of catalog`,
     },
   ]
 
+  const manufacturerOptions = React.useMemo(
+    () =>
+      Array.from(
+        new Set(products.map((p) => p.manufacturer.trim()).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })),
+    [products]
+  )
+
   const filteredProducts = React.useMemo(() => {
     return products.filter((p) => {
       if (activeTab === "oem" && p.stewardship !== "OEM Managed") return false
       if (activeTab === "vezaone" && p.stewardship !== "VezaOne Managed")
+        return false
+      if (manufacturerFilter !== "all" && p.manufacturer !== manufacturerFilter)
         return false
       if (categoryFilter !== "all" && p.category !== categoryFilter)
         return false
@@ -110,54 +159,57 @@ export function CatalogSpecsView({
         return false
       return true
     })
-  }, [products, activeTab, categoryFilter, standardFilter])
+  }, [products, activeTab, manufacturerFilter, categoryFilter, standardFilter])
 
   const columns: ColumnConfig<VezaOneProduct>[] = [
     {
       key: "sku",
       header: "SKU / Part #",
       className:
-        "hidden xl:table-cell w-32 font-mono text-xs text-muted-foreground tabular-nums",
+        "hidden xl:table-cell w-32 text-xs text-muted-foreground tabular-nums",
       render: (row) => row.sku,
     },
     {
       key: "name",
-      header: "Product & Model",
+      header: "Product & model",
       className: "whitespace-normal",
       render: (row) => (
         <div className="flex flex-col">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-foreground">
+            <span className="text-sm font-semibold text-[var(--text-primary)]">
               {row.manufacturer} · {row.name}
             </span>
             {row.featured && (
-              <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
+              <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[11px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
                 Featured
               </span>
             )}
           </div>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-xs text-[var(--text-muted)]">
             Model: {row.model}
-            <span className="xl:hidden font-mono"> · SKU: {row.sku}</span>
+            <span className="xl:hidden tabular-nums">
+              {" "}
+              · SKU: {row.sku}
+            </span>
             {row.standards.length > 0 && (
-              <span className="xl:hidden font-mono">
+              <span className="xl:hidden tabular-nums">
                 {" "}
                 · {row.standards.join(" / ")}
               </span>
             )}
-            <span> · Updated {row.updatedAt}</span>
+            <span className="tabular-nums"> · Updated {row.updatedAt}</span>
           </span>
         </div>
       ),
     },
     {
       key: "category",
-      header: "Category & Type",
+      header: "Category & type",
       className: "whitespace-normal",
       render: (row) => (
         <div className="flex flex-col">
-          <span className="text-sm text-foreground">{row.category}</span>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-sm text-[var(--text-primary)]">{row.category}</span>
+          <span className="text-xs text-[var(--text-muted)]">
             {row.productType}
           </span>
         </div>
@@ -166,21 +218,21 @@ export function CatalogSpecsView({
     {
       key: "standards",
       header: "Standards",
-      className: "hidden xl:table-cell font-mono text-xs text-muted-foreground",
+      className: "hidden xl:table-cell tabular-nums text-xs text-[var(--text-muted)]",
       render: (row) =>
         row.standards.length > 0 ? row.standards.join(" · ") : "—",
     },
     {
       key: "stewardship",
       header: "Stewardship",
-      className: "text-xs font-medium whitespace-nowrap",
-      render: (row) => row.stewardship,
+      className: "whitespace-nowrap",
+      render: (row) => <StewardshipPill value={row.stewardship} />,
     },
     {
       key: "lifecycle",
-      header: "Lifecycle (Internal)",
-      className: "text-xs text-muted-foreground whitespace-nowrap",
-      render: (row) => formatLifecycleLabel(row.lifecycle),
+      header: "Lifecycle (internal)",
+      className: "whitespace-nowrap",
+      render: (row) => <LifecyclePill status={row.lifecycle} />,
     },
     {
       key: "viewDetails",
@@ -198,7 +250,7 @@ export function CatalogSpecsView({
             setEditingProductId(row.id)
           }}
         >
-          View Details
+          View details
         </Button>
       ),
     },
@@ -209,7 +261,12 @@ export function CatalogSpecsView({
       <ProductDetailEditor
         product={editingProduct}
         allProducts={products}
+        trainingLinks={trainingLinks}
         onBack={() => setEditingProductId(null)}
+        onManageTrainingLinks={onManageTrainingLinks}
+        onAddTrainingLink={(link) =>
+          setTrainingLinks((prev) => [link, ...prev])
+        }
         onSave={(updated) => {
           setProducts((prev) =>
             prev.map((p) => (p.id === updated.id ? updated : p))
@@ -232,91 +289,116 @@ export function CatalogSpecsView({
   return (
     <div className="flex flex-col gap-6">
       {/* Section Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-2">
+        <WorkspaceBreadcrumb items={[{ label: "Catalog & Specs" }]} />
         <div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
-            Catalog & Specs
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="w-1 h-6 shrink-0 rounded-full bg-[var(--accent-yellow)]"
+            />
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              Catalog & Specs
+            </h1>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
             Master product and SKU registry powering search results, product detail pages, comparisons, and configurators.
           </p>
         </div>
-
-        <Button
-          onClick={() => setCreateOpen(true)}
-          className="whitespace-nowrap shrink-0"
-        >
-          <PlusIcon className="size-4" />
-          New Product
-        </Button>
       </div>
 
       {/* Catalog Summary Strip */}
       <MetricStrip metrics={metrics} />
 
-      {/* Stewardship Tabs */}
-      <Tabs
-        value={activeTab}
-        onValueChange={(v) => setActiveTab(v as StewardshipTab)}
-        className="w-full"
-      >
-        <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="all" className="whitespace-nowrap shrink-0">
-            All Products ({totalCount})
-          </TabsTrigger>
-          <TabsTrigger value="oem" className="whitespace-nowrap shrink-0">
-            OEM Managed ({oemCount})
-          </TabsTrigger>
-          <TabsTrigger value="vezaone" className="whitespace-nowrap shrink-0">
-            VezaOne Managed ({vezaCount})
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+      {/* Stewardship Tabs + Inline Primary CTA & Table */}
+      <div className="flex flex-col gap-4">
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as StewardshipTab)}
+          className="w-full"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-[var(--border-subtle)]">
+            <TabsList className="flex-wrap h-auto w-auto border-b-0 -mb-px">
+              <TabsTrigger value="all" className="whitespace-nowrap shrink-0">
+                <span>All products</span>
+                <TabCount count={totalCount} />
+              </TabsTrigger>
+              <TabsTrigger value="oem" className="whitespace-nowrap shrink-0">
+                <span>OEM managed</span>
+                <TabCount count={oemCount} />
+              </TabsTrigger>
+              <TabsTrigger value="vezaone" className="whitespace-nowrap shrink-0">
+                <span>VezaOne managed</span>
+                <TabCount count={vezaCount} />
+              </TabsTrigger>
+            </TabsList>
 
-      {/* Master Product Table */}
-      <ResourceTable
+            <Button
+              onClick={() => setCreateOpen(true)}
+              className="self-start sm:self-auto mb-2 whitespace-nowrap shrink-0"
+            >
+              <PlusIcon className="size-4" />
+              New product
+            </Button>
+          </div>
+        </Tabs>
+
+        {/* Master Product Table */}
+        <ResourceTable
         rows={filteredProducts}
+        totalRowsCount={
+          activeTab === "oem"
+            ? oemCount
+            : activeTab === "vezaone"
+              ? vezaCount
+              : totalCount
+        }
         columns={columns}
-        searchPlaceholder="Search product, model, SKU, or manufacturer..."
-        filterLabel="Lifecycle (Internal)"
+        searchPlaceholder="Search product, model, SKU, or OEM..."
+        filterLabel="Lifecycle"
         filterOptions={VEZAONE_LIFECYCLE_OPTIONS}
         getFilterValue={(row) => row.lifecycle}
         getSearchText={(row) =>
           `${row.sku} ${row.manufacturer} ${row.name} ${row.model} ${row.category} ${row.productType}`
         }
         toolbarExtras={
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-              <SelectTrigger className="w-full sm:w-48">
-                <SelectValue placeholder="All Categories" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Categories</SelectItem>
-                {VEZAONE_CATEGORIES.map((cat) => (
-                  <SelectItem key={cat} value={cat}>
-                    {cat}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={standardFilter} onValueChange={setStandardFilter}>
-              <SelectTrigger className="w-full sm:w-36">
-                <SelectValue placeholder="All Standards" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Standards</SelectItem>
-                {VEZAONE_STANDARDS.map((std) => (
-                  <SelectItem key={std} value={std}>
-                    {std}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <>
+            <FilterSelect
+              label="OEM"
+              value={manufacturerFilter}
+              onValueChange={setManufacturerFilter}
+              options={manufacturerOptions.map((mfr) => ({
+                value: mfr,
+                label: mfr,
+              }))}
+            />
+            <FilterSelect
+              label="Category"
+              value={categoryFilter}
+              onValueChange={setCategoryFilter}
+              options={VEZAONE_CATEGORIES.map((cat) => ({
+                value: cat,
+                label: cat,
+              }))}
+            />
+            <FilterSelect
+              label="Standards"
+              value={standardFilter}
+              onValueChange={setStandardFilter}
+              options={VEZAONE_STANDARDS.map((std) => ({
+                value: std,
+                label: std,
+              }))}
+            />
+          </>
         }
-        hasExtraFilters={categoryFilter !== "all" || standardFilter !== "all"}
+        hasExtraFilters={
+          manufacturerFilter !== "all" ||
+          categoryFilter !== "all" ||
+          standardFilter !== "all"
+        }
         onResetExtraFilters={() => {
+          setManufacturerFilter("all")
           setCategoryFilter("all")
           setStandardFilter("all")
         }}
@@ -325,44 +407,32 @@ export function CatalogSpecsView({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-col gap-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium text-foreground">
+                <span className="text-sm font-semibold text-[var(--text-primary)]">
                   {row.manufacturer} · {row.name}
                 </span>
                 {row.featured && (
-                  <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
+                  <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[11px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
                     Featured
                   </span>
                 )}
               </div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-xs text-[var(--text-muted)]">
                 <span>Model: {row.model}</span>
                 <span aria-hidden="true"> · </span>
-                <span className="font-mono tabular-nums">SKU: {row.sku}</span>
+                <span className="tabular-nums">SKU: {row.sku}</span>
               </div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-xs text-[var(--text-muted)]">
                 <span>{row.category}</span>
                 <span aria-hidden="true"> · </span>
                 <span>{row.productType}</span>
               </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs pt-0.5">
-                <span className="font-medium text-foreground">
-                  {row.stewardship}
-                </span>
-                <span className="text-muted-foreground" aria-hidden="true">
-                  ·
-                </span>
-                <span className="text-muted-foreground">
-                  {formatLifecycleLabel(row.lifecycle)}
-                </span>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs pt-0.5">
+                <StewardshipPill value={row.stewardship} />
+                <LifecyclePill status={row.lifecycle} />
                 {row.standards.length > 0 && (
-                  <>
-                    <span className="text-muted-foreground" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className="font-mono text-muted-foreground">
-                      {row.standards.join(" / ")}
-                    </span>
-                  </>
+                  <span className="tabular-nums text-[var(--text-muted)]">
+                    {row.standards.join(" / ")}
+                  </span>
                 )}
               </div>
             </div>
@@ -378,25 +448,25 @@ export function CatalogSpecsView({
                   setEditingProductId(row.id)
                 }}
               >
-                View Details
+                View details
               </Button>
             </div>
           </div>
         )}
-        bulkActionLabel="Delete Selected"
+        bulkActionLabel="Delete selected"
         onBulkAction={(ids) => {
-          setProducts((prev) => prev.filter((p) => !ids.includes(p.id)))
-          toast.success(`Removed ${ids.length} product(s) from catalog`)
+          setPendingBulkDeleteIds(ids)
         }}
         emptyTitle="No products match the selected filters"
         emptyDescription="Clear the category, standard, or stewardship filter—or add a new product to the VezaOne catalog."
-      />
+        />
+      </div>
 
       {/* Create New Product Dialog */}
       <RecordDialog<VezaOneProduct>
         open={createOpen}
         onOpenChange={setCreateOpen}
-        title="New Catalog Product"
+        title="New catalog product"
         description="Register a product, model, and SKU for specification curation."
         fields={NEW_PRODUCT_FIELDS}
         initialValues={{
@@ -415,7 +485,7 @@ export function CatalogSpecsView({
             "ANSI",
           ]),
         }}
-        submitLabel="Add to Catalog"
+        submitLabel="Add to catalog"
         onSubmit={(values) => {
           const nextId = `PRD-${String(products.length + 1).padStart(3, "0")}`
           const defaults = createDefaultProductDetail(
@@ -436,6 +506,31 @@ export function CatalogSpecsView({
           toast.success(
             `Added ${created.manufacturer} ${created.name} (${created.sku})`
           )
+        }}
+      />
+
+      <ConfirmRemoveDialog
+        open={pendingBulkDeleteIds !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingBulkDeleteIds(null)
+        }}
+        title={
+          pendingBulkDeleteIds && pendingBulkDeleteIds.length === 1
+            ? "Delete selected product?"
+            : `Delete ${pendingBulkDeleteIds?.length ?? 0} selected products?`
+        }
+        description="This will remove the selected product(s) and their linked specifications from the catalog. This action cannot be undone."
+        confirmLabel={
+          pendingBulkDeleteIds && pendingBulkDeleteIds.length === 1
+            ? "Delete product"
+            : "Delete products"
+        }
+        onConfirm={() => {
+          if (!pendingBulkDeleteIds) return
+          const ids = pendingBulkDeleteIds
+          setProducts((prev) => prev.filter((p) => !ids.includes(p.id)))
+          toast.success(`Removed ${ids.length} product(s) from catalog`)
+          setPendingBulkDeleteIds(null)
         }}
       />
     </div>

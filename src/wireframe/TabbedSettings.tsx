@@ -55,7 +55,7 @@ export function TabbedSettings({
 
         {sections.map((section) => (
           <TabsContent key={section.id} value={section.id} className="mt-4">
-            <Card className="shadow-none">
+            <Card>
               <CardHeader>
                 <CardTitle className="font-heading text-base font-semibold">
                   {section.title}

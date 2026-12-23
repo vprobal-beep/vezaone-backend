@@ -6,7 +6,7 @@ export type TechnicalDocType =
   | "Certification"
   | "Care & Maintenance Guide"
 
-export type TechnicalDocStatus = "Published" | "Needs review" | "Missing primary"
+export type TechnicalDocStatus = "Published" | "Needs review" | "Rejected"
 
 export interface TechnicalDocumentRecord extends Record<string, unknown> {
   id: string
@@ -22,29 +22,25 @@ export interface TechnicalDocumentRecord extends Record<string, unknown> {
   isPrimaryDatasheet: boolean
   status: TechnicalDocStatus
   notes: string
+  reviewNote?: string
   updatedAt: string
 }
 
-export interface CourseLessonModule {
-  id: string
-  title: string
-  duration: string
-}
+export type TrainingLinkStatus = "Active" | "Hidden"
 
-export type CourseStatus = "Active" | "Draft"
-
-export interface TrainingCourseRecord extends Record<string, unknown> {
+export interface TrainingLinkRecord extends Record<string, unknown> {
   id: string
   title: string
   summary: string
-  level: "Foundational" | "Intermediate" | "Advanced"
-  duration: string
-  enrolledLearners: number
-  status: CourseStatus
-  coverFileName: string
-  coverPreviewUrl?: string
-  lessonModules: CourseLessonModule[]
-  linkedProductIds: string[]
+  externalUrl: string
+  durationLabel?: string
+  thumbnailUrl?: string
+  thumbnailFileName?: string
+  thumbnailSource?: "og" | "upload" | "url" | "fallback"
+  status: TrainingLinkStatus
+  pinToHomepage: boolean
+  homepageOrder?: number
+  linkedCategoryNames: string[]
   updatedAt: string
 }
 
@@ -54,6 +50,226 @@ export const TECHNICAL_DOC_TYPES: TechnicalDocType[] = [
   "Certification",
   "Care & Maintenance Guide",
 ]
+
+function buildTrainingThumbSvg({
+  badge,
+  title,
+  accent,
+  bgStart,
+  bgEnd,
+}: {
+  badge: string
+  title: string
+  accent: string
+  bgStart: string
+  bgEnd: string
+}): string {
+  const safeBadge = badge.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+  const safeTitle = title.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="${bgStart}"/>
+      <stop offset="100%" stop-color="${bgEnd}"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="200" fill="url(#g)"/>
+  <circle cx="276" cy="36" r="64" fill="${accent}" fill-opacity="0.16"/>
+  <circle cx="292" cy="172" r="48" fill="#ffffff" fill-opacity="0.08"/>
+  <rect x="20" y="20" width="5" height="24" rx="2.5" fill="${accent}"/>
+  <text x="34" y="37" fill="#dbeafe" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" letter-spacing="0.06em">${safeBadge.toUpperCase()}</text>
+  <text x="20" y="132" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="700">${safeTitle}</text>
+  <rect x="20" y="150" width="112" height="4" rx="2" fill="${accent}"/>
+  <text x="20" y="176" fill="#bfdbfe" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="500">Build Skills. Work Safer.</text>
+</svg>`
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`
+}
+
+export interface FetchedOpenGraphPreview {
+  title: string
+  summary: string
+  durationLabel: string
+  thumbnailUrl: string
+  suggestedCategories: string[]
+}
+
+const OG_PRESETS: Array<{
+  keywords: string[]
+  preview: FetchedOpenGraphPreview
+}> = [
+  {
+    keywords: ["ppe", "essential", "basic", "intro", "selection"],
+    preview: {
+      title: "PPE Essentials",
+      summary:
+        "Core selection, fit verification, and daily inspection fundamentals across head, eye, hand, and respiratory PPE.",
+      durationLabel: "45 min · Foundational",
+      thumbnailUrl: buildTrainingThumbSvg({
+        badge: "VezaOne Training",
+        title: "PPE Essentials",
+        accent: "#facc15",
+        bgStart: "#0f2d6b",
+        bgEnd: "#1d4ed8",
+      }),
+      suggestedCategories: ["Head Protection", "Eye & Face Protection"],
+    },
+  },
+  {
+    keywords: ["height", "fall", "harness", "anchor", "climb"],
+    preview: {
+      title: "Working at Height",
+      summary:
+        "Fall arrest geometry, full-body harness fitting, anchor ratings, and EN 12492 chinstrap helmet protocols.",
+      durationLabel: "60 min · Intermediate",
+      thumbnailUrl: buildTrainingThumbSvg({
+        badge: "Fall Arrest",
+        title: "Working at Height",
+        accent: "#fbbf24",
+        bgStart: "#1e3a5f",
+        bgEnd: "#0e7490",
+      }),
+      suggestedCategories: ["Fall Protection", "Head Protection"],
+    },
+  },
+  {
+    keywords: ["electric", "arc", "dielectric", "voltage", "loto"],
+    preview: {
+      title: "Electrical Safety",
+      summary:
+        "Arc-flash boundary awareness, Class E dielectric head protection, voltage-rated gloves, and LOTO verification.",
+      durationLabel: "55 min · Advanced",
+      thumbnailUrl: buildTrainingThumbSvg({
+        badge: "Arc & Shock",
+        title: "Electrical Safety",
+        accent: "#fde047",
+        bgStart: "#172554",
+        bgEnd: "#1e40af",
+      }),
+      suggestedCategories: ["Head Protection"],
+    },
+  },
+  {
+    keywords: ["fire", "thermal", "gas", "egress", "flame"],
+    preview: {
+      title: "Fire Safety & Gas Monitoring",
+      summary:
+        "Thermal hazard identification, flame-resistant gear selection, multi-gas detector response, and emergency egress.",
+      durationLabel: "50 min · Intermediate",
+      thumbnailUrl: buildTrainingThumbSvg({
+        badge: "Thermal & Gas",
+        title: "Fire Safety",
+        accent: "#fb923c",
+        bgStart: "#3b1728",
+        bgEnd: "#9a3412",
+      }),
+      suggestedCategories: ["Gas Detection", "Respiratory Protection"],
+    },
+  },
+  {
+    keywords: ["respirat", "mask", "cartridge", "fit", "niosh", "confined"],
+    preview: {
+      title: "Respiratory Fit & Cartridge Selection",
+      summary:
+        "Qualitative and quantitative fit testing, NIOSH filter pairing, and half-mask decontamination procedures.",
+      durationLabel: "40 min · Foundational",
+      thumbnailUrl: buildTrainingThumbSvg({
+        badge: "Respiratory",
+        title: "Respiratory Fit",
+        accent: "#38bdf8",
+        bgStart: "#0f2942",
+        bgEnd: "#0369a1",
+      }),
+      suggestedCategories: ["Respiratory Protection"],
+    },
+  },
+  {
+    keywords: ["glove", "hand", "cut", "abrasion", "chemical"],
+    preview: {
+      title: "Hand Protection & Cut Resistance",
+      summary:
+        "Understanding ANSI/ISEA 105 and EN 388 ratings to match glove coatings to mechanical and chemical hazards.",
+      durationLabel: "35 min · Foundational",
+      thumbnailUrl: buildTrainingThumbSvg({
+        badge: "Hand Safety",
+        title: "Cut Resistance",
+        accent: "#34d399",
+        bgStart: "#0c332d",
+        bgEnd: "#047857",
+      }),
+      suggestedCategories: ["Hand Protection"],
+    },
+  },
+]
+
+export function simulateFetchOpenGraphMetadata(
+  rawUrl: string
+): FetchedOpenGraphPreview {
+  const normalized = rawUrl.trim().toLowerCase()
+  const matched = OG_PRESETS.find((preset) =>
+    preset.keywords.some((kw) => normalized.includes(kw))
+  )
+  if (matched) {
+    return matched.preview
+  }
+
+  let derivedTitle = "Workplace Safety Training"
+  let hostname = "training.vezaone.com"
+  try {
+    const withProtocol = /^https?:\/\//i.test(rawUrl.trim())
+      ? rawUrl.trim()
+      : `https://${rawUrl.trim()}`
+    const parsed = new URL(withProtocol)
+    hostname = parsed.hostname.replace(/^www\./, "")
+    const slug = parsed.pathname
+      .split("/")
+      .filter(Boolean)
+      .pop()
+    if (slug) {
+      derivedTitle = slug
+        .replace(/[-_]+/g, " ")
+        .replace(/\b\w/g, (ch) => ch.toUpperCase())
+        .slice(0, 48)
+    }
+  } catch {
+    // Fallback title
+  }
+
+  return {
+    title: derivedTitle,
+    summary: `External safety training card hosted on ${hostname} covering hazard identification, PPE selection, and inspection practices.`,
+    durationLabel: "40 min",
+    thumbnailUrl: buildTrainingThumbSvg({
+      badge: hostname,
+      title: derivedTitle.slice(0, 22),
+      accent: "#60a5fa",
+      bgStart: "#0f172a",
+      bgEnd: "#1e3a8a",
+    }),
+    suggestedCategories: [],
+  }
+}
+
+export function formatDisplayUrl(url: string): string {
+  const trimmed = url.trim()
+  if (!trimmed) return "—"
+  try {
+    const withProtocol = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`
+    const parsed = new URL(withProtocol)
+    const host = parsed.hostname.replace(/^www\./, "")
+    const path = parsed.pathname === "/" ? "" : parsed.pathname
+    return `${host}${path}`
+  } catch {
+    return trimmed.replace(/^https?:\/\//i, "")
+  }
+}
+
+export function normalizeExternalUrl(url: string): string {
+  const trimmed = url.trim()
+  if (!trimmed) return ""
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+}
 
 export const INITIAL_TECHNICAL_DOCUMENTS: TechnicalDocumentRecord[] = [
   {
@@ -169,22 +385,6 @@ export const INITIAL_TECHNICAL_DOCUMENTS: TechnicalDocumentRecord[] = [
     updatedAt: "5 days ago",
   },
   {
-    id: "DOC-408",
-    title: "BW Clip4 Multi-Gas Detector Primary Datasheet",
-    docType: "Datasheet",
-    productId: "PRD-007",
-    productName: "BW Clip4 4-Gas Detector",
-    manufacturer: "BW Technologies",
-    fileName: "",
-    fileSize: "—",
-    version: "Pending",
-    language: "English",
-    isPrimaryDatasheet: true,
-    status: "Missing primary",
-    notes: "Primary PDF datasheet required before next enterprise procurement sync.",
-    updatedAt: "1 week ago",
-  },
-  {
     id: "DOC-409",
     title: "Scott Safety Promask Single Filter Care & Decontamination",
     docType: "Care & Maintenance Guide",
@@ -200,102 +400,142 @@ export const INITIAL_TECHNICAL_DOCUMENTS: TechnicalDocumentRecord[] = [
     notes: "Approved sanitizing agents and diaphragm inspection cadence.",
     updatedAt: "1 week ago",
   },
-  {
-    id: "DOC-410",
-    title: "JSP EVO VistaShield Primary Technical Datasheet",
-    docType: "Datasheet",
-    productId: "PRD-010",
-    productName: "EVO VistaShield Helmet",
-    manufacturer: "JSP",
-    fileName: "",
-    fileSize: "—",
-    version: "Pending",
-    language: "English",
-    isPrimaryDatasheet: true,
-    status: "Missing primary",
-    notes: "Awaiting revised EN 397 / EN 166 combined datasheet from JSP.",
-    updatedAt: "2 weeks ago",
-  },
 ]
 
-export const INITIAL_TRAINING_COURSES: TrainingCourseRecord[] = [
+export const INITIAL_TRAINING_LINKS: TrainingLinkRecord[] = [
   {
-    id: "CRS-01",
+    id: "TRN-01",
     title: "PPE Essentials",
     summary:
       "Core selection, fit verification, and inspection fundamentals across head, eye, hand, hearing, and respiratory PPE.",
-    level: "Foundational",
-    duration: "45 min",
-    enrolledLearners: 640,
+    externalUrl: "https://training.vezaone.com/courses/ppe-essentials",
+    durationLabel: "45 min",
+    thumbnailUrl: buildTrainingThumbSvg({
+      badge: "VezaOne Training",
+      title: "PPE Essentials",
+      accent: "#facc15",
+      bgStart: "#0f2d6b",
+      bgEnd: "#1d4ed8",
+    }),
+    thumbnailSource: "og",
     status: "Active",
-    coverFileName: "course-ppe-essentials-cover.jpg",
-    lessonModules: [
-      { id: "m-101", title: "Hazard assessment and PPE hierarchy", duration: "10 min" },
-      { id: "m-102", title: "Reading ANSI, EN, and NIOSH markings", duration: "12 min" },
-      { id: "m-103", title: "Daily pre-use inspection & retirement rules", duration: "13 min" },
-      { id: "m-104", title: "Knowledge check & completion certificate", duration: "10 min" },
-    ],
-    linkedProductIds: ["PRD-001", "PRD-004", "PRD-005", "PRD-006"],
+    pinToHomepage: true,
+    homepageOrder: 1,
+    linkedCategoryNames: ["Head Protection"],
     updatedAt: "2 days ago",
   },
   {
-    id: "CRS-02",
+    id: "TRN-02",
     title: "Working at Height",
     summary:
       "Fall arrest system geometry, harness fitting, anchor point selection, and dropped-object head protection protocols.",
-    level: "Intermediate",
-    duration: "60 min",
-    enrolledLearners: 485,
+    externalUrl: "https://training.vezaone.com/courses/working-at-height",
+    durationLabel: "60 min",
+    thumbnailUrl: buildTrainingThumbSvg({
+      badge: "Fall Arrest",
+      title: "Working at Height",
+      accent: "#fbbf24",
+      bgStart: "#1e3a5f",
+      bgEnd: "#0e7490",
+    }),
+    thumbnailSource: "og",
     status: "Active",
-    coverFileName: "course-working-at-height-cover.jpg",
-    lessonModules: [
-      { id: "m-201", title: "Fall clearance calculation and anchor ratings", duration: "15 min" },
-      { id: "m-202", title: "Donning and inspecting full-body harnesses", duration: "15 min" },
-      { id: "m-203", title: "Chinstrap helmets and EN 12492 impact zones", duration: "15 min" },
-      { id: "m-204", title: "Suspension trauma awareness & rescue plan", duration: "15 min" },
-    ],
-    linkedProductIds: ["PRD-001", "PRD-002", "PRD-009"],
+    pinToHomepage: true,
+    homepageOrder: 2,
+    linkedCategoryNames: ["Fall Protection"],
     updatedAt: "4 days ago",
   },
   {
-    id: "CRS-03",
+    id: "TRN-03",
     title: "Electrical Safety",
     summary:
       "Arc-flash boundary awareness, Class E dielectric head protection, insulated gloves, and lockout/tagout verification.",
-    level: "Advanced",
-    duration: "55 min",
-    enrolledLearners: 410,
+    externalUrl: "https://training.vezaone.com/courses/electrical-safety",
+    durationLabel: "55 min",
+    thumbnailUrl: buildTrainingThumbSvg({
+      badge: "Arc & Shock",
+      title: "Electrical Safety",
+      accent: "#fde047",
+      bgStart: "#172554",
+      bgEnd: "#1e40af",
+    }),
+    thumbnailSource: "og",
     status: "Active",
-    coverFileName: "course-electrical-safety-cover.jpg",
-    lessonModules: [
-      { id: "m-301", title: "Shock vs. arc-flash hazard boundaries", duration: "15 min" },
-      { id: "m-302", title: "ANSI Class E helmets & voltage-rated gloves", duration: "15 min" },
-      { id: "m-303", title: "Dielectric testing intervals & storage care", duration: "15 min" },
-      { id: "m-304", title: "Scenario assessment", duration: "10 min" },
-    ],
-    linkedProductIds: ["PRD-001", "PRD-003", "PRD-010"],
+    pinToHomepage: true,
+    homepageOrder: 3,
+    linkedCategoryNames: [],
     updatedAt: "1 week ago",
   },
   {
-    id: "CRS-04",
+    id: "TRN-04",
     title: "Fire Safety",
     summary:
       "Thermal hazard identification, flame-resistant gear selection, atmospheric gas monitoring, and emergency egress procedures.",
-    level: "Intermediate",
-    duration: "50 min",
-    enrolledLearners: 315,
+    externalUrl: "https://training.vezaone.com/courses/fire-safety",
+    durationLabel: "50 min",
+    thumbnailUrl: buildTrainingThumbSvg({
+      badge: "Thermal & Gas",
+      title: "Fire Safety",
+      accent: "#fb923c",
+      bgStart: "#3b1728",
+      bgEnd: "#9a3412",
+    }),
+    thumbnailSource: "og",
     status: "Active",
-    coverFileName: "course-fire-safety-cover.jpg",
-    lessonModules: [
-      { id: "m-401", title: "Fire classes and thermal PPE standards", duration: "12 min" },
-      { id: "m-402", title: "Portable gas detection & alarm response", duration: "14 min" },
-      { id: "m-403", title: "Respiratory escape & emergency muster", duration: "14 min" },
-      { id: "m-404", title: "Final competency check", duration: "10 min" },
-    ],
-    linkedProductIds: ["PRD-007", "PRD-008"],
+    pinToHomepage: true,
+    homepageOrder: 4,
+    linkedCategoryNames: ["Gas Detection"],
     updatedAt: "2 weeks ago",
   },
+  {
+    id: "TRN-05",
+    title: "Respiratory Fit & Cartridge Selection",
+    summary:
+      "Qualitative and quantitative fit testing, NIOSH filter pairing, and half-mask decontamination schedules.",
+    externalUrl: "https://training.vezaone.com/courses/respiratory-fit-testing",
+    durationLabel: "40 min",
+    thumbnailSource: "fallback",
+    status: "Hidden",
+    pinToHomepage: false,
+    linkedCategoryNames: ["Respiratory Protection"],
+    updatedAt: "3 weeks ago",
+  },
 ]
+
+export function incrementDocumentVersion(current: string): string {
+  const trimmed = current.trim()
+  if (!trimmed || trimmed.toLowerCase() === "pending") {
+    return "v1.0"
+  }
+
+  const vMajorZero = trimmed.match(/^v(\d+)\.0$/i)
+  if (vMajorZero) {
+    return `v${Number(vMajorZero[1]) + 1}.0`
+  }
+
+  const vSem = trimmed.match(/^v(\d+)\.(\d+)$/i)
+  if (vSem) {
+    return `v${vSem[1]}.${Number(vSem[2]) + 1}`
+  }
+
+  const revNum = trimmed.match(/^rev\s+(\d+)\.(\d+)$/i)
+  if (revNum) {
+    return `Rev ${revNum[1]}.${Number(revNum[2]) + 1}`
+  }
+
+  const revLetter = trimmed.match(/^rev\s+([A-Y])$/i)
+  if (revLetter) {
+    const nextChar = String.fromCharCode(revLetter[1].toUpperCase().charCodeAt(0) + 1)
+    return `Rev ${nextChar}`
+  }
+
+  const yearEd = trimmed.match(/^(\d{4})\s+ed\.?$/i)
+  if (yearEd) {
+    return `${yearEd[1]} Ed. (Rev 2)`
+  }
+
+  return "v2.0"
+}
 
 export const NEW_DOCUMENT_FIELDS: FieldConfig[] = [
   {
@@ -311,51 +551,5 @@ export const NEW_DOCUMENT_FIELDS: FieldConfig[] = [
     type: "select",
     options: TECHNICAL_DOC_TYPES.map((t) => ({ label: t, value: t })),
     required: true,
-  },
-  {
-    name: "fileName",
-    label: "File name",
-    type: "text",
-    placeholder: "e.g., product-datasheet-v1.pdf",
-  },
-  {
-    name: "version",
-    label: "Version",
-    type: "text",
-    placeholder: "e.g., v1.0",
-  },
-]
-
-export const NEW_COURSE_FIELDS: FieldConfig[] = [
-  {
-    name: "title",
-    label: "Course title",
-    type: "text",
-    placeholder: "e.g., Confined Space Entry",
-    required: true,
-  },
-  {
-    name: "level",
-    label: "Skill level",
-    type: "select",
-    options: [
-      { label: "Foundational", value: "Foundational" },
-      { label: "Intermediate", value: "Intermediate" },
-      { label: "Advanced", value: "Advanced" },
-    ],
-    required: true,
-  },
-  {
-    name: "duration",
-    label: "Estimated duration",
-    type: "text",
-    placeholder: "e.g., 45 min",
-    required: true,
-  },
-  {
-    name: "summary",
-    label: "Course summary",
-    type: "textarea",
-    placeholder: "Short overview displayed on the Build Skills. Work Safer. catalog...",
   },
 ]

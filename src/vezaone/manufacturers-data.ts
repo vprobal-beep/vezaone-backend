@@ -20,9 +20,12 @@ export interface ManufacturerRecord extends Record<string, unknown> {
   bio: string
   logoFileName: string
   logoPreviewUrl?: string
+  coverBannerFileName?: string
+  coverBannerUrl?: string
   totalProducts: number
   stewardship: StewardshipType
   status: ManufacturerStatus
+  featuredOnHomepage?: boolean
   assignedUsers: AssignedOemUser[]
   updatedAt: string
 }
@@ -53,6 +56,38 @@ export interface BrandGuidelineRecord extends Record<string, unknown> {
   updatedAt: string
 }
 
+export const BRAND_LOGO_ASSETS: Record<string, string> = {
+  "3m": "/assets/brands/3m.svg",
+  honeywell: "/assets/brands/honeywell.svg",
+  msa: "/assets/brands/msa.svg",
+  uvex: "/assets/brands/uvex.svg",
+  ansell: "/assets/brands/ansell.svg",
+  "bw technologies": "/assets/brands/bw-technologies.png",
+  "scott safety": "/assets/brands/scott-safety.svg",
+  jsp: "/assets/brands/jsp.png",
+  "dräger safety": "/assets/brands/draeger.svg",
+  "draeger safety": "/assets/brands/draeger.svg",
+  "dräger": "/assets/brands/draeger.svg",
+  draeger: "/assets/brands/draeger.svg",
+}
+
+export function resolveBrandLogoUrl(
+  brandName: string,
+  manufacturers?: ManufacturerRecord[],
+  manufacturerId?: string
+): string | undefined {
+  const normalized = brandName.trim().toLowerCase()
+  if (manufacturers) {
+    const matched =
+      (manufacturerId
+        ? manufacturers.find((m) => m.id === manufacturerId)
+        : undefined) ??
+      manufacturers.find((m) => m.name.trim().toLowerCase() === normalized)
+    if (matched?.logoPreviewUrl) return matched.logoPreviewUrl
+  }
+  return BRAND_LOGO_ASSETS[normalized]
+}
+
 export const INITIAL_MANUFACTURERS: ManufacturerRecord[] = [
   {
     id: "MFR-001",
@@ -60,11 +95,15 @@ export const INITIAL_MANUFACTURERS: ManufacturerRecord[] = [
     monogram: "3M",
     website: "https://www.3m.com/safety",
     headquarters: "Saint Paul, Minnesota, USA",
-    bio: "Global industrial safety manufacturer producing SecureFit™ helmets, PELTOR™ hearing systems, and certified respiratory protection.",
+    bio: "Global industrial safety OEM producing SecureFit™ helmets, PELTOR™ hearing systems, and certified respiratory protection.",
     logoFileName: "3m-wordmark-vector.svg",
+    logoPreviewUrl: "/assets/brands/3m.svg",
+    coverBannerFileName: "3m-safety-workbench-banner.jpg",
+    coverBannerUrl: "/assets/brands/3m-cover-banner.jpg",
     totalProducts: 412,
     stewardship: "OEM Managed",
     status: "Active",
+    featuredOnHomepage: true,
     updatedAt: "16 Dec 2026",
     assignedUsers: [
       { id: "u-3m-1", name: "Rachel Lin", email: "r.lin@mmm.com", role: "OEM Catalog Lead" },
@@ -79,9 +118,11 @@ export const INITIAL_MANUFACTURERS: ManufacturerRecord[] = [
     headquarters: "Charlotte, North Carolina, USA",
     bio: "Industrial PPE portfolio spanning North® head protection, Howard Leight® hearing protection, and Miller® fall arrest systems.",
     logoFileName: "honeywell-brand-mark.svg",
+    logoPreviewUrl: "/assets/brands/honeywell.svg",
     totalProducts: 328,
     stewardship: "VezaOne Managed",
     status: "Active",
+    featuredOnHomepage: true,
     updatedAt: "15 Dec 2026",
     assignedUsers: [],
   },
@@ -93,9 +134,11 @@ export const INITIAL_MANUFACTURERS: ManufacturerRecord[] = [
     headquarters: "Cranberry Township, Pennsylvania, USA",
     bio: "Safety engineering specialist behind V-Gard® industrial helmets, Advantage® respirators, and ALTAIR® portable gas detectors.",
     logoFileName: "msa-safety-logo.svg",
+    logoPreviewUrl: "/assets/brands/msa.svg",
     totalProducts: 294,
     stewardship: "OEM Managed",
     status: "Active",
+    featuredOnHomepage: true,
     updatedAt: "14 Dec 2026",
     assignedUsers: [
       { id: "u-msa-1", name: "David Kovacs", email: "dkovacs@msasafety.com", role: "Global Product Data Manager" },
@@ -107,11 +150,13 @@ export const INITIAL_MANUFACTURERS: ManufacturerRecord[] = [
     monogram: "UV",
     website: "https://www.uvex-safety.com",
     headquarters: "Fürth, Germany",
-    bio: "European safety eyewear, pheos helmets, and ergonomic protective footwear manufacturer adhering to strict EN and ISO standards.",
+    bio: "European safety eyewear, pheos helmets, and ergonomic protective footwear OEM adhering to strict EN and ISO standards.",
     logoFileName: "uvex-safety-mark.svg",
+    logoPreviewUrl: "/assets/brands/uvex.svg",
     totalProducts: 215,
     stewardship: "VezaOne Managed",
     status: "Active",
+    featuredOnHomepage: true,
     updatedAt: "12 Dec 2026",
     assignedUsers: [],
   },
@@ -123,9 +168,11 @@ export const INITIAL_MANUFACTURERS: ManufacturerRecord[] = [
     headquarters: "Melbourne, Australia",
     bio: "Global leader in mechanical cut-resistant gloves, chemical barrier suits, and industrial hand protection technologies.",
     logoFileName: "ansell-corporate.svg",
+    logoPreviewUrl: "/assets/brands/ansell.svg",
     totalProducts: 267,
     stewardship: "OEM Managed",
     status: "Active",
+    featuredOnHomepage: true,
     updatedAt: "11 Dec 2026",
     assignedUsers: [
       { id: "u-ans-1", name: "Priya Nair", email: "priya.nair@ansell.com", role: "Regional PIM Admin" },
@@ -139,9 +186,11 @@ export const INITIAL_MANUFACTURERS: ManufacturerRecord[] = [
     headquarters: "Calgary, Alberta, Canada",
     bio: "Portable single-gas and multi-gas detection instruments engineered for confined space entry and oil & gas field crews.",
     logoFileName: "bw-technologies-mark.png",
+    logoPreviewUrl: "/assets/brands/bw-technologies.png",
     totalProducts: 98,
     stewardship: "VezaOne Managed",
     status: "Active",
+    featuredOnHomepage: true,
     updatedAt: "09 Dec 2026",
     assignedUsers: [],
   },
@@ -153,9 +202,11 @@ export const INITIAL_MANUFACTURERS: ManufacturerRecord[] = [
     headquarters: "Monroe, North Carolina, USA",
     bio: "Self-contained breathing apparatus (SCBA), thermal imaging cameras, and respiratory gear for industrial and fire brigades.",
     logoFileName: "scott-safety-logo.svg",
+    logoPreviewUrl: "/assets/brands/scott-safety.svg",
     totalProducts: 148,
     stewardship: "VezaOne Managed",
     status: "Active",
+    featuredOnHomepage: true,
     updatedAt: "08 Dec 2026",
     assignedUsers: [],
   },
@@ -165,11 +216,13 @@ export const INITIAL_MANUFACTURERS: ManufacturerRecord[] = [
     monogram: "JS",
     website: "https://www.jspsafety.com",
     headquarters: "Oxfordshire, United Kingdom",
-    bio: "Independent European manufacturer of EVO® above-the-neck PPE, respiratory half-masks, and workplace fall protection.",
-    logoFileName: "jsp-safety-mark.svg",
+    bio: "Independent European OEM of EVO® above-the-neck PPE, respiratory half-masks, and workplace fall protection.",
+    logoFileName: "jsp-safety-mark.png",
+    logoPreviewUrl: "/assets/brands/jsp.png",
     totalProducts: 176,
     stewardship: "VezaOne Managed",
     status: "Draft",
+    featuredOnHomepage: false,
     updatedAt: "05 Dec 2026",
     assignedUsers: [],
   },
@@ -262,7 +315,7 @@ export const INITIAL_BRAND_GUIDELINES: BrandGuidelineRecord[] = [
     scope: "Brand assets",
     version: "v2.4",
     status: "Published",
-    summary: "Defines accepted logo formats, clear-space padding, and monochrome dark/light variants across manufacturer profiles.",
+    summary: "Defines accepted logo formats, clear-space padding, and monochrome dark/light variants across OEM profiles.",
     rules: [
       "Primary brand logos must be provided in SVG or transparent PNG (minimum 800 px wide).",
       "No promotional ribbons, taglines, or distributor overlays inside the brand mark container.",
@@ -318,9 +371,9 @@ export const INITIAL_BRAND_GUIDELINES: BrandGuidelineRecord[] = [
     scope: "Catalog naming",
     version: "v1.5",
     status: "Draft",
-    summary: "Ensures consistent manufacturer prefixing, model codes, and trademark symbol usage across search and comparison views.",
+    summary: "Ensures consistent OEM prefixing, model codes, and trademark symbol usage across search and comparison views.",
     rules: [
-      "Do not repeat the manufacturer name inside the product title field.",
+      "Do not repeat the OEM name inside the product title field.",
       "Place the exact OEM model number in the dedicated Model field rather than appending to the title.",
       "Use standard Unicode symbols (™, ®) sparingly on primary product series names.",
     ],

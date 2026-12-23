@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <g transform="translate(0 512) scale(1 -1)" fill="none" stroke="#1750be" stroke-width="30" stroke-miterlimit="10">
+    <path transform="translate(271 75)" d="M 0,0 H -30"/>
+    <path transform="translate(334.4443 497)" d="M 0,0 C 18.989,-21.057 29.074,-48.444 34.335,-69.313 41.36,-97.181 41.557,-119.779 41.557,-120 H 41.556 V -452"/>
+    <path transform="translate(436.0005 135)" d="m 0,0 v 242 0 c 0,3.477 -0.465,64.004 -29.455,120 h -72.101 L -180,272"/>
+    <path transform="translate(75.999 135)" d="m 0,0 v 242 c 0,3.478 0.465,64.004 29.455,120 h 72.101 l 78.445,-90"/>
+    <path transform="translate(286 349.5693)" d="M 0,0 78.622,92.953"/>
+    <path transform="translate(177.5552 497)" d="M 0,0 C -18.989,-21.056 -29.074,-48.444 -34.335,-69.313 -41.36,-97.181 -41.556,-119.779 -41.556,-120 V -452"/>
+    <path transform="translate(226 349.5693)" d="M 0,0 -78.622,92.953"/>
+    <path transform="translate(256 407)" d="M 0,0 -30,-57.431 V -272"/>
+    <path transform="translate(286 135)" d="M 0,0 V 214.569 L -30,272"/>
+    <path transform="translate(196 135)" d="M 0,0 V -120 H 120 V 0"/>
+    <path transform="translate(316 45)" d="M 0,0 H 150.001 V 90 H -270.001 V 0 H -120"/>
+  </g>
+</svg>

@@ -9,6 +9,7 @@ import {
   LockIcon,
   LogOutIcon,
   PackageIcon,
+  SettingsIcon,
   ShieldCheckIcon,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -32,19 +33,36 @@ import {
   type VezaOneProduct,
 } from "@/src/vezaone/catalog-data"
 import { DashboardView } from "@/src/vezaone/DashboardView"
-import { DocumentsTrainingView } from "@/src/vezaone/DocumentsTrainingView"
+import {
+  DocumentsTrainingView,
+  type DocumentsTab,
+} from "@/src/vezaone/DocumentsTrainingView"
+import {
+  INITIAL_TRAINING_LINKS,
+  type TrainingLinkRecord,
+} from "@/src/vezaone/documents-data"
 import {
   EnterpriseApiView,
   type EnterpriseTab,
 } from "@/src/vezaone/EnterpriseApiView"
+import { WorkspaceBreadcrumbProvider } from "@/src/vezaone/WorkspaceBreadcrumb"
 import {
+  INITIAL_BULK_EXPORTS,
   INITIAL_BUSINESS_ACCOUNTS,
   INITIAL_BUSINESS_REGISTRATIONS,
+  type BulkExportRecord,
   type BusinessAccountRecord,
   type BusinessRegistrationRecord,
 } from "@/src/vezaone/enterprise-data"
-import { GovernanceView } from "@/src/vezaone/GovernanceView"
-import { ManufacturersClaimsView } from "@/src/vezaone/ManufacturersClaimsView"
+import { GlobalAdminSearch } from "@/src/vezaone/GlobalAdminSearch"
+import {
+  GovernanceView,
+  type GovernanceTab,
+} from "@/src/vezaone/GovernanceView"
+import {
+  ManufacturersClaimsView,
+  type ManufacturersTab,
+} from "@/src/vezaone/ManufacturersClaimsView"
 import {
   INITIAL_BRAND_CLAIMS,
   INITIAL_MANUFACTURERS,
@@ -52,9 +70,16 @@ import {
   type ManufacturerRecord,
 } from "@/src/vezaone/manufacturers-data"
 import {
+  INITIAL_TAXONOMY_CATEGORIES,
   INITIAL_TAXONOMY_INDUSTRIES,
+  type TaxonomyCategory,
   type TaxonomyIndustry,
 } from "@/src/vezaone/taxonomy-data"
+import {
+  INITIAL_PLATFORM_SETTINGS,
+  SettingsView,
+  type PlatformSettingsState,
+} from "@/src/vezaone/SettingsView"
 import { TaxonomyView } from "@/src/vezaone/TaxonomyView"
 import {
   AuthScreen,
@@ -71,6 +96,7 @@ type BackendSectionId =
   | "documents"
   | "enterprise"
   | "governance"
+  | "settings"
 
 interface HeaderAlert {
   id: string
@@ -101,7 +127,7 @@ const INITIAL_ALERTS: HeaderAlert[] = [
   {
     id: "al-3",
     title: "Procurement sync retry needed",
-    detail: "Apex Construction ERP delta export failed (attempt 3).",
+    detail: "3M ERP delta export failed (attempt 3).",
     time: "2h ago",
     targetSection: "enterprise",
     unread: false,
@@ -129,7 +155,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     id: "manufacturers",
-    label: "Manufacturers & Claims",
+    label: "OEMs",
     group: "Platform Data",
     icon: Building2Icon,
   },
@@ -141,7 +167,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     id: "enterprise",
-    label: "Enterprise & API",
+    label: "API Management",
     group: "Operations",
     icon: KeyRoundIcon,
   },
@@ -150,6 +176,12 @@ const NAV_ITEMS: NavItemConfig[] = [
     label: "Access & Governance",
     group: "Administration",
     icon: ShieldCheckIcon,
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    group: "Administration",
+    icon: SettingsIcon,
   },
 ]
 
@@ -165,9 +197,15 @@ export default function App() {
   const [products, setProducts] = React.useState<VezaOneProduct[]>(
     INITIAL_VEZAONE_PRODUCTS
   )
+  const [categories, setCategories] = React.useState<TaxonomyCategory[]>(
+    INITIAL_TAXONOMY_CATEGORIES
+  )
   const [industries, setIndustries] = React.useState<TaxonomyIndustry[]>(
     INITIAL_TAXONOMY_INDUSTRIES
   )
+  const [trainingLinks, setTrainingLinks] = React.useState<
+    TrainingLinkRecord[]
+  >(INITIAL_TRAINING_LINKS)
   const [manufacturers, setManufacturers] = React.useState<
     ManufacturerRecord[]
   >(INITIAL_MANUFACTURERS)
@@ -179,6 +217,10 @@ export default function App() {
   const [businessRegistrations, setBusinessRegistrations] = React.useState<
     BusinessRegistrationRecord[]
   >(INITIAL_BUSINESS_REGISTRATIONS)
+  const [bulkExports, setBulkExports] =
+    React.useState<BulkExportRecord[]>(INITIAL_BULK_EXPORTS)
+  const [platformSettings, setPlatformSettings] =
+    React.useState<PlatformSettingsState>(INITIAL_PLATFORM_SETTINGS)
 
   const activeIndustryNames = React.useMemo(
     () =>
@@ -188,16 +230,30 @@ export default function App() {
 
   // Cross-module drill-down jump targets
   const [jumpProductId, setJumpProductId] = React.useState<string | null>(null)
+  const [jumpManufacturerId, setJumpManufacturerId] = React.useState<
+    string | null
+  >(null)
   const [jumpClaimId, setJumpClaimId] = React.useState<string | null>(null)
+  const [jumpManufacturersTab, setJumpManufacturersTab] =
+    React.useState<ManufacturersTab | null>(null)
+  const [jumpDocumentsTab, setJumpDocumentsTab] =
+    React.useState<DocumentsTab | null>(null)
   const [jumpRegistrationId, setJumpRegistrationId] = React.useState<
     string | null
   >(null)
   const [jumpEnterpriseTab, setJumpEnterpriseTab] =
     React.useState<EnterpriseTab | null>(null)
+  const [jumpGovernanceTab, setJumpGovernanceTab] =
+    React.useState<GovernanceTab | null>(null)
 
   const handleOpenProduct = React.useCallback((productId: string) => {
     setJumpProductId(productId)
     setActiveSection("catalog")
+  }, [])
+
+  const handleOpenManufacturer = React.useCallback((manufacturerId: string) => {
+    setJumpManufacturerId(manufacturerId)
+    setActiveSection("manufacturers")
   }, [])
 
   const handleOpenClaim = React.useCallback((claimId: string) => {
@@ -205,24 +261,68 @@ export default function App() {
     setActiveSection("manufacturers")
   }, [])
 
+  const handleNavigateDocuments = React.useCallback(() => {
+    setJumpDocumentsTab("documents")
+    setActiveSection("documents")
+  }, [])
+
+  const handleNavigateTrainingLinks = React.useCallback(() => {
+    setJumpDocumentsTab("training-links")
+    setActiveSection("documents")
+  }, [])
+
   const handleOpenRegistration = React.useCallback((registrationId: string) => {
     setJumpRegistrationId(registrationId)
-    setJumpEnterpriseTab("registrations")
-    setActiveSection("enterprise")
+    setJumpManufacturersTab("registrations")
+    setActiveSection("manufacturers")
   }, [])
 
   const handleNavigateRegistrations = React.useCallback(() => {
     setJumpRegistrationId(null)
-    setJumpEnterpriseTab("registrations")
+    setJumpManufacturersTab("registrations")
+    setActiveSection("manufacturers")
+  }, [])
+
+  const handleNavigateEnterpriseSync = React.useCallback(() => {
+    setJumpEnterpriseTab("api-keys")
     setActiveSection("enterprise")
   }, [])
 
+  const handleNavigateEnterpriseExports = React.useCallback(() => {
+    setJumpEnterpriseTab("exports")
+    setActiveSection("enterprise")
+  }, [])
+
+  const handleNavigateAuditLog = React.useCallback(() => {
+    setJumpGovernanceTab("audit")
+    setActiveSection("governance")
+  }, [])
+
   const clearJumpProduct = React.useCallback(() => setJumpProductId(null), [])
+  const clearJumpManufacturer = React.useCallback(
+    () => setJumpManufacturerId(null),
+    []
+  )
   const clearJumpClaim = React.useCallback(() => setJumpClaimId(null), [])
+  const clearJumpRegistration = React.useCallback(
+    () => setJumpRegistrationId(null),
+    []
+  )
+  const clearJumpManufacturersTab = React.useCallback(
+    () => setJumpManufacturersTab(null),
+    []
+  )
+  const clearJumpDocumentsTab = React.useCallback(
+    () => setJumpDocumentsTab(null),
+    []
+  )
   const clearEnterpriseJump = React.useCallback(() => {
-    setJumpRegistrationId(null)
     setJumpEnterpriseTab(null)
   }, [])
+  const clearGovernanceJump = React.useCallback(
+    () => setJumpGovernanceTab(null),
+    []
+  )
 
   React.useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark")
@@ -264,28 +364,56 @@ export default function App() {
       onSelectNav={(id) => setActiveSection(id as BackendSectionId)}
       showCommandButton={false}
       showThemeToggle={false}
+      headerCenter={
+        <GlobalAdminSearch
+          products={products}
+          manufacturers={manufacturers}
+          claims={claims}
+          registrations={businessRegistrations}
+          onSelectProduct={handleOpenProduct}
+          onSelectManufacturer={handleOpenManufacturer}
+          onSelectClaim={handleOpenClaim}
+          onSelectRegistration={handleOpenRegistration}
+        />
+      }
       headerExtras={
         <div className="flex items-center gap-3">
           {/* Alerts Popover */}
           <Popover open={alertsOpen} onOpenChange={setAlertsOpen}>
             <PopoverTrigger asChild>
               <Button
-                variant="outline"
-                size="sm"
-                className="gap-2 whitespace-nowrap shrink-0"
-                aria-label="Open system alerts"
+                variant="ghost"
+                size="icon"
+                className="relative size-9 rounded-md text-white hover:bg-white/15 hover:text-white aria-expanded:bg-white/20 aria-expanded:text-white shrink-0"
+                aria-label={
+                  unreadCount > 0
+                    ? `Open system alerts (${unreadCount} unread)`
+                    : "Open system alerts"
+                }
               >
-                <BellIcon className="size-4" />
-                <span className="font-mono text-xs tabular-nums">
-                  {unreadCount}
+                <span className="relative inline-flex items-center justify-center">
+                  <BellIcon className="size-5 text-white" />
+                  {unreadCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-[var(--yellow)] ring-2 ring-[var(--blue)]"
+                    />
+                  )}
                 </span>
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-80 p-0" align="end">
-              <div className="flex items-center justify-between px-4 py-3 border-b">
-                <span className="font-heading text-sm font-semibold">
-                  Alerts
-                </span>
+              <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)]">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-heading text-sm font-semibold text-[var(--text-primary)]">
+                    Alerts
+                  </span>
+                  {unreadCount > 0 && (
+                    <span className="text-xs font-normal text-[var(--text-muted)] tabular-nums">
+                      ({unreadCount} unread)
+                    </span>
+                  )}
+                </div>
                 {unreadCount > 0 && (
                   <button
                     type="button"
@@ -294,7 +422,7 @@ export default function App() {
                         prev.map((a) => ({ ...a, unread: false }))
                       )
                     }
-                    className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    className="text-xs font-medium text-[var(--text-link)] hover:underline transition-colors cursor-pointer"
                   >
                     Mark all read
                   </button>
@@ -314,23 +442,23 @@ export default function App() {
                         setActiveSection(alert.targetSection)
                         setAlertsOpen(false)
                       }}
-                      className="flex flex-col gap-1 px-4 py-3 text-left hover:bg-muted/60 transition-colors"
+                      className="flex flex-col gap-1 px-4 py-3 text-left hover:bg-[var(--surface-hover)]/65 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`text-xs font-medium ${
+                          className={`text-sm font-semibold leading-snug ${
                             alert.unread
-                              ? "text-foreground"
-                              : "text-muted-foreground"
+                              ? "text-[var(--text-primary)]"
+                              : "text-[var(--text-muted)]"
                           }`}
                         >
                           {alert.title}
                         </span>
-                        <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
+                        <span className="text-[11px] text-[var(--text-muted)] tabular-nums shrink-0">
                           {alert.time}
                         </span>
                       </div>
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-xs text-[var(--text-secondary)]">
                         {alert.detail}
                       </span>
                     </button>
@@ -341,18 +469,23 @@ export default function App() {
             </PopoverContent>
           </Popover>
 
+          <span
+            aria-hidden="true"
+            className="h-6 w-px bg-white/20 shrink-0"
+          />
+
           {/* Logged-in User Info + Sign Out Icon */}
-          <div className="flex items-center gap-2.5 pl-1">
-            <Avatar className="size-7">
-              <AvatarFallback className="text-xs font-medium">
+          <div className="flex items-center gap-2.5">
+            <Avatar className="size-8 shrink-0">
+              <AvatarFallback className="bg-[var(--yellow)] text-[var(--text-primary)] text-xs font-bold">
                 SA
               </AvatarFallback>
             </Avatar>
-            <div className="hidden sm:flex flex-col items-start text-left leading-none">
-              <span className="text-xs font-medium text-foreground">
+            <div className="hidden sm:flex flex-col items-start justify-center text-left leading-none">
+              <span className="text-xs font-semibold text-white">
                 Superadmin
               </span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-[11px] text-white/75 mt-1">
                 superadmin@vezaone.example
               </span>
             </div>
@@ -361,14 +494,14 @@ export default function App() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
+                  className="size-9 shrink-0 rounded-md text-white/90 hover:bg-white/15 hover:text-white sm:ml-1"
                   onClick={() => setSignedOutGate(true)}
                   aria-label="Sign out"
                 >
-                  <LogOutIcon className="size-4" />
+                  <LogOutIcon className="size-5" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Sign Out</TooltipContent>
+              <TooltipContent>Sign out</TooltipContent>
             </Tooltip>
           </div>
         </div>
@@ -384,59 +517,102 @@ export default function App() {
         },
       ]}
     >
+      <WorkspaceBreadcrumbProvider
+        onNavigateDashboard={() => setActiveSection("dashboard")}
+      >
       {activeSection === "dashboard" ? (
         <DashboardView
           products={products}
           setProducts={setProducts}
+          categories={categories}
+          trainingLinks={trainingLinks}
           manufacturers={manufacturers}
           claims={claims}
           registrations={businessRegistrations}
+          businessAccounts={businessAccounts}
+          bulkExports={bulkExports}
           onOpenProduct={handleOpenProduct}
           onOpenClaim={handleOpenClaim}
           onOpenRegistration={handleOpenRegistration}
           onNavigateCatalog={() => setActiveSection("catalog")}
+          onNavigateTaxonomy={() => setActiveSection("taxonomy")}
+          onNavigateDocuments={handleNavigateDocuments}
+          onNavigateTrainingLinks={handleNavigateTrainingLinks}
           onNavigateManufacturers={() => setActiveSection("manufacturers")}
           onNavigateRegistrations={handleNavigateRegistrations}
+          onNavigateEnterpriseSync={handleNavigateEnterpriseSync}
+          onNavigateEnterpriseExports={handleNavigateEnterpriseExports}
+          onNavigateAuditLog={handleNavigateAuditLog}
         />
       ) : activeSection === "catalog" ? (
         <CatalogSpecsView
           products={products}
           setProducts={setProducts}
+          trainingLinks={trainingLinks}
+          setTrainingLinks={setTrainingLinks}
           initialEditingProductId={jumpProductId}
           onClearInitialEditingProductId={clearJumpProduct}
+          onManageTrainingLinks={handleNavigateTrainingLinks}
         />
       ) : activeSection === "taxonomy" ? (
-        <TaxonomyView industries={industries} setIndustries={setIndustries} />
+        <TaxonomyView
+          categories={categories}
+          setCategories={setCategories}
+          industries={industries}
+          setIndustries={setIndustries}
+        />
       ) : activeSection === "manufacturers" ? (
         <ManufacturersClaimsView
           manufacturers={manufacturers}
           setManufacturers={setManufacturers}
           claims={claims}
           setClaims={setClaims}
+          registrations={businessRegistrations}
+          setRegistrations={setBusinessRegistrations}
           products={products}
+          initialManufacturerId={jumpManufacturerId}
+          onClearInitialManufacturerId={clearJumpManufacturer}
           initialClaimId={jumpClaimId}
           onClearInitialClaimId={clearJumpClaim}
+          initialRegistrationId={jumpRegistrationId}
+          onClearInitialRegistrationId={clearJumpRegistration}
+          initialTab={jumpManufacturersTab}
+          onClearInitialTab={clearJumpManufacturersTab}
           onOpenProduct={handleOpenProduct}
         />
       ) : activeSection === "documents" ? (
         <DocumentsTrainingView
           products={products}
+          categories={categories}
+          trainingLinks={trainingLinks}
+          setTrainingLinks={setTrainingLinks}
+          initialTab={jumpDocumentsTab}
+          onClearInitialTab={clearJumpDocumentsTab}
           onOpenProduct={handleOpenProduct}
         />
       ) : activeSection === "enterprise" ? (
         <EnterpriseApiView
           accounts={businessAccounts}
           setAccounts={setBusinessAccounts}
-          registrations={businessRegistrations}
-          setRegistrations={setBusinessRegistrations}
+          exportsList={bulkExports}
+          setExportsList={setBulkExports}
           activeIndustries={activeIndustryNames}
-          initialRegistrationId={jumpRegistrationId}
           initialTab={jumpEnterpriseTab}
           onClearInitialNavigation={clearEnterpriseJump}
         />
+      ) : activeSection === "governance" ? (
+        <GovernanceView
+          manufacturers={manufacturers}
+          initialTab={jumpGovernanceTab}
+          onClearInitialTab={clearGovernanceJump}
+        />
       ) : (
-        <GovernanceView manufacturers={manufacturers} />
+        <SettingsView
+          settings={platformSettings}
+          onSaveSettings={setPlatformSettings}
+        />
       )}
+      </WorkspaceBreadcrumbProvider>
     </WireframeShell>
   )
 }

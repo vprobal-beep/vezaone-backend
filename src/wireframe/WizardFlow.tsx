@@ -38,7 +38,7 @@ export function WizardFlow({
   const isLast = stepIndex === steps.length - 1
 
   return (
-    <Card className="shadow-none">
+    <Card>
       <CardHeader className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -47,7 +47,7 @@ export function WizardFlow({
             </CardTitle>
             <CardDescription className="mt-1">{description}</CardDescription>
           </div>
-          <span className="font-mono text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+          <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
             Step {stepIndex + 1} of {steps.length}
           </span>
         </div>
@@ -69,7 +69,7 @@ export function WizardFlow({
                     : "border-border text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <span className="font-mono tabular-nums">
+                <span className="tabular-nums">
                   {completed ? <CheckIcon className="size-3.5" /> : `0${idx + 1}.`}
                 </span>
                 <span className="truncate">{step.title}</span>
@@ -81,7 +81,7 @@ export function WizardFlow({
 
       <Separator />
 
-      <CardContent className="pt-6 flex flex-col gap-4">
+      <CardContent className="flex flex-col gap-4">
         <div>
           <h3 className="font-heading text-base font-medium">
             {currentStep.title}

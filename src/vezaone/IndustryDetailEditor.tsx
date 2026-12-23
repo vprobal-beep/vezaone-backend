@@ -1,23 +1,14 @@
 import * as React from "react"
 import {
-  ArrowLeftIcon,
   ImageIcon,
   SaveIcon,
   Trash2Icon,
   UploadIcon,
-  XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
@@ -39,6 +30,12 @@ import {
   type TaxonomyCategory,
   type TaxonomyIndustry,
 } from "@/src/vezaone/taxonomy-data"
+import {
+  ConfirmRemoveContent,
+  ConfirmRemoveDialog,
+} from "@/src/vezaone/ConfirmRemoveDialog"
+import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
 
 interface IndustryDetailEditorProps {
   industry: TaxonomyIndustry
@@ -56,6 +53,7 @@ export function IndustryDetailEditor({
   onDelete,
 }: IndustryDetailEditorProps) {
   const [draft, setDraft] = React.useState<TaxonomyIndustry>(industry)
+  const [removeBannerOpen, setRemoveBannerOpen] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
   React.useEffect(() => {
@@ -101,33 +99,30 @@ export function IndustryDetailEditor({
   }
 
   return (
+    <>
     <form onSubmit={handleSave} className="flex flex-col gap-6">
       {/* Top Drill-Down Header */}
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to taxonomy</span>
-          </Button>
+          <WorkspaceBreadcrumb
+            items={[
+              { label: "Taxonomy", onClick: onBack },
+              { label: draft.name || "Untitled industry" },
+            ]}
+          />
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono tabular-nums">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              {draft.name || "Untitled industry"}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
               <span>{draft.id}</span>
               <span aria-hidden="true">·</span>
-              <span>{draft.status}</span>
+              <StatusIndicator status={draft.status} />
               <span aria-hidden="true">·</span>
               <span>{draft.mappedCategoryIds.length} mapped categories</span>
               <span aria-hidden="true">·</span>
               <span>{draft.linkedProducts} linked products</span>
             </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {draft.name || "Untitled industry"}
-            </h1>
           </div>
         </div>
 
@@ -144,20 +139,20 @@ export function IndustryDetailEditor({
                 <span>Delete</span>
               </Button>
             </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete {draft.name}?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This will remove the industry classification and its category mappings from the storefront.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={() => onDelete(draft.id)}>
-                  Delete industry
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
+            <ConfirmRemoveContent
+              title={`Delete ${draft.name}?`}
+              description={
+                <>
+                  This will remove{" "}
+                  <span className="font-semibold text-[#081b49]">
+                    {draft.name}
+                  </span>{" "}
+                  and its category mappings from the storefront.
+                </>
+              }
+              confirmLabel="Delete industry"
+              onConfirm={() => onDelete(draft.id)}
+            />
           </AlertDialog>
 
           <Button type="button" variant="outline" size="sm" onClick={onBack}>
@@ -174,7 +169,7 @@ export function IndustryDetailEditor({
       {/* Main 2-column layout */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Basic Info & Banner Upload */}
-        <Card className="shadow-none lg:col-span-6">
+        <Card className="lg:col-span-6">
           <CardHeader>
             <CardTitle className="font-heading text-base font-semibold">
               Basic info
@@ -236,27 +231,9 @@ export function IndustryDetailEditor({
 
             <Separator />
 
-            {/* Banner Image Upload Placeholder */}
+            {/* Banner Image Upload */}
             <div className="flex flex-col gap-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label>Banner image</Label>
-                {draft.bannerFileName && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        bannerFileName: "",
-                        bannerPreviewUrl: undefined,
-                      }))
-                    }
-                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive transition-colors"
-                  >
-                    <XIcon className="size-3" />
-                    Remove image
-                  </button>
-                )}
-              </div>
+              <Label>Banner image</Label>
 
               <input
                 ref={fileInputRef}
@@ -275,18 +252,31 @@ export function IndustryDetailEditor({
                       className="h-40 w-full object-cover"
                     />
                     <div className="flex items-center justify-between gap-2 border-t bg-background px-3 py-2">
-                      <span className="text-xs font-mono text-muted-foreground truncate">
+                      <span className="text-xs tabular-nums text-muted-foreground truncate">
                         {draft.bannerFileName}
                       </span>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 text-xs shrink-0"
-                        onClick={() => fileInputRef.current?.click()}
-                      >
-                        Replace image
-                      </Button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 text-xs leading-none whitespace-nowrap"
+                          onClick={() => fileInputRef.current?.click()}
+                        >
+                          <UploadIcon className="size-3.5" />
+                          Replace banner
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Remove banner"
+                          onClick={() => setRemoveBannerOpen(true)}
+                          className="size-8 text-slate-500 hover:text-destructive shrink-0"
+                        >
+                          <Trash2Icon className="size-4" />
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -304,16 +294,32 @@ export function IndustryDetailEditor({
                         Recommended 1600 × 600 px · JPG, PNG, or WEBP
                       </span>
                     </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="mt-1"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      <UploadIcon className="size-3.5" />
-                      {draft.bannerFileName ? "Replace banner" : "Choose file"}
-                    </Button>
+                    <div className="mt-1 flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="whitespace-nowrap"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <UploadIcon className="size-3.5" />
+                        {draft.bannerFileName
+                          ? "Replace banner"
+                          : "Upload banner"}
+                      </Button>
+                      {draft.bannerFileName && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Remove banner"
+                          onClick={() => setRemoveBannerOpen(true)}
+                          className="size-8 text-slate-500 hover:text-destructive shrink-0"
+                        >
+                          <Trash2Icon className="size-4" />
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -322,7 +328,7 @@ export function IndustryDetailEditor({
         </Card>
 
         {/* Right: Mapped Categories Checklist */}
-        <Card className="shadow-none lg:col-span-6 h-fit">
+        <Card className="lg:col-span-6 h-fit border-[#D8E6F5] bg-[#F7FAFE]">
           <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <CardTitle className="font-heading text-base font-semibold">
@@ -337,7 +343,7 @@ export function IndustryDetailEditor({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-7 text-xs"
+                className="h-7 text-xs leading-none"
                 onClick={() =>
                   setDraft((prev) => ({
                     ...prev,
@@ -351,7 +357,7 @@ export function IndustryDetailEditor({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-7 text-xs text-muted-foreground"
+                className="h-7 text-xs leading-none text-muted-foreground"
                 onClick={() =>
                   setDraft((prev) => ({ ...prev, mappedCategoryIds: [] }))
                 }
@@ -394,5 +400,30 @@ export function IndustryDetailEditor({
         </Card>
       </div>
     </form>
+
+    <ConfirmRemoveDialog
+      open={removeBannerOpen}
+      onOpenChange={setRemoveBannerOpen}
+      title="Remove banner image?"
+      description={
+        <>
+          This will remove{" "}
+          <span className="font-semibold text-[#081b49]">
+            {draft.bannerFileName || "the banner image"}
+          </span>{" "}
+          from {draft.name}.
+        </>
+      }
+      confirmLabel="Remove image"
+      onConfirm={() => {
+        setDraft((prev) => ({
+          ...prev,
+          bannerFileName: "",
+          bannerPreviewUrl: undefined,
+        }))
+        setRemoveBannerOpen(false)
+      }}
+    />
+    </>
   )
 }

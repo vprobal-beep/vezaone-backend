@@ -1,17 +1,17 @@
 import * as React from "react"
 import {
-  ArrowDownIcon,
-  ArrowLeftIcon,
-  ArrowUpIcon,
-  BookOpenIcon,
+  AlertCircleIcon,
+  CheckIcon,
   ExternalLinkIcon,
   FileTextIcon,
   GraduationCapIcon,
   ImageIcon,
+  Link2Icon,
+  Loader2Icon,
+  PinIcon,
   PlusIcon,
   SaveIcon,
-  SearchIcon,
-  SlidersHorizontalIcon,
+  SparklesIcon,
   Trash2Icon,
   UploadIcon,
   XIcon,
@@ -20,13 +20,6 @@ import { toast } from "sonner"
 
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
@@ -38,6 +31,14 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -49,104 +50,238 @@ import {
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Textarea } from "@/components/ui/textarea"
-import { MetricStrip, RecordDialog, type MetricItem } from "@/src/wireframe"
-import type { VezaOneProduct } from "@/src/vezaone/catalog-data"
 import {
+  TabCount,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs"
+import { Textarea } from "@/components/ui/textarea"
+import { MetricStrip, type MetricItem } from "@/src/wireframe"
+import {
+  VEZAONE_CATEGORIES,
+  type VezaOneProduct,
+} from "@/src/vezaone/catalog-data"
+import {
+  formatDisplayUrl,
+  incrementDocumentVersion,
   INITIAL_TECHNICAL_DOCUMENTS,
-  INITIAL_TRAINING_COURSES,
-  NEW_COURSE_FIELDS,
-  NEW_DOCUMENT_FIELDS,
+  INITIAL_TRAINING_LINKS,
+  normalizeExternalUrl,
+  simulateFetchOpenGraphMetadata,
   TECHNICAL_DOC_TYPES,
-  type CourseStatus,
   type TechnicalDocStatus,
   type TechnicalDocType,
   type TechnicalDocumentRecord,
-  type TrainingCourseRecord,
+  type TrainingLinkRecord,
+  type TrainingLinkStatus,
 } from "@/src/vezaone/documents-data"
+import { ConfirmRemoveContent } from "@/src/vezaone/ConfirmRemoveDialog"
+import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
+import {
+  FilterSelect,
+  TableFilterToolbar,
+} from "@/src/vezaone/TableFilterToolbar"
+import { getCategoryIconPathByName } from "@/src/vezaone/CategoryIcon"
+import type { TaxonomyCategory } from "@/src/vezaone/taxonomy-data"
 
-type DocumentsTab = "documents" | "courses"
+export type DocumentsTab = "documents" | "training-links"
 
 interface DocumentsTrainingViewProps {
   products: VezaOneProduct[]
+  categories?: TaxonomyCategory[]
+  trainingLinks?: TrainingLinkRecord[]
+  setTrainingLinks?: React.Dispatch<React.SetStateAction<TrainingLinkRecord[]>>
+  initialTab?: DocumentsTab | null
+  onClearInitialTab?: () => void
   onOpenProduct?: (productId: string) => void
 }
 
 function DocStatusBadge({ status }: { status: string }) {
-  if (status === "Published" || status === "Active") {
+  return <StatusIndicator status={status} />
+}
+
+function TrainingThumbnail({
+  title,
+  thumbnailUrl,
+  linkedCategoryNames,
+  size = "row",
+}: {
+  title: string
+  thumbnailUrl?: string
+  linkedCategoryNames: string[]
+  size?: "row" | "preview"
+}) {
+  const categoryIconSrc = getCategoryIconPathByName(linkedCategoryNames[0])
+  const dims =
+    size === "preview"
+      ? "h-28 w-44 rounded-md"
+      : "h-11 w-16 rounded-md mt-0.5"
+
+  if (thumbnailUrl) {
     return (
-      <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium leading-none text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-400 whitespace-nowrap">
-        {status}
-      </span>
+      <div
+        className={`relative ${dims} shrink-0 overflow-hidden border border-[var(--border-subtle)] bg-slate-100`}
+      >
+        <img
+          src={thumbnailUrl}
+          alt={title ? `${title} thumbnail` : "Training card thumbnail"}
+          className="h-full w-full object-cover"
+          loading="lazy"
+        />
+      </div>
     )
   }
-  if (status === "Needs review") {
-    return (
-      <span className="inline-flex items-center rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium leading-none text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-400 whitespace-nowrap">
-        {status}
-      </span>
-    )
-  }
-  if (status === "Missing primary") {
-    return (
-      <span className="inline-flex items-center rounded border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium leading-none text-destructive whitespace-nowrap">
-        {status}
-      </span>
-    )
-  }
+
   return (
-    <span className="inline-flex items-center rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
-      {status}
-    </span>
+    <div
+      className={`flex ${dims} shrink-0 items-center justify-center border border-[var(--border-subtle)] bg-[var(--surface-tint)] text-[var(--blue)]`}
+    >
+      {categoryIconSrc ? (
+        <img
+          src={categoryIconSrc}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          className={
+            size === "preview"
+              ? "size-8 object-contain"
+              : "size-5 object-contain"
+          }
+        />
+      ) : (
+        <GraduationCapIcon className={size === "preview" ? "size-7" : "size-4"} />
+      )}
+    </div>
   )
+}
+
+function formatLinkedSummary(
+  link: TrainingLinkRecord,
+  productCountByCategory: Map<string, number>
+): { primary: string; secondary?: string; mobileText: string } {
+  const catCount = link.linkedCategoryNames.length
+  if (catCount === 0) {
+    const label = link.pinToHomepage ? "Homepage only" : "Unassigned"
+    return { primary: label, mobileText: label }
+  }
+  const skuCount = link.linkedCategoryNames.reduce(
+    (sum, cat) => sum + (productCountByCategory.get(cat) ?? 0),
+    0
+  )
+  const skuLabel = `${skuCount} ${skuCount === 1 ? "SKU" : "SKUs"}`
+  if (catCount === 1) {
+    const catName = link.linkedCategoryNames[0]
+    return {
+      primary: catName,
+      secondary: skuLabel,
+      mobileText: `${catName} · ${skuLabel}`,
+    }
+  }
+  const primary = `${catCount} categories · ${skuLabel}`
+  return {
+    primary,
+    secondary: link.linkedCategoryNames.join(", "),
+    mobileText: primary,
+  }
 }
 
 export function DocumentsTrainingView({
   products,
+  categories,
+  trainingLinks: controlledTrainingLinks,
+  setTrainingLinks: controlledSetTrainingLinks,
+  initialTab,
+  onClearInitialTab,
   onOpenProduct,
 }: DocumentsTrainingViewProps) {
-  const [activeTab, setActiveTab] = React.useState<DocumentsTab>("documents")
+  const [activeTab, setActiveTab] = React.useState<DocumentsTab>(
+    initialTab ?? "documents"
+  )
   const [documents, setDocuments] = React.useState<TechnicalDocumentRecord[]>(
     INITIAL_TECHNICAL_DOCUMENTS
   )
-  const [courses, setCourses] = React.useState<TrainingCourseRecord[]>(
-    INITIAL_TRAINING_COURSES
-  )
+  const [internalTrainingLinks, setInternalTrainingLinks] = React.useState<
+    TrainingLinkRecord[]
+  >(INITIAL_TRAINING_LINKS)
+  const trainingLinks = controlledTrainingLinks ?? internalTrainingLinks
+  const setTrainingLinks =
+    controlledSetTrainingLinks ?? setInternalTrainingLinks
+
+  const availableCategoryNames = React.useMemo<string[]>(() => {
+    if (categories && categories.length > 0) {
+      return categories.map((c) => c.name)
+    }
+    return [...VEZAONE_CATEGORIES]
+  }, [categories])
 
   // Drill-down IDs
   const [editingDocId, setEditingDocId] = React.useState<string | null>(null)
-  const [editingCourseId, setEditingCourseId] = React.useState<string | null>(
-    null
-  )
+  const [editingLinkId, setEditingLinkId] = React.useState<string | null>(null)
+  const [creatingLink, setCreatingLink] = React.useState(false)
+
+  React.useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab)
+      setEditingDocId(null)
+      setEditingLinkId(null)
+      setCreatingLink(false)
+      onClearInitialTab?.()
+    }
+  }, [initialTab, onClearInitialTab])
 
   // Filters
   const [docSearch, setDocSearch] = React.useState("")
+  const [docManufacturerFilter, setDocManufacturerFilter] =
+    React.useState<string>("all")
   const [docTypeFilter, setDocTypeFilter] = React.useState<string>("all")
   const [docStatusFilter, setDocStatusFilter] = React.useState<string>("all")
 
-  const [courseSearch, setCourseSearch] = React.useState("")
-  const [courseStatusFilter, setCourseStatusFilter] =
+  const [linkSearch, setLinkSearch] = React.useState("")
+  const [linkStatusFilter, setLinkStatusFilter] = React.useState<string>("all")
+  const [linkPlacementFilter, setLinkPlacementFilter] =
     React.useState<string>("all")
 
-  // Create dialogs
+  // Create document dialog
   const [createDocOpen, setCreateDocOpen] = React.useState(false)
-  const [createCourseOpen, setCreateCourseOpen] = React.useState(false)
 
   // Unconditional drill-down lookups (Rules of Hooks safe)
   const editingDoc = React.useMemo(
     () => documents.find((d) => d.id === editingDocId) ?? null,
     [documents, editingDocId]
   )
-  const editingCourse = React.useMemo(
-    () => courses.find((c) => c.id === editingCourseId) ?? null,
-    [courses, editingCourseId]
+  const editingLink = React.useMemo(
+    () => trainingLinks.find((l) => l.id === editingLinkId) ?? null,
+    [trainingLinks, editingLinkId]
+  )
+
+  const productCountByCategory = React.useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const p of products) {
+      counts.set(p.category, (counts.get(p.category) ?? 0) + 1)
+    }
+    return counts
+  }, [products])
+
+  const docManufacturerOptions = React.useMemo(
+    () =>
+      Array.from(
+        new Set(documents.map((d) => d.manufacturer.trim()).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })),
+    [documents]
   )
 
   // Filtered lists
   const filteredDocuments = React.useMemo(() => {
     const q = docSearch.trim().toLowerCase()
     return documents.filter((d) => {
+      if (
+        docManufacturerFilter !== "all" &&
+        d.manufacturer !== docManufacturerFilter
+      )
+        return false
       if (docTypeFilter !== "all" && d.docType !== docTypeFilter) return false
       if (docStatusFilter !== "all" && d.status !== docStatusFilter)
         return false
@@ -158,40 +293,59 @@ export function DocumentsTrainingView({
         d.fileName.toLowerCase().includes(q)
       )
     })
-  }, [documents, docSearch, docTypeFilter, docStatusFilter])
+  }, [
+    documents,
+    docSearch,
+    docManufacturerFilter,
+    docTypeFilter,
+    docStatusFilter,
+  ])
 
-  const filteredCourses = React.useMemo(() => {
-    const q = courseSearch.trim().toLowerCase()
-    return courses.filter((c) => {
-      if (courseStatusFilter !== "all" && c.status !== courseStatusFilter)
+  const filteredTrainingLinks = React.useMemo(() => {
+    const q = linkSearch.trim().toLowerCase()
+    return trainingLinks.filter((link) => {
+      if (linkStatusFilter !== "all" && link.status !== linkStatusFilter) {
         return false
+      }
+      if (linkPlacementFilter === "homepage" && !link.pinToHomepage) {
+        return false
+      }
+      if (
+        linkPlacementFilter === "category" &&
+        link.linkedCategoryNames.length === 0
+      ) {
+        return false
+      }
       if (!q) return true
       return (
-        c.title.toLowerCase().includes(q) ||
-        c.summary.toLowerCase().includes(q) ||
-        c.level.toLowerCase().includes(q)
+        link.title.toLowerCase().includes(q) ||
+        link.summary.toLowerCase().includes(q) ||
+        link.externalUrl.toLowerCase().includes(q) ||
+        link.linkedCategoryNames.some((c) => c.toLowerCase().includes(q))
       )
     })
-  }, [courses, courseSearch, courseStatusFilter])
+  }, [
+    trainingLinks,
+    linkSearch,
+    linkStatusFilter,
+    linkPlacementFilter,
+  ])
 
-  // Live KPI metrics anchored to spec baselines
+  // Live KPI metrics
   const docDelta = documents.length - INITIAL_TECHNICAL_DOCUMENTS.length
-  const initialMissing = INITIAL_TECHNICAL_DOCUMENTS.filter(
-    (d) => d.status === "Missing primary"
-  ).length
-  const currentMissing = documents.filter(
-    (d) => d.status === "Missing primary"
-  ).length
   const totalDocumentsDisplay = 3420 + docDelta
-  const missingDatasheetsDisplay = Math.max(
-    0,
-    14 + (currentMissing - initialMissing)
-  )
-  const activeCoursesCount = courses.filter((c) => c.status === "Active").length
-  const totalEnrolledLearners = courses.reduce(
-    (acc, c) => acc + c.enrolledLearners,
-    0
-  )
+  const needsReviewCount = documents.filter(
+    (d) => d.status === "Needs review"
+  ).length
+  const activeTrainingLinksCount = trainingLinks.filter(
+    (l) => l.status === "Active"
+  ).length
+  const productsWithTrainingCount = React.useMemo(() => {
+    const activeLinks = trainingLinks.filter((l) => l.status === "Active")
+    return products.filter((p) =>
+      activeLinks.some((link) => link.linkedCategoryNames.includes(p.category))
+    ).length
+  }, [products, trainingLinks])
 
   const metrics: MetricItem[] = [
     {
@@ -201,22 +355,22 @@ export function DocumentsTrainingView({
       helper: "Datasheets, manuals, certs & guides",
     },
     {
-      id: "doc-missing",
-      label: "Missing primary datasheet",
-      value: missingDatasheetsDisplay,
-      helper: "Active SKUs requiring a primary PDF",
+      id: "doc-needs-review",
+      label: "Needs review",
+      value: needsReviewCount,
+      helper: "Uploaded files awaiting verification",
     },
     {
-      id: "lms-courses",
-      label: "Active courses",
-      value: activeCoursesCount,
-      helper: "Build Skills. Work Safer. LMS library",
+      id: "trn-active",
+      label: "Active training links",
+      value: activeTrainingLinksCount,
+      helper: "External training cards live on VezaOne",
     },
     {
-      id: "lms-learners",
-      label: "Enrolled learners",
-      value: totalEnrolledLearners.toLocaleString(),
-      helper: "Across active safety training tracks",
+      id: "trn-products",
+      label: "Products with training",
+      value: productsWithTrainingCount,
+      helper: "Catalog SKUs showing training cards",
     },
   ]
 
@@ -227,6 +381,11 @@ export function DocumentsTrainingView({
         doc={editingDoc}
         products={products}
         onBack={() => setEditingDocId(null)}
+        onUpdateDocument={(updated) => {
+          setDocuments((prev) =>
+            prev.map((d) => (d.id === updated.id ? updated : d))
+          )
+        }}
         onSave={(updated) => {
           setDocuments((prev) =>
             prev.map((d) => (d.id === updated.id ? updated : d))
@@ -245,47 +404,93 @@ export function DocumentsTrainingView({
     )
   }
 
-  // Drill-down 2: Training Course Editor
-  if (editingCourse) {
+  // Drill-down 2: Add / Edit External Training Link
+  if (creatingLink || editingLink) {
+    const nextOrder =
+      trainingLinks.filter((l) => l.pinToHomepage).length + 1
+    const blankDraft: TrainingLinkRecord = {
+      id: `TRN-${String(trainingLinks.length + 1).padStart(2, "0")}`,
+      title: "",
+      summary: "",
+      externalUrl: "",
+      durationLabel: "",
+      thumbnailUrl: undefined,
+      thumbnailSource: "fallback",
+      status: "Active",
+      pinToHomepage: false,
+      homepageOrder: nextOrder,
+      linkedCategoryNames: [],
+      updatedAt: "Just now",
+    }
+
     return (
-      <TrainingCourseEditor
-        course={editingCourse}
+      <TrainingLinkEditor
+        link={editingLink ?? blankDraft}
+        isNew={creatingLink}
         products={products}
-        onBack={() => setEditingCourseId(null)}
-        onSave={(updated) => {
-          setCourses((prev) =>
-            prev.map((c) => (c.id === updated.id ? updated : c))
-          )
-          setEditingCourseId(null)
-          toast.success(`Saved course "${updated.title}"`)
+        categoryNames={availableCategoryNames}
+        onBack={() => {
+          setCreatingLink(false)
+          setEditingLinkId(null)
         }}
-        onDelete={(id) => {
-          const target = courses.find((c) => c.id === id)
-          setCourses((prev) => prev.filter((c) => c.id !== id))
-          setEditingCourseId(null)
-          if (target) toast.success(`Removed course "${target.title}"`)
+        onSave={(saved) => {
+          if (creatingLink) {
+            setTrainingLinks((prev) => [saved, ...prev])
+            setCreatingLink(false)
+            toast.success(`Added training link "${saved.title}"`)
+          } else {
+            setTrainingLinks((prev) =>
+              prev.map((l) => (l.id === saved.id ? saved : l))
+            )
+            setEditingLinkId(null)
+            toast.success(`Saved training link "${saved.title}"`)
+          }
         }}
+        onDelete={
+          editingLink
+            ? (id) => {
+                const target = trainingLinks.find((l) => l.id === id)
+                setTrainingLinks((prev) => prev.filter((l) => l.id !== id))
+                setEditingLinkId(null)
+                if (target) {
+                  toast.success(`Removed training link "${target.title}"`)
+                }
+              }
+            : undefined
+        }
       />
     )
   }
 
   const hasDocFilters =
     Boolean(docSearch.trim()) ||
+    docManufacturerFilter !== "all" ||
     docTypeFilter !== "all" ||
     docStatusFilter !== "all"
-  const hasCourseFilters =
-    Boolean(courseSearch.trim()) || courseStatusFilter !== "all"
+  const hasLinkFilters =
+    Boolean(linkSearch.trim()) ||
+    linkStatusFilter !== "all" ||
+    linkPlacementFilter !== "all"
 
   return (
     <div className="flex flex-col gap-6">
       {/* 1. Page Header */}
-      <div>
-        <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
-          Documents & Training
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Maintain verified technical datasheets, compliance certificates, and Build Skills. Work Safer. training courses.
-        </p>
+      <div className="flex flex-col gap-2">
+        <WorkspaceBreadcrumb items={[{ label: "Documents & Training" }]} />
+        <div>
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="w-1 h-6 shrink-0 rounded-full bg-[var(--accent-yellow)]"
+            />
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              Documents & Training
+            </h1>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Maintain verified technical datasheets, compliance certificates, and external Build Skills. Work Safer. training links.
+          </p>
+        </div>
       </div>
 
       {/* 2. KPI Strip */}
@@ -297,109 +502,100 @@ export function DocumentsTrainingView({
         onValueChange={(v) => setActiveTab(v as DocumentsTab)}
         className="w-full"
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList className="flex-wrap h-auto">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-[var(--border-subtle)]">
+          <TabsList className="flex-wrap h-auto w-auto border-b-0 -mb-px">
             <TabsTrigger
               value="documents"
               className="whitespace-nowrap shrink-0"
             >
-              Technical documents ({documents.length})
+              <span>Technical documents</span>
+              <TabCount count={documents.length} />
             </TabsTrigger>
-            <TabsTrigger value="courses" className="whitespace-nowrap shrink-0">
-              Training courses ({courses.length})
+            <TabsTrigger
+              value="training-links"
+              className="whitespace-nowrap shrink-0"
+            >
+              <span>Training links</span>
+              <TabCount count={trainingLinks.length} />
             </TabsTrigger>
           </TabsList>
 
           <Button
             onClick={() =>
-              activeTab === "courses"
-                ? setCreateCourseOpen(true)
+              activeTab === "training-links"
+                ? setCreatingLink(true)
                 : setCreateDocOpen(true)
             }
-            className="self-start sm:self-auto whitespace-nowrap shrink-0"
+            className="self-start sm:self-auto mb-2 whitespace-nowrap shrink-0"
           >
             <PlusIcon className="size-4" />
-            {activeTab === "courses" ? "Create course" : "Upload document"}
+            {activeTab === "training-links"
+              ? "Add training link"
+              : "Upload document"}
           </Button>
         </div>
 
         {/* TAB 1: TECHNICAL DOCUMENTS */}
-        <TabsContent value="documents" className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-2 md:flex-row md:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={docSearch}
-                onChange={(e) => setDocSearch(e.target.value)}
-                placeholder="Search title, product, or file name..."
-                className="pl-9"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Select value={docTypeFilter} onValueChange={setDocTypeFilter}>
-                <SelectTrigger className="w-full sm:w-48">
-                  <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                  <SelectValue placeholder="Document type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All document types</SelectItem>
-                  {TECHNICAL_DOC_TYPES.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {type}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select
-                value={docStatusFilter}
-                onValueChange={setDocStatusFilter}
-              >
-                <SelectTrigger className="w-full sm:w-40">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  <SelectItem value="Published">Published</SelectItem>
-                  <SelectItem value="Needs review">Needs review</SelectItem>
-                  <SelectItem value="Missing primary">
-                    Missing primary
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-
-              {hasDocFilters && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setDocSearch("")
-                    setDocTypeFilter("all")
-                    setDocStatusFilter("all")
-                  }}
-                >
-                  <XIcon className="size-3.5" />
-                  Reset
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <Card className="shadow-none overflow-hidden">
+        <TabsContent value="documents" className="mt-4">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={docSearch}
+              onSearchChange={setDocSearch}
+              searchPlaceholder="Search title, product, or file name..."
+              shownCount={filteredDocuments.length}
+              totalCount={documents.length}
+              hasActiveFilters={hasDocFilters}
+              onReset={() => {
+                setDocSearch("")
+                setDocManufacturerFilter("all")
+                setDocTypeFilter("all")
+                setDocStatusFilter("all")
+              }}
+              filters={
+                <>
+                  <FilterSelect
+                    label="OEM"
+                    value={docManufacturerFilter}
+                    onValueChange={setDocManufacturerFilter}
+                    options={docManufacturerOptions.map((mfr) => ({
+                      value: mfr,
+                      label: mfr,
+                    }))}
+                  />
+                  <FilterSelect
+                    label="Document type"
+                    value={docTypeFilter}
+                    onValueChange={setDocTypeFilter}
+                    options={TECHNICAL_DOC_TYPES.map((type) => ({
+                      value: type,
+                      label: type,
+                    }))}
+                  />
+                  <FilterSelect
+                    label="Status"
+                    value={docStatusFilter}
+                    onValueChange={setDocStatusFilter}
+                    options={[
+                      { value: "Published", label: "Published" },
+                      { value: "Needs review", label: "Needs review" },
+                      { value: "Rejected", label: "Rejected" },
+                    ]}
+                  />
+                </>
+              }
+            />
             {filteredDocuments.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No technical documents match the selected filters
                 </p>
-                <p className="text-sm text-muted-foreground mt-1 max-w-md">
+                <p className="text-xs text-muted-foreground mt-1 max-w-md">
                   Clear your search or document type filter, or upload a new technical file.
                 </p>
               </CardContent>
             ) : (
               <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
                   <div className="col-span-4">Document</div>
                   <div className="col-span-2">Type</div>
                   <div className="col-span-3">Linked product</div>
@@ -424,13 +620,13 @@ export function DocumentsTrainingView({
                               {doc.title}
                             </span>
                             {doc.isPrimaryDatasheet && (
-                              <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground whitespace-nowrap">
+                              <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground whitespace-nowrap">
                                 Primary
                               </span>
                             )}
                           </div>
-                          <span className="text-xs text-muted-foreground font-mono truncate mt-0.5">
-                            {doc.fileName || "No file uploaded"} · {doc.version}
+                          <span className="text-xs text-muted-foreground tabular-nums truncate mt-0.5">
+                            {doc.fileName} · {doc.version}
                           </span>
                           <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
                             <span>{doc.docType}</span>
@@ -451,7 +647,7 @@ export function DocumentsTrainingView({
                         <span className="text-sm text-foreground truncate">
                           {doc.manufacturer} · {doc.productName}
                         </span>
-                        <span className="text-xs text-muted-foreground font-mono">
+                        <span className="text-xs text-muted-foreground tabular-nums">
                           {doc.productId} · {doc.updatedAt}
                         </span>
                       </div>
@@ -482,133 +678,183 @@ export function DocumentsTrainingView({
           </Card>
         </TabsContent>
 
-        {/* TAB 2: TRAINING COURSES */}
-        <TabsContent value="courses" className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={courseSearch}
-                onChange={(e) => setCourseSearch(e.target.value)}
-                placeholder="Search safety courses..."
-                className="pl-9"
-              />
-            </div>
-
-            <Select
-              value={courseStatusFilter}
-              onValueChange={setCourseStatusFilter}
-            >
-              <SelectTrigger className="w-full sm:w-40">
-                <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="Active">Active</SelectItem>
-                <SelectItem value="Draft">Draft</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {hasCourseFilters && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setCourseSearch("")
-                  setCourseStatusFilter("all")
-                }}
-              >
-                <XIcon className="size-3.5" />
-                Reset
-              </Button>
-            )}
-          </div>
-
-          <Card className="shadow-none overflow-hidden">
-            {filteredCourses.length === 0 ? (
+        {/* TAB 2: EXTERNAL TRAINING LINKS */}
+        <TabsContent value="training-links" className="mt-4">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={linkSearch}
+              onSearchChange={setLinkSearch}
+              searchPlaceholder="Search title, URL, or category..."
+              shownCount={filteredTrainingLinks.length}
+              totalCount={trainingLinks.length}
+              hasActiveFilters={hasLinkFilters}
+              onReset={() => {
+                setLinkSearch("")
+                setLinkStatusFilter("all")
+                setLinkPlacementFilter("all")
+              }}
+              filters={
+                <>
+                  <FilterSelect
+                    label="Status"
+                    value={linkStatusFilter}
+                    onValueChange={setLinkStatusFilter}
+                    options={[
+                      { value: "Active", label: "Active" },
+                      { value: "Hidden", label: "Hidden" },
+                    ]}
+                  />
+                  <FilterSelect
+                    label="Placement"
+                    value={linkPlacementFilter}
+                    onValueChange={setLinkPlacementFilter}
+                    options={[
+                      { value: "homepage", label: "Homepage pinned" },
+                      { value: "category", label: "Category linked" },
+                    ]}
+                  />
+                </>
+              }
+            />
+            {filteredTrainingLinks.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
-                  No training courses match your filter
+                  No training links match your filter
                 </p>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Reset your search or add a new course to Build Skills. Work Safer.
+                <p className="text-xs text-muted-foreground mt-1 max-w-md">
+                  Reset your search or placement filter, or add a new external training link for Build Skills. Work Safer.
                 </p>
               </CardContent>
             ) : (
               <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
-                  <div className="col-span-5">Course ("Build Skills. Work Safer.")</div>
-                  <div className="col-span-2">Lessons & products</div>
-                  <div className="col-span-2">Enrolled learners</div>
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
+                  <div className="col-span-4">Training card</div>
+                  <div className="col-span-3">Destination URL</div>
+                  <div className="col-span-2">Linked to</div>
                   <div className="col-span-1">Status</div>
                   <div className="col-span-2 text-right" />
                 </div>
 
                 <div className="divide-y divide-border">
-                  {filteredCourses.map((course) => (
-                    <div
-                      key={course.id}
-                      onClick={() => setEditingCourseId(course.id)}
-                      className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-start gap-3 min-w-0 lg:col-span-5">
-                        <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground mt-0.5">
-                          <GraduationCapIcon className="size-4" />
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-sm font-medium text-foreground">
-                            {course.title}
-                          </span>
-                          <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
-                            {course.summary}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
-                            <span>{course.lessonModules.length} lessons</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="tabular-nums">
-                              {course.enrolledLearners.toLocaleString()} learners
+                  {filteredTrainingLinks.map((link) => {
+                    const href = normalizeExternalUrl(link.externalUrl)
+                    const displayUrl = formatDisplayUrl(link.externalUrl)
+                    const linkedSummary = formatLinkedSummary(
+                      link,
+                      productCountByCategory
+                    )
+
+                    return (
+                      <div
+                        key={link.id}
+                        onClick={() => setEditingLinkId(link.id)}
+                        className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
+                      >
+                        {/* 1. Training card */}
+                        <div className="flex items-start gap-3 min-w-0 lg:col-span-4">
+                          <TrainingThumbnail
+                            title={link.title}
+                            thumbnailUrl={link.thumbnailUrl}
+                            linkedCategoryNames={link.linkedCategoryNames}
+                            size="row"
+                          />
+                          <div className="flex flex-col min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-sm font-medium text-foreground">
+                                {link.title}
+                              </span>
+                              {link.pinToHomepage && (
+                                <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[10px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
+                                  Homepage
+                                </span>
+                              )}
+                              {link.durationLabel && (
+                                <span className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground tabular-nums whitespace-nowrap">
+                                  {link.durationLabel}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                              {link.summary}
                             </span>
-                            <DocStatusBadge status={course.status} />
+
+                            {/* Mobile metadata */}
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-xs text-muted-foreground lg:hidden">
+                              {href && (
+                                <a
+                                  href={href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-1 text-[var(--text-link)] hover:underline truncate max-w-[220px]"
+                                >
+                                  <span className="truncate">{displayUrl}</span>
+                                  <ExternalLinkIcon className="size-3 shrink-0" />
+                                </a>
+                              )}
+                              <span aria-hidden="true">·</span>
+                              <span className="tabular-nums">
+                                {linkedSummary.mobileText}
+                              </span>
+                              <DocStatusBadge status={link.status} />
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="hidden lg:flex lg:col-span-2 flex-col text-xs text-muted-foreground tabular-nums">
-                        <span className="text-foreground font-medium">
-                          {course.lessonModules.length} lesson modules
-                        </span>
-                        <span>
-                          {course.linkedProductIds.length} linked PPE products ·{" "}
-                          {course.duration}
-                        </span>
-                      </div>
+                        {/* 2. Destination URL */}
+                        <div className="hidden lg:flex lg:col-span-3 min-w-0 items-center">
+                          {href ? (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              title={href}
+                              className="inline-flex items-center gap-1.5 min-w-0 max-w-full text-xs text-[var(--text-link)] hover:underline underline-offset-4"
+                            >
+                              <span className="truncate">{displayUrl}</span>
+                              <ExternalLinkIcon className="size-3.5 shrink-0" />
+                            </a>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </div>
 
-                      <div className="hidden lg:block lg:col-span-2 text-sm text-muted-foreground tabular-nums">
-                        {course.enrolledLearners.toLocaleString()} learners
-                      </div>
+                        {/* 3. Linked to */}
+                        <div className="hidden lg:flex lg:col-span-2 flex-col min-w-0 text-xs tabular-nums">
+                          <span className="text-foreground font-medium truncate">
+                            {linkedSummary.primary}
+                          </span>
+                          {linkedSummary.secondary && (
+                            <span className="text-muted-foreground truncate mt-0.5">
+                              {linkedSummary.secondary}
+                            </span>
+                          )}
+                        </div>
 
-                      <div className="hidden lg:block lg:col-span-1">
-                        <DocStatusBadge status={course.status} />
-                      </div>
+                        {/* 4. Status */}
+                        <div className="hidden lg:block lg:col-span-1">
+                          <DocStatusBadge status={link.status} />
+                        </div>
 
-                      <div className="lg:col-span-2 flex justify-end">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="w-full sm:w-auto whitespace-nowrap"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setEditingCourseId(course.id)
-                          }}
-                        >
-                          View details
-                        </Button>
+                        {/* 5. Action */}
+                        <div className="lg:col-span-2 flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="w-full sm:w-auto whitespace-nowrap"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setEditingLinkId(link.id)
+                            }}
+                          >
+                            View details
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               </div>
             )}
@@ -617,99 +863,299 @@ export function DocumentsTrainingView({
       </Tabs>
 
       {/* Create Document Dialog */}
-      <RecordDialog<TechnicalDocumentRecord>
+      <CreateTechnicalDocumentDialog
         open={createDocOpen}
         onOpenChange={setCreateDocOpen}
-        title="Add technical document"
-        description="Register a datasheet, user manual, certification, or maintenance guide."
-        fields={NEW_DOCUMENT_FIELDS}
-        initialValues={{
-          id: "",
-          title: "",
-          docType: "Datasheet",
-          productId: products[0]?.id ?? "PRD-001",
-          productName: products[0]?.name ?? "SecureFit X5000 Safety Helmet",
-          manufacturer: products[0]?.manufacturer ?? "3M",
-          fileName: "",
-          fileSize: "1.1 MB",
-          version: "v1.0",
-          language: "English",
-          isPrimaryDatasheet: false,
-          status: "Published",
-          notes: "",
-          updatedAt: "Just now",
-        }}
-        submitLabel="Add document"
-        onSubmit={(values) => {
+        onSubmit={({ title, docType, fileName, fileSize }) => {
           const nextId = `DOC-${401 + documents.length}`
           const created: TechnicalDocumentRecord = {
-            ...values,
             id: nextId,
+            title,
+            docType,
             productId: products[0]?.id ?? "PRD-001",
             productName: products[0]?.name ?? "SecureFit X5000 Safety Helmet",
             manufacturer: products[0]?.manufacturer ?? "3M",
-            status: values.fileName.trim() ? "Published" : "Missing primary",
+            fileName,
+            fileSize,
+            version: "v1.0",
+            language: "English",
+            isPrimaryDatasheet: false,
+            status: "Published",
+            notes: "",
             updatedAt: "Just now",
           }
           setDocuments((prev) => [created, ...prev])
           setEditingDocId(nextId)
-          toast.success(`Added document "${created.title}"`)
-        }}
-      />
-
-      {/* Create Course Dialog */}
-      <RecordDialog<TrainingCourseRecord>
-        open={createCourseOpen}
-        onOpenChange={setCreateCourseOpen}
-        title="Add training course"
-        description="Create a new LMS course under Build Skills. Work Safer."
-        fields={NEW_COURSE_FIELDS}
-        initialValues={{
-          id: "",
-          title: "",
-          summary: "",
-          level: "Foundational",
-          duration: "45 min",
-          enrolledLearners: 0,
-          status: "Draft",
-          coverFileName: "",
-          lessonModules: [],
-          linkedProductIds: [],
-          updatedAt: "Just now",
-        }}
-        submitLabel="Add course"
-        onSubmit={(values) => {
-          const nextId = `CRS-${String(courses.length + 1).padStart(2, "0")}`
-          const created: TrainingCourseRecord = {
-            ...values,
-            id: nextId,
-            enrolledLearners: 0,
-            status: "Draft",
-            lessonModules: [
-              {
-                id: `m-${Date.now()}`,
-                title: "Introduction and hazard overview",
-                duration: "10 min",
-              },
-            ],
-            linkedProductIds: [],
-            updatedAt: "Just now",
-          }
-          setCourses((prev) => [created, ...prev])
-          setEditingCourseId(nextId)
-          toast.success(`Added course "${created.title}"`)
+          toast.success(`Added document "${created.title}" (v1.0)`)
         }}
       />
     </div>
   )
 }
 
+/* ==================== HELPER: FILE SIZE FORMATTER ==================== */
+
+const MAX_DOC_FILE_BYTES = 20 * 1024 * 1024
+
+function formatDocumentFileSize(bytes: number): string {
+  const kb = Math.max(1, Math.round(bytes / 1024))
+  return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`
+}
+
+/* ==================== DIALOG: ADD TECHNICAL DOCUMENT ==================== */
+
+function CreateTechnicalDocumentDialog({
+  open,
+  onOpenChange,
+  onSubmit,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onSubmit: (payload: {
+    title: string
+    docType: TechnicalDocType
+    fileName: string
+    fileSize: string
+  }) => void
+}) {
+  const [title, setTitle] = React.useState("")
+  const [docType, setDocType] = React.useState<TechnicalDocType>("Datasheet")
+  const [selectedFile, setSelectedFile] = React.useState<{
+    name: string
+    size: string
+  } | null>(null)
+  const [isDragging, setIsDragging] = React.useState(false)
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+
+  React.useEffect(() => {
+    if (open) {
+      setTitle("")
+      setDocType("Datasheet")
+      setSelectedFile(null)
+      setIsDragging(false)
+    }
+  }, [open])
+
+  function processFile(file: File | undefined) {
+    if (!file) return
+    if (file.size > MAX_DOC_FILE_BYTES) {
+      toast.error("File exceeds the 20 MB maximum size")
+      return
+    }
+    setSelectedFile({
+      name: file.name,
+      size: formatDocumentFileSize(file.size),
+    })
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    const trimmedTitle = title.trim()
+    if (!trimmedTitle) {
+      toast.error("Enter a document title")
+      return
+    }
+    if (!selectedFile) {
+      toast.error("Upload a document file before adding")
+      return
+    }
+    onSubmit({
+      title: trimmedTitle,
+      docType,
+      fileName: selectedFile.name,
+      fileSize: selectedFile.size,
+    })
+    onOpenChange(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Add technical document</DialogTitle>
+          <DialogDescription>
+            Register a datasheet, user manual, certification, or maintenance guide.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-1">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="new-doc-title">Document title</Label>
+            <Input
+              id="new-doc-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g., 3M SecureFit X5000 Technical Datasheet"
+              required
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label>Document type</Label>
+            <Select
+              value={docType}
+              onValueChange={(v) => setDocType(v as TechnicalDocType)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TECHNICAL_DOC_TYPES.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {type}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label>Document file</Label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.doc,.docx"
+              className="hidden"
+              onChange={(e) => {
+                processFile(e.target.files?.[0])
+                e.target.value = ""
+              }}
+            />
+
+            {selectedFile ? (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3.5 py-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-600">
+                    <FileTextIcon className="size-4" />
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-sm font-medium text-slate-900 truncate tabular-nums">
+                      {selectedFile.name}
+                    </span>
+                    <span className="text-xs text-slate-500 tabular-nums">
+                      {selectedFile.size}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="whitespace-nowrap"
+                  >
+                    Replace
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Remove selected file"
+                    onClick={() => setSelectedFile(null)}
+                    className="size-8 text-slate-500 hover:text-destructive"
+                  >
+                    <XIcon className="size-4" />
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault()
+                    fileInputRef.current?.click()
+                  }
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setIsDragging(true)
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setIsDragging(false)
+                  processFile(e.dataTransfer.files?.[0])
+                }}
+                className={`border border-dashed rounded-lg p-5 text-center cursor-pointer transition-colors ${
+                  isDragging
+                    ? "border-blue-400 bg-blue-50/40"
+                    : "border-slate-300 bg-slate-50/50 hover:bg-slate-50 hover:border-blue-400"
+                }`}
+              >
+                <div className="mx-auto mb-2 flex size-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500">
+                  <UploadIcon className="size-4" />
+                </div>
+                <p className="text-sm font-medium text-slate-900">
+                  Click to upload or drag and drop
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  PDF preferred · Max 20 MB
+                </p>
+              </div>
+            )}
+
+            <p className="text-xs text-slate-500">
+              Version v1.0 is assigned automatically. Re-uploading a file later will auto-increment the version.
+            </p>
+          </div>
+
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit">Add document</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /* ==================== SUB-VIEW 1: TECHNICAL DOCUMENT EDITOR ==================== */
+
+function getAttachedFileTheme(status: TechnicalDocStatus) {
+  switch (status) {
+    case "Needs review":
+      return {
+        box: "border-amber-200 bg-amber-50/70",
+        iconTile: "border-amber-200/80 bg-amber-100/70 text-amber-700",
+        badge: "border-amber-200/90 bg-amber-100/80 text-amber-800",
+        dot: "bg-amber-600",
+        divider: "border-amber-200/80",
+      }
+    case "Rejected":
+      return {
+        box: "border-red-200 bg-red-50/60",
+        iconTile: "border-red-200/80 bg-red-100/70 text-red-700",
+        badge: "border-red-200/90 bg-red-100/80 text-red-800",
+        dot: "bg-red-600",
+        divider: "border-red-200/80",
+      }
+    case "Published":
+    default:
+      return {
+        box: "bg-muted/25",
+        iconTile: "bg-background text-muted-foreground",
+        badge: "",
+        dot: "",
+        divider: "border-border",
+      }
+  }
+}
 
 function TechnicalDocumentEditor({
   doc,
   products,
   onBack,
+  onUpdateDocument,
   onSave,
   onDelete,
   onOpenProduct,
@@ -717,16 +1163,51 @@ function TechnicalDocumentEditor({
   doc: TechnicalDocumentRecord
   products: VezaOneProduct[]
   onBack: () => void
+  onUpdateDocument: (updated: TechnicalDocumentRecord) => void
   onSave: (updated: TechnicalDocumentRecord) => void
   onDelete: (id: string) => void
   onOpenProduct?: (productId: string) => void
 }) {
   const [draft, setDraft] = React.useState<TechnicalDocumentRecord>(doc)
+  const [denyDialogOpen, setDenyDialogOpen] = React.useState(false)
+  const [denyReason, setDenyReason] = React.useState("")
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
   React.useEffect(() => {
     setDraft(doc)
   }, [doc])
+
+  const fileTheme = getAttachedFileTheme(draft.status)
+
+  function handleApproveDocument() {
+    const updated: TechnicalDocumentRecord = {
+      ...draft,
+      status: "Published",
+      reviewNote: undefined,
+      updatedAt: "Just now",
+    }
+    setDraft(updated)
+    onUpdateDocument(updated)
+    toast.success("Document approved and published.")
+  }
+
+  function handleConfirmDeny(e: React.FormEvent) {
+    e.preventDefault()
+    const trimmedReason = denyReason.trim()
+    const updated: TechnicalDocumentRecord = {
+      ...draft,
+      status: "Rejected",
+      reviewNote: trimmedReason || undefined,
+      updatedAt: "Just now",
+    }
+    setDraft(updated)
+    onUpdateDocument(updated)
+    setDenyDialogOpen(false)
+    setDenyReason("")
+    toast.success(
+      "Document rejected. Upload a corrected file or notify the OEM partner."
+    )
+  }
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault()
@@ -742,30 +1223,27 @@ function TechnicalDocumentEditor({
   }
 
   return (
-    <form onSubmit={handleSave} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+    <>
+      <form onSubmit={handleSave} className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to documents & training</span>
-          </Button>
+          <WorkspaceBreadcrumb
+            items={[
+              { label: "Documents & Training", onClick: onBack },
+              { label: draft.title || "Untitled document" },
+            ]}
+          />
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              {draft.title}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
               <span>{draft.id}</span>
               <span aria-hidden="true">·</span>
               <span>{draft.docType}</span>
               <span aria-hidden="true">·</span>
-              <span>{draft.status}</span>
+              <StatusIndicator status={draft.status} />
             </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {draft.title}
-            </h1>
           </div>
         </div>
 
@@ -782,20 +1260,20 @@ function TechnicalDocumentEditor({
                 <span>Delete</span>
               </Button>
             </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete document?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This removes &ldquo;{draft.title}&rdquo; from the technical document library.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={() => onDelete(draft.id)}>
-                  Delete document
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
+            <ConfirmRemoveContent
+              title="Delete document?"
+              description={
+                <>
+                  This removes{" "}
+                  <span className="font-semibold text-[#081b49]">
+                    {draft.title}
+                  </span>{" "}
+                  from the technical document library.
+                </>
+              }
+              confirmLabel="Delete document"
+              onConfirm={() => onDelete(draft.id)}
+            />
           </AlertDialog>
 
           <Button type="button" variant="outline" size="sm" onClick={onBack}>
@@ -809,7 +1287,7 @@ function TechnicalDocumentEditor({
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="shadow-none lg:col-span-7">
+        <Card className="lg:col-span-7">
           <CardHeader>
             <CardTitle className="font-heading text-base font-semibold">
               Document details
@@ -864,6 +1342,8 @@ function TechnicalDocumentEditor({
                     setDraft((prev) => ({
                       ...prev,
                       status: v as TechnicalDocStatus,
+                      reviewNote:
+                        v === "Rejected" ? prev.reviewNote : undefined,
                     }))
                   }
                 >
@@ -873,9 +1353,7 @@ function TechnicalDocumentEditor({
                   <SelectContent>
                     <SelectItem value="Published">Published</SelectItem>
                     <SelectItem value="Needs review">Needs review</SelectItem>
-                    <SelectItem value="Missing primary">
-                      Missing primary
-                    </SelectItem>
+                    <SelectItem value="Rejected">Rejected</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -928,51 +1406,143 @@ function TechnicalDocumentEditor({
                 onChange={(e) => {
                   const file = e.target.files?.[0]
                   if (!file) return
-                  const kb = Math.max(1, Math.round(file.size / 1024))
-                  const sizeLabel =
-                    kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`
-                  setDraft((prev) => ({
-                    ...prev,
+                  if (file.size > MAX_DOC_FILE_BYTES) {
+                    toast.error("File exceeds the 20 MB maximum size")
+                    e.target.value = ""
+                    return
+                  }
+                  const sizeLabel = formatDocumentFileSize(file.size)
+                  const nextVersion = incrementDocumentVersion(draft.version)
+                  const wasRejected = draft.status === "Rejected"
+                  const nextStatus: TechnicalDocStatus = wasRejected
+                    ? "Needs review"
+                    : draft.status
+                  const updated: TechnicalDocumentRecord = {
+                    ...draft,
                     fileName: file.name,
                     fileSize: sizeLabel,
-                    status:
-                      prev.status === "Missing primary"
-                        ? "Published"
-                        : prev.status,
-                  }))
-                  toast.success(`Attached "${file.name}"`)
+                    version: nextVersion,
+                    updatedAt: "Just now",
+                    status: nextStatus,
+                    reviewNote: wasRejected ? undefined : draft.reviewNote,
+                  }
+                  setDraft(updated)
+                  onUpdateDocument(updated)
+                  e.target.value = ""
+                  toast.success(
+                    wasRejected
+                      ? `Uploaded corrected file "${file.name}" (${nextVersion}) · Moved to Needs review`
+                      : `Replaced with "${file.name}" · Auto-updated to ${nextVersion}`
+                  )
                 }}
               />
-              <div className="flex flex-col gap-3 rounded-md border border-dashed bg-muted/25 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-md border bg-background text-muted-foreground">
-                    <FileTextIcon className="size-4" />
+              <div
+                className={`flex flex-col gap-3 rounded-md border border-dashed p-4 transition-colors duration-200 ${fileTheme.box}`}
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-md border transition-colors ${fileTheme.iconTile}`}
+                    >
+                      <FileTextIcon className="size-4" />
+                    </div>
+                    <div className="flex flex-col min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium tabular-nums truncate">
+                          {draft.fileName}
+                        </span>
+                        {draft.status !== "Published" && (
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none whitespace-nowrap ${fileTheme.badge}`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`size-1.5 rounded-full ${fileTheme.dot}`}
+                            />
+                            {draft.status}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        PDF preferred · Max 20 MB · Current size:{" "}
+                        {draft.fileSize} · Re-uploading auto-increments version
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-sm font-medium font-mono truncate">
-                      {draft.fileName || "No file uploaded"}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      PDF up to 25 MB · Current size: {draft.fileSize}
-                    </span>
-                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`shrink-0 whitespace-nowrap ${draft.status !== "Published" ? "bg-white" : ""}`}
+                  >
+                    <UploadIcon className="size-3.5" />
+                    Replace file
+                  </Button>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="shrink-0"
-                >
-                  <UploadIcon className="size-3.5" />
-                  Upload PDF
-                </Button>
+
+                {draft.status === "Needs review" && (
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2.5 border-t pt-3 ${fileTheme.divider}`}
+                  >
+                    <span className="text-xs font-medium text-amber-900">
+                      Pending verification review
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={handleApproveDocument}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white border-transparent whitespace-nowrap"
+                      >
+                        <CheckIcon className="size-3.5" />
+                        <span>Approve</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setDenyReason(draft.reviewNote ?? "")
+                          setDenyDialogOpen(true)
+                        }}
+                        className="bg-white border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 whitespace-nowrap"
+                      >
+                        <XIcon className="size-3.5" />
+                        <span>Deny</span>
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {draft.status === "Rejected" && (
+                  <div
+                    className={`flex items-start gap-2.5 border-t pt-3 ${fileTheme.divider}`}
+                  >
+                    <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-red-600" />
+                    <div className="flex flex-col gap-0.5 min-w-0 text-xs">
+                      {draft.reviewNote ? (
+                        <p className="text-red-900 leading-relaxed">
+                          <span className="font-semibold">Reviewer note:</span>{" "}
+                          {draft.reviewNote}
+                        </p>
+                      ) : (
+                        <p className="font-medium text-red-900">
+                          Document rejected during verification review.
+                        </p>
+                      )}
+                      <p className="text-red-800/80">
+                        Upload a corrected file or notify the OEM partner to submit a new revision.
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="shadow-none lg:col-span-5 h-fit">
+        <Card className="lg:col-span-5 h-fit border-[#D8E6F5] bg-[#F7FAFE]">
           <CardHeader>
             <CardTitle className="font-heading text-base font-semibold">
               Product linkage
@@ -1027,7 +1597,7 @@ function TechnicalDocumentEditor({
 
             <div className="flex items-start justify-between gap-4 rounded-md border p-3">
               <div className="flex flex-col">
-                <Label htmlFor="primary-ds-toggle" className="text-sm font-medium">
+                <Label htmlFor="primary-ds-toggle">
                   Primary product datasheet
                 </Label>
                 <span className="text-xs text-muted-foreground mt-0.5">
@@ -1046,235 +1616,506 @@ function TechnicalDocumentEditor({
         </Card>
       </div>
     </form>
+
+      <Dialog
+        open={denyDialogOpen}
+        onOpenChange={(open) => {
+          setDenyDialogOpen(open)
+          if (!open) setDenyReason("")
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <form onSubmit={handleConfirmDeny} className="flex flex-col gap-4">
+            <DialogHeader>
+              <DialogTitle className="font-heading text-lg font-semibold">
+                Deny document?
+              </DialogTitle>
+              <DialogDescription>
+                This marks{" "}
+                <span className="font-medium text-foreground">
+                  {draft.title}
+                </span>{" "}
+                as rejected and prompts an admin or OEM partner to upload a corrected file.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="deny-reviewer-note">
+                Reason / reviewer note{" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </Label>
+              <Input
+                id="deny-reviewer-note"
+                placeholder="e.g., Expired certificate or wrong revision"
+                value={denyReason}
+                onChange={(e) => setDenyReason(e.target.value)}
+                autoFocus
+              />
+            </div>
+
+            <DialogFooter className="gap-2 sm:gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setDenyDialogOpen(false)
+                  setDenyReason("")
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                className="bg-red-600 hover:bg-red-700 text-white border-transparent"
+              >
+                Deny document
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
-/* ==================== SUB-VIEW 2: TRAINING COURSE EDITOR ==================== */
+/* ==================== SUB-VIEW 2: EXTERNAL TRAINING LINK EDITOR ==================== */
 
-function TrainingCourseEditor({
-  course,
+function TrainingLinkEditor({
+  link,
+  isNew,
   products,
+  categoryNames,
   onBack,
   onSave,
   onDelete,
 }: {
-  course: TrainingCourseRecord
+  link: TrainingLinkRecord
+  isNew: boolean
   products: VezaOneProduct[]
+  categoryNames: string[]
   onBack: () => void
-  onSave: (updated: TrainingCourseRecord) => void
-  onDelete: (id: string) => void
+  onSave: (updated: TrainingLinkRecord) => void
+  onDelete?: (id: string) => void
 }) {
-  const [draft, setDraft] = React.useState<TrainingCourseRecord>(course)
-  const [newLessonTitle, setNewLessonTitle] = React.useState("")
-  const [newLessonDuration, setNewLessonDuration] = React.useState("10 min")
-  const coverInputRef = React.useRef<HTMLInputElement | null>(null)
+  const [draft, setDraft] = React.useState<TrainingLinkRecord>(link)
+  const [fetchingPreview, setFetchingPreview] = React.useState(false)
+  const [showImageUrlInput, setShowImageUrlInput] = React.useState(false)
+  const [customImageUrl, setCustomImageUrl] = React.useState("")
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
   React.useEffect(() => {
-    setDraft(course)
-  }, [course])
+    setDraft(link)
+    setShowImageUrlInput(false)
+    setCustomImageUrl("")
+  }, [link])
 
-  function handleSave(e: React.FormEvent) {
-    e.preventDefault()
-    if (!draft.title.trim()) {
-      toast.error("Enter a course title")
+  const productCountByCategory = React.useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const p of products) {
+      counts.set(p.category, (counts.get(p.category) ?? 0) + 1)
+    }
+    return counts
+  }, [products])
+
+  const normalizedTestHref = normalizeExternalUrl(draft.externalUrl)
+
+  function handleFetchPreview() {
+    if (!draft.externalUrl.trim()) {
+      toast.error("Enter an external training URL first")
       return
     }
-    onSave({
-      ...draft,
-      title: draft.title.trim(),
-      updatedAt: "Just now",
-    })
+    setFetchingPreview(true)
+    window.setTimeout(() => {
+      const preview = simulateFetchOpenGraphMetadata(draft.externalUrl)
+      setDraft((prev) => ({
+        ...prev,
+        externalUrl: normalizeExternalUrl(prev.externalUrl),
+        title: prev.title.trim() ? prev.title : preview.title,
+        summary: prev.summary.trim() ? prev.summary : preview.summary,
+        durationLabel: prev.durationLabel?.trim()
+          ? prev.durationLabel
+          : preview.durationLabel,
+        thumbnailUrl: preview.thumbnailUrl,
+        thumbnailFileName: undefined,
+        thumbnailSource: "og",
+        linkedCategoryNames:
+          prev.linkedCategoryNames.length > 0
+            ? prev.linkedCategoryNames
+            : preview.suggestedCategories.filter((c) =>
+                categoryNames.includes(c)
+              ),
+      }))
+      setFetchingPreview(false)
+      toast.success("Fetched Open Graph preview metadata")
+    }, 320)
   }
 
-  function handleAddLesson() {
-    if (!newLessonTitle.trim()) {
-      toast.error("Enter a lesson module title")
+  function handleApplyCustomImageUrl() {
+    const trimmed = customImageUrl.trim()
+    if (!trimmed) {
+      toast.error("Enter an image URL")
       return
     }
     setDraft((prev) => ({
       ...prev,
-      lessonModules: [
-        ...prev.lessonModules,
-        {
-          id: `m-${Date.now()}`,
-          title: newLessonTitle.trim(),
-          duration: newLessonDuration.trim() || "10 min",
-        },
-      ],
+      thumbnailUrl: normalizeExternalUrl(trimmed),
+      thumbnailFileName: undefined,
+      thumbnailSource: "url",
     }))
-    setNewLessonTitle("")
-    setNewLessonDuration("10 min")
+    setShowImageUrlInput(false)
+    setCustomImageUrl("")
+    toast.success("Updated thumbnail image URL")
   }
 
-  function moveLesson(index: number, direction: -1 | 1) {
-    const target = index + direction
-    if (target < 0 || target >= draft.lessonModules.length) return
+  function toggleCategory(catName: string) {
     setDraft((prev) => {
-      const copy = [...prev.lessonModules]
-      const [item] = copy.splice(index, 1)
-      copy.splice(target, 0, item)
-      return { ...prev, lessonModules: copy }
-    })
-  }
-
-  function toggleLinkedProduct(productId: string) {
-    setDraft((prev) => {
-      const exists = prev.linkedProductIds.includes(productId)
+      const exists = prev.linkedCategoryNames.includes(catName)
       return {
         ...prev,
-        linkedProductIds: exists
-          ? prev.linkedProductIds.filter((id) => id !== productId)
-          : [...prev.linkedProductIds, productId],
+        linkedCategoryNames: exists
+          ? prev.linkedCategoryNames.filter((c) => c !== catName)
+          : [...prev.linkedCategoryNames, catName],
       }
     })
   }
 
+  function handleSave(e: React.FormEvent) {
+    e.preventDefault()
+    if (!draft.externalUrl.trim()) {
+      toast.error("Enter the external destination URL")
+      return
+    }
+    if (!draft.title.trim()) {
+      toast.error("Enter a training card title")
+      return
+    }
+    onSave({
+      ...draft,
+      externalUrl: normalizeExternalUrl(draft.externalUrl),
+      title: draft.title.trim(),
+      summary: draft.summary.trim(),
+      durationLabel: draft.durationLabel?.trim() || undefined,
+      homepageOrder: draft.pinToHomepage ? draft.homepageOrder : undefined,
+      updatedAt: "Just now",
+    })
+  }
+
+  const thumbnailCaption =
+    draft.thumbnailSource === "upload" && draft.thumbnailFileName
+      ? `Uploaded: ${draft.thumbnailFileName}`
+      : draft.thumbnailSource === "url"
+        ? "Custom image URL override"
+        : draft.thumbnailSource === "og" && draft.thumbnailUrl
+          ? "Auto-fetched Open Graph preview"
+          : "Using category-matched fallback icon"
+
   return (
     <form onSubmit={handleSave} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to documents & training</span>
-          </Button>
+          <WorkspaceBreadcrumb
+            items={[
+              { label: "Documents & Training", onClick: onBack },
+              {
+                label: isNew
+                  ? draft.title.trim() || "Add training link"
+                  : draft.title || "Edit training link",
+              },
+            ]}
+          />
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono tabular-nums">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              {isNew
+                ? draft.title.trim() || "Add training link"
+                : draft.title || "Edit training link"}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
               <span>{draft.id}</span>
               <span aria-hidden="true">·</span>
               <span>Build Skills. Work Safer.</span>
               <span aria-hidden="true">·</span>
-              <span>{draft.enrolledLearners.toLocaleString()} learners</span>
+              <StatusIndicator status={draft.status} />
             </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {draft.title}
-            </h1>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="text-destructive hover:text-destructive whitespace-nowrap"
-              >
-                <Trash2Icon className="size-4" />
-                <span>Delete</span>
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete course?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This removes &ldquo;{draft.title}&rdquo; from the LMS course catalog.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={() => onDelete(draft.id)}>
-                  Delete course
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          {!isNew && onDelete && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-destructive hover:text-destructive whitespace-nowrap"
+                >
+                  <Trash2Icon className="size-4" />
+                  <span>Delete</span>
+                </Button>
+              </AlertDialogTrigger>
+              <ConfirmRemoveContent
+                title="Delete training link?"
+                description={
+                  <>
+                    This removes{" "}
+                    <span className="font-semibold text-[#081b49]">
+                      {draft.title}
+                    </span>{" "}
+                    from VezaOne&apos;s homepage and linked product pages. The external training website is not affected.
+                  </>
+                }
+                confirmLabel="Delete training link"
+                onConfirm={() => onDelete(draft.id)}
+              />
+            </AlertDialog>
+          )}
 
           <Button type="button" variant="outline" size="sm" onClick={onBack}>
             Discard
           </Button>
           <Button type="submit" size="sm" className="whitespace-nowrap">
             <SaveIcon className="size-4" />
-            <span>Save changes</span>
+            <span>{isNew ? "Add training link" : "Save changes"}</span>
           </Button>
         </div>
       </div>
 
+      {/* Main 2-Column Layout */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left column: Course details + Lesson modules */}
+        {/* Left Column: External URL, Thumbnail & Card Details */}
         <div className="flex flex-col gap-6 lg:col-span-7">
-          <Card className="shadow-none">
+          <Card>
             <CardHeader>
               <CardTitle className="font-heading text-base font-semibold">
-                Course details
+                External URL & preview
               </CardTitle>
               <CardDescription>
-                Title, learner summary, cover artwork, and publication status.
+                Destination page on the external training website. Fetch Open Graph metadata to auto-fill card details and thumbnail.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
-                <Label htmlFor="course-title">Course title</Label>
+                <Label htmlFor="trn-url">External URL</Label>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="relative flex-1 min-w-0">
+                    <Link2Icon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+                    <Input
+                      id="trn-url"
+                      type="url"
+                      value={draft.externalUrl}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          externalUrl: e.target.value,
+                        }))
+                      }
+                      placeholder="https://training.vezaone.com/courses/..."
+                      className="pl-8"
+                      required
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleFetchPreview}
+                      disabled={fetchingPreview}
+                      className="h-10 px-3.5 whitespace-nowrap"
+                    >
+                      {fetchingPreview ? (
+                        <Loader2Icon className="size-3.5 animate-spin" />
+                      ) : (
+                        <SparklesIcon className="size-3.5" />
+                      )}
+                      <span>Fetch preview</span>
+                    </Button>
+
+                    {normalizedTestHref ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        asChild
+                        className="h-10 px-3.5 whitespace-nowrap"
+                      >
+                        <a
+                          href={normalizedTestHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <span>Test link</span>
+                          <ExternalLinkIcon className="size-3.5" />
+                        </a>
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled
+                        className="h-10 px-3.5 whitespace-nowrap"
+                      >
+                        <span>Test link</span>
+                        <ExternalLinkIcon className="size-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <Separator />
+
+              {/* Hybrid Thumbnail (Auto-Fetch + Manual Override) */}
+              <div className="flex flex-col gap-2.5">
+                <Label>Thumbnail image</Label>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (!file) return
+                    setDraft((prev) => ({
+                      ...prev,
+                      thumbnailUrl: URL.createObjectURL(file),
+                      thumbnailFileName: file.name,
+                      thumbnailSource: "upload",
+                    }))
+                    toast.success(`Selected thumbnail "${file.name}"`)
+                  }}
+                />
+                <div className="flex flex-col gap-4 rounded-md border border-dashed bg-muted/20 p-4 sm:flex-row sm:items-center">
+                  <TrainingThumbnail
+                    title={draft.title}
+                    thumbnailUrl={draft.thumbnailUrl}
+                    linkedCategoryNames={draft.linkedCategoryNames}
+                    size="preview"
+                  />
+
+                  <div className="flex flex-1 flex-col gap-2 min-w-0">
+                    <div className="flex flex-col">
+                      <span className="text-sm font-medium text-foreground">
+                        {draft.thumbnailUrl
+                          ? "Card thumbnail preview"
+                          : "Category fallback icon"}
+                      </span>
+                      <span className="text-xs text-muted-foreground mt-0.5">
+                        {thumbnailCaption}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="whitespace-nowrap"
+                      >
+                        <UploadIcon className="size-3.5" />
+                        <span>Replace image</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowImageUrlInput((prev) => !prev)}
+                        className="whitespace-nowrap"
+                      >
+                        <ImageIcon className="size-3.5" />
+                        <span>Image URL</span>
+                      </Button>
+                    </div>
+
+                    {showImageUrlInput && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <Input
+                          type="url"
+                          value={customImageUrl}
+                          onChange={(e) => setCustomImageUrl(e.target.value)}
+                          placeholder="https://cdn.example.com/training-cover.jpg"
+                          className="text-xs md:text-xs"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={handleApplyCustomImageUrl}
+                          className="h-10 px-3.5 whitespace-nowrap shrink-0"
+                        >
+                          Apply
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="font-heading text-base font-semibold">
+                Card details
+              </CardTitle>
+              <CardDescription>
+                Copy and visibility settings displayed on VezaOne training cards.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="trn-title">Title</Label>
                 <Input
-                  id="course-title"
+                  id="trn-title"
                   value={draft.title}
                   onChange={(e) =>
                     setDraft((prev) => ({ ...prev, title: e.target.value }))
                   }
+                  placeholder="e.g., Confined Space Entry"
                   required
                 />
               </div>
 
               <div className="flex flex-col gap-2">
-                <Label htmlFor="course-summary">Course summary</Label>
+                <Label htmlFor="trn-summary">Short summary</Label>
                 <Textarea
-                  id="course-summary"
-                  rows={3}
+                  id="trn-summary"
+                  rows={2}
                   value={draft.summary}
                   onChange={(e) =>
                     setDraft((prev) => ({ ...prev, summary: e.target.value }))
                   }
+                  placeholder="1–2 lines explaining what workers learn on the external course page."
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
-                  <Label>Skill level</Label>
-                  <Select
-                    value={draft.level}
-                    onValueChange={(v) =>
+                  <Label htmlFor="trn-duration">
+                    Duration or level label (optional)
+                  </Label>
+                  <Input
+                    id="trn-duration"
+                    value={draft.durationLabel ?? ""}
+                    onChange={(e) =>
                       setDraft((prev) => ({
                         ...prev,
-                        level: v as TrainingCourseRecord["level"],
+                        durationLabel: e.target.value,
                       }))
                     }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Foundational">Foundational</SelectItem>
-                      <SelectItem value="Intermediate">Intermediate</SelectItem>
-                      <SelectItem value="Advanced">Advanced</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="course-duration">Estimated duration</Label>
-                  <Input
-                    id="course-duration"
-                    value={draft.duration}
-                    onChange={(e) =>
-                      setDraft((prev) => ({ ...prev, duration: e.target.value }))
-                    }
+                    placeholder="e.g., 45 min or 45 min · Foundational"
                   />
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <Label>Course status</Label>
+                  <Label>Status</Label>
                   <Select
                     value={draft.status}
                     onValueChange={(v) =>
                       setDraft((prev) => ({
                         ...prev,
-                        status: v as CourseStatus,
+                        status: v as TrainingLinkStatus,
                       }))
                     }
                   >
@@ -1283,238 +2124,133 @@ function TrainingCourseEditor({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="Active">Active</SelectItem>
-                      <SelectItem value="Draft">Draft</SelectItem>
+                      <SelectItem value="Hidden">Hidden</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-              </div>
-
-              <Separator />
-
-              {/* Cover image placeholder */}
-              <div className="flex flex-col gap-2.5">
-                <Label>Cover image</Label>
-                <input
-                  ref={coverInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    if (!file) return
-                    setDraft((prev) => ({
-                      ...prev,
-                      coverFileName: file.name,
-                      coverPreviewUrl: URL.createObjectURL(file),
-                    }))
-                    toast.success(`Selected cover "${file.name}"`)
-                  }}
-                />
-                <div className="flex flex-col gap-3 rounded-md border border-dashed bg-muted/25 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-12 w-20 shrink-0 items-center justify-center rounded-md border bg-background overflow-hidden">
-                      {draft.coverPreviewUrl ? (
-                        <img
-                          src={draft.coverPreviewUrl}
-                          alt={`${draft.title} cover`}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <ImageIcon className="size-5 text-muted-foreground" />
-                      )}
-                    </div>
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-sm font-medium truncate">
-                        {draft.coverFileName || "No cover image uploaded"}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        Recommended 16:9 ratio · JPG or WebP
-                      </span>
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => coverInputRef.current?.click()}
-                    className="shrink-0"
-                  >
-                    <UploadIcon className="size-3.5" />
-                    Upload cover
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Lesson modules list */}
-          <Card className="shadow-none">
-            <CardHeader>
-              <CardTitle className="font-heading text-base font-semibold">
-                Lesson modules ({draft.lessonModules.length})
-              </CardTitle>
-              <CardDescription>
-                Structured learning sequence delivered inside the VezaOne LMS player.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              {draft.lessonModules.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-4 text-center border border-dashed rounded-md">
-                  No lesson modules yet. Add your first module below.
-                </p>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {draft.lessonModules.map((mod, idx) => (
-                    <div
-                      key={mod.id}
-                      className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center"
-                    >
-                      <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground shrink-0">
-                        <BookOpenIcon className="size-3.5" />
-                        <span>{String(idx + 1).padStart(2, "0")}</span>
-                      </div>
-                      <Input
-                        value={mod.title}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            lessonModules: prev.lessonModules.map((item) =>
-                              item.id === mod.id
-                                ? { ...item, title: e.target.value }
-                                : item
-                            ),
-                          }))
-                        }
-                        className="flex-1"
-                        aria-label="Lesson title"
-                      />
-                      <Input
-                        value={mod.duration}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            lessonModules: prev.lessonModules.map((item) =>
-                              item.id === mod.id
-                                ? { ...item, duration: e.target.value }
-                                : item
-                            ),
-                          }))
-                        }
-                        className="w-full sm:w-24 font-mono text-xs"
-                        aria-label="Lesson duration"
-                      />
-                      <div className="flex items-center gap-1 shrink-0 justify-end">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-8"
-                          disabled={idx === 0}
-                          onClick={() => moveLesson(idx, -1)}
-                          aria-label="Move lesson up"
-                        >
-                          <ArrowUpIcon className="size-3.5" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-8"
-                          disabled={idx === draft.lessonModules.length - 1}
-                          onClick={() => moveLesson(idx, 1)}
-                          aria-label="Move lesson down"
-                        >
-                          <ArrowDownIcon className="size-3.5" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-8 text-muted-foreground hover:text-destructive"
-                          onClick={() =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              lessonModules: prev.lessonModules.filter(
-                                (item) => item.id !== mod.id
-                              ),
-                            }))
-                          }
-                          aria-label="Remove lesson"
-                        >
-                          <Trash2Icon className="size-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <Separator className="my-1" />
-
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input
-                  value={newLessonTitle}
-                  onChange={(e) => setNewLessonTitle(e.target.value)}
-                  placeholder="Add new lesson module title..."
-                  className="flex-1"
-                />
-                <Input
-                  value={newLessonDuration}
-                  onChange={(e) => setNewLessonDuration(e.target.value)}
-                  placeholder="10 min"
-                  className="w-full sm:w-24 font-mono text-xs"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleAddLesson}
-                  className="whitespace-nowrap shrink-0"
-                >
-                  <PlusIcon className="size-4" />
-                  Add module
-                </Button>
               </div>
             </CardContent>
           </Card>
         </div>
 
-        {/* Right column: Linked PPE products */}
-        <Card className="shadow-none lg:col-span-5 h-fit">
-          <CardHeader>
-            <CardTitle className="font-heading text-base font-semibold">
-              Linked PPE products ({draft.linkedProductIds.length})
-            </CardTitle>
-            <CardDescription>
-              Products recommended alongside this training course on VezaOne product pages.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 max-h-[540px] overflow-y-auto pr-1">
-            {products.map((product) => {
-              const checked = draft.linkedProductIds.includes(product.id)
-              return (
-                <label
-                  key={product.id}
-                  className="flex items-start gap-3 rounded-md border p-3 cursor-pointer hover:bg-muted/35 transition-colors"
-                >
-                  <Checkbox
-                    checked={checked}
-                    onCheckedChange={() => toggleLinkedProduct(product.id)}
-                    className="mt-0.5"
-                  />
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-sm font-medium text-foreground">
-                      {product.manufacturer} · {product.name}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {product.category} ·{" "}
-                      <span className="font-mono">{product.sku}</span>
+        {/* Right Column: Placement & Targeting */}
+        <div className="flex flex-col gap-6 lg:col-span-5 lg:relative">
+          <Card className="flex flex-col lg:absolute lg:inset-0 border-[#D8E6F5] bg-[#F7FAFE]">
+            <CardHeader className="shrink-0">
+              <CardTitle className="font-heading text-base font-semibold">
+                Placement & targeting
+              </CardTitle>
+              <CardDescription>
+                Choose whether this training card appears on the homepage and which product categories inherit it.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-1 flex-col gap-5 min-h-0">
+              {/* Homepage Pin Toggle + Order */}
+              <div className="shrink-0 flex flex-col gap-3 rounded-md border border-[#D8E6F5] bg-white p-3.5">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex flex-col">
+                    <Label
+                      htmlFor="trn-pin-homepage"
+                      className="text-sm font-medium flex items-center gap-1.5"
+                    >
+                      <PinIcon className="size-3.5 text-[var(--blue)]" />
+                      <span>
+                        Pin to homepage (&ldquo;Build Skills. Work Safer.&rdquo;)
+                      </span>
+                    </Label>
+                    <span className="text-xs text-muted-foreground mt-0.5">
+                      Display this card in the public homepage training strip.
                     </span>
                   </div>
-                </label>
-              )
-            })}
-          </CardContent>
-        </Card>
+                  <Switch
+                    id="trn-pin-homepage"
+                    checked={draft.pinToHomepage}
+                    onCheckedChange={(checked) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        pinToHomepage: checked,
+                        homepageOrder: checked
+                          ? (prev.homepageOrder ?? 1)
+                          : prev.homepageOrder,
+                      }))
+                    }
+                  />
+                </div>
+
+                {draft.pinToHomepage && (
+                  <div className="flex items-center justify-between gap-3 border-t pt-3">
+                    <div className="flex flex-col">
+                      <Label
+                        htmlFor="trn-homepage-order"
+                        className="text-xs font-medium text-foreground"
+                      >
+                        Display order (optional)
+                      </Label>
+                      <span className="text-[11px] text-muted-foreground">
+                        Lower numbers appear first on the homepage shelf.
+                      </span>
+                    </div>
+                    <Input
+                      id="trn-homepage-order"
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={draft.homepageOrder ?? ""}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setDraft((prev) => ({
+                          ...prev,
+                          homepageOrder: val ? Number(val) : undefined,
+                        }))
+                      }}
+                      className="w-20 text-xs md:text-xs tabular-nums"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Linked Categories Multi-Select */}
+              <div className="flex flex-1 flex-col gap-2 min-h-0">
+                <div className="shrink-0 flex items-center justify-between gap-2">
+                  <Label>
+                    Linked categories
+                  </Label>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {draft.linkedCategoryNames.length} selected
+                  </span>
+                </div>
+                <p className="shrink-0 text-xs text-muted-foreground">
+                  Products in selected categories automatically inherit this training card.
+                </p>
+                <div className="max-h-72 lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto rounded-md border border-[#D8E6F5] bg-white divide-y divide-border">
+                  {categoryNames.map((catName) => {
+                    const checked = draft.linkedCategoryNames.includes(catName)
+                    const skuCount = productCountByCategory.get(catName) ?? 0
+                    return (
+                      <label
+                        key={catName}
+                        className="flex items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-muted/35 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Checkbox
+                            checked={checked}
+                            onCheckedChange={() => toggleCategory(catName)}
+                          />
+                          <span className="text-sm text-foreground truncate">
+                            {catName}
+                          </span>
+                        </span>
+                        <span className="text-xs text-muted-foreground tabular-nums shrink-0">
+                          {skuCount} {skuCount === 1 ? "SKU" : "SKUs"}
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </form>
   )

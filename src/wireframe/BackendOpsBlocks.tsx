@@ -121,7 +121,7 @@ export function ApiKeysWebhooksBlock({
       </div>
 
       <TabsContent value="keys" className="mt-4">
-        <Card className="shadow-none overflow-hidden">
+        <Card className="overflow-hidden py-0 gap-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -143,7 +143,7 @@ export function ApiKeysWebhooksBlock({
                         <span className="text-sm font-medium">{key.name}</span>
                       </div>
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
+                    <TableCell className="text-xs text-muted-foreground tabular-nums">
                       {isRevealed ? key.secretPreview : `${key.prefix}••••••••••••`}
                     </TableCell>
                     <TableCell className="text-xs font-medium">
@@ -199,7 +199,7 @@ export function ApiKeysWebhooksBlock({
       </TabsContent>
 
       <TabsContent value="webhooks" className="mt-4">
-        <Card className="shadow-none overflow-hidden">
+        <Card className="overflow-hidden py-0 gap-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -213,7 +213,7 @@ export function ApiKeysWebhooksBlock({
             <TableBody>
               {webhooks.map((hook) => (
                 <TableRow key={hook.id}>
-                  <TableCell className="font-mono text-xs">
+                  <TableCell className="tabular-nums text-xs">
                     {hook.url}
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
@@ -222,7 +222,7 @@ export function ApiKeysWebhooksBlock({
                   <TableCell className="text-xs font-medium">
                     {hook.status}
                   </TableCell>
-                  <TableCell className="text-right font-mono text-xs tabular-nums">
+                  <TableCell className="text-right text-xs tabular-nums">
                     {hook.deliveryRate}
                   </TableCell>
                   <TableCell className="text-right">
@@ -329,7 +329,7 @@ export function JobQueueTable({
   onRetryJob: (id: string) => void
 }) {
   return (
-    <Card className="shadow-none overflow-hidden">
+    <Card className="pb-0 overflow-hidden">
       <CardHeader>
         <CardTitle className="font-heading text-base font-semibold">
           Background Job Queue
@@ -338,7 +338,7 @@ export function JobQueueTable({
           Asynchronous worker queue wireframe with retry triggers and attempt counters.
         </CardDescription>
       </CardHeader>
-      <CardContent className="p-0">
+      <CardContent className="p-0 border-t border-border">
         <Table>
           <TableHeader>
             <TableRow>
@@ -353,7 +353,7 @@ export function JobQueueTable({
           <TableBody>
             {jobs.map((job) => (
               <TableRow key={job.id}>
-                <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
+                <TableCell className="text-xs text-muted-foreground tabular-nums">
                   {job.id}
                 </TableCell>
                 <TableCell>
@@ -376,10 +376,10 @@ export function JobQueueTable({
                     <span>{job.status}</span>
                   </span>
                 </TableCell>
-                <TableCell className="text-right font-mono text-xs tabular-nums">
+                <TableCell className="text-right text-xs tabular-nums">
                   {job.attempts}
                 </TableCell>
-                <TableCell className="text-right font-mono text-xs text-muted-foreground tabular-nums">
+                <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
                   {job.durationMs} ms
                 </TableCell>
                 <TableCell className="text-right">
@@ -417,7 +417,7 @@ export function AuditLogList({ entries }: { entries: AuditLogRecord[] }) {
   }, [entries, query])
 
   return (
-    <Card className="shadow-none">
+    <Card>
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle className="font-heading text-base font-semibold">
@@ -442,9 +442,9 @@ export function AuditLogList({ entries }: { entries: AuditLogRecord[] }) {
               <div className="text-sm">
                 <span className="font-medium">{entry.actor}</span>{" "}
                 <span className="text-muted-foreground">{entry.action}</span>{" "}
-                <span className="font-mono text-xs">{entry.resource}</span>
+                <span className="tabular-nums text-xs">{entry.resource}</span>
               </div>
-              <div className="text-xs font-mono text-muted-foreground tabular-nums whitespace-nowrap shrink-0">
+              <div className="text-xs text-muted-foreground tabular-nums whitespace-nowrap shrink-0">
                 {entry.sourceIp} · {entry.timestamp}
               </div>
             </div>

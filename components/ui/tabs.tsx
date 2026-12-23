@@ -22,12 +22,12 @@ function Tabs({
 }
 
 const tabsListVariants = cva(
-  "group/tabs-list inline-flex w-fit items-center justify-center rounded-lg p-1 gap-0.5 text-muted-foreground group-data-horizontal/tabs:min-h-9 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none",
+  "group/tabs-list inline-flex w-full items-stretch justify-start gap-1 sm:gap-2 border-b border-[var(--border-subtle)] bg-transparent p-0 text-[var(--text-primary)] group-data-horizontal/tabs:min-h-12 group-data-vertical/tabs:h-fit group-data-vertical/tabs:w-fit group-data-vertical/tabs:flex-col group-data-vertical/tabs:border-b-0 group-data-vertical/tabs:border-r",
   {
     variants: {
       variant: {
-        default: "bg-muted",
-        line: "gap-1 bg-transparent",
+        default: "",
+        line: "",
       },
     },
     defaultVariants: {
@@ -60,13 +60,41 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-3 py-1 text-sm font-medium whitespace-nowrap text-muted-foreground transition-all group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 dark:text-muted-foreground dark:hover:text-foreground group-data-[variant=default]/tabs-list:data-[state=active]:shadow-sm group-data-[variant=default]/tabs-list:data-active:shadow-sm group-data-[variant=line]/tabs-list:data-[state=active]:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        "data-[state=active]:bg-black data-[state=active]:text-white data-[state=active]:hover:bg-black/90 data-[state=active]:hover:text-white data-active:bg-black data-active:text-white data-active:hover:bg-black/90 data-active:hover:text-white dark:data-[state=active]:bg-black dark:data-[state=active]:text-white dark:data-active:bg-black dark:data-active:text-white",
-        "after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-[state=active]:after:opacity-100",
+        "group/tab relative inline-flex min-h-12 items-center justify-center text-center gap-1.5 rounded-none border-0 bg-transparent px-4 sm:px-5 py-3.5 text-sm leading-5 font-medium tracking-normal whitespace-nowrap text-[var(--text-primary)] transition-colors cursor-pointer group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-[var(--blue)] outline-none ring-0 shadow-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "data-[state=active]:text-[var(--blue)] data-[state=active]:font-semibold data-active:text-[var(--blue)] data-active:font-semibold",
+        "after:pointer-events-none after:absolute after:bg-[var(--blue)] after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-1px] group-data-horizontal/tabs:after:h-[2px] group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-px group-data-vertical/tabs:after:w-[2px] data-[state=active]:after:opacity-100 data-active:after:opacity-100",
         className
       )}
       {...props}
     />
+  )
+}
+
+function TabCount({
+  count,
+  active = false,
+  className,
+}: {
+  count: number
+  active?: boolean
+  className?: string
+}) {
+  return (
+    <span
+      data-slot="tab-count"
+      data-active={active ? "true" : undefined}
+      className={cn(
+        "inline-flex min-w-[20px] items-center justify-center rounded-[5px] border border-slate-200/70 bg-slate-100/80 px-1.5 py-[2.5px] text-[11px] font-normal leading-none tracking-normal text-slate-500 tabular-nums transition-colors duration-150 shrink-0",
+        "group-hover/tab:border-blue-200/70 group-hover/tab:bg-blue-50/70 group-hover/tab:text-blue-600",
+        "group-data-[state=active]/tab:border-blue-200/80 group-data-[state=active]/tab:bg-blue-50 group-data-[state=active]/tab:font-medium group-data-[state=active]/tab:text-blue-700",
+        "group-data-active/tab:border-blue-200/80 group-data-active/tab:bg-blue-50 group-data-active/tab:font-medium group-data-active/tab:text-blue-700",
+        active &&
+          "border-blue-200/80 bg-blue-50 font-medium text-blue-700",
+        className
+      )}
+    >
+      {count}
+    </span>
   )
 }
 
@@ -83,4 +111,4 @@ function TabsContent({
   )
 }
 
-export { Tabs, TabsList, TabsTrigger, TabsContent, tabsListVariants }
+export { Tabs, TabsList, TabsTrigger, TabsContent, TabCount, tabsListVariants }

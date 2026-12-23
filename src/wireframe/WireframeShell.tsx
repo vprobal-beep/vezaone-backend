@@ -1,7 +1,6 @@
 import * as React from "react"
 import {
   ChevronsUpDownIcon,
-  LayersIcon,
   MoonIcon,
   PlusIcon,
   SearchIcon,
@@ -9,14 +8,6 @@ import {
 } from "lucide-react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import {
   Command,
@@ -101,6 +92,7 @@ interface WireframeShellProps {
   commandActions?: CommandActionItem[]
   showCommandButton?: boolean
   showThemeToggle?: boolean
+  headerCenter?: React.ReactNode
   headerExtras?: React.ReactNode
   children: React.ReactNode
 }
@@ -122,6 +114,7 @@ export function WireframeShell({
   commandActions = [],
   showCommandButton = true,
   showThemeToggle = true,
+  headerCenter,
   headerExtras,
   children,
 }: WireframeShellProps) {
@@ -158,29 +151,32 @@ export function WireframeShell({
     <TooltipProvider>
       <SidebarProvider>
         <Sidebar collapsible="icon">
-          <SidebarHeader>
+          <SidebarHeader className="h-14 justify-center border-b border-[#0647ad] bg-[var(--blue)] px-3 py-0 text-white">
             <SidebarMenu>
               <SidebarMenuItem>
                 {hasSwitcher ? (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <SidebarMenuButton size="lg">
-                        <div className="flex aspect-square size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-                          <LayersIcon className="size-4" />
+                      <SidebarMenuButton
+                        size="lg"
+                        className="h-10 text-white hover:bg-white/15 hover:text-white"
+                      >
+                        <div className="flex aspect-square size-8 items-center justify-center rounded-[var(--radius-control)] bg-white/15 ring-1 ring-white/25 text-white font-bold text-sm">
+                          V
                         </div>
                         <div className="grid flex-1 text-left text-sm leading-tight">
-                          <span className="truncate font-heading font-semibold">
+                          <span className="truncate font-heading font-semibold text-white">
                             {activeWorkspace?.name ?? brandTitle}
                           </span>
-                          <span className="truncate text-xs text-muted-foreground">
+                          <span className="truncate text-xs text-white/75">
                             {activeWorkspace?.subtitle ?? brandSubtitle}
                           </span>
                         </div>
-                        <ChevronsUpDownIcon className="ml-auto size-4" />
+                        <ChevronsUpDownIcon className="ml-auto size-4 text-white/80" />
                       </SidebarMenuButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent className="w-56" align="start" sideOffset={4}>
-                      <DropdownMenuLabel className="text-xs text-muted-foreground">
+                      <DropdownMenuLabel className="text-xs text-[var(--text-muted)]">
                         Workspaces
                       </DropdownMenuLabel>
                       {workspaces.map((ws) => (
@@ -190,7 +186,7 @@ export function WireframeShell({
                         >
                           <div className="flex flex-col">
                             <span className="text-sm font-medium">{ws.name}</span>
-                            <span className="text-xs text-muted-foreground">
+                            <span className="text-xs text-[var(--text-muted)]">
                               {ws.subtitle}
                             </span>
                           </div>
@@ -204,16 +200,21 @@ export function WireframeShell({
                     onClick={() => {
                       if (navItems[0]) onSelectNav(navItems[0].id)
                     }}
+                    className="h-10 rounded-[var(--radius-control)] px-2 text-white hover:bg-white/15 hover:text-white active:bg-white/20"
                   >
-                    <div className="flex aspect-square size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-                      <LayersIcon className="size-4" />
+                    {/* Compact mark when sidebar is collapsed to icon mode */}
+                    <div className="hidden group-data-[collapsible=icon]:flex relative aspect-square size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-white/15 ring-1 ring-white/25 text-white font-heading font-bold text-sm">
+                      V
+                      <span className="absolute right-1 bottom-1 size-1.5 rounded-full bg-[var(--yellow)]" />
                     </div>
-                    <div className="grid flex-1 text-left text-sm leading-tight">
-                      <span className="truncate font-heading font-semibold">
-                        {brandTitle}
+                    {/* Full VezaOne wordmark (white Veza + yellow One) + subtle Admin pill when expanded */}
+                    <div className="flex flex-1 items-center justify-between gap-2 min-w-0 group-data-[collapsible=icon]:hidden">
+                      <span className="inline-flex items-baseline font-heading text-[1.2rem] font-bold tracking-tight leading-none select-none">
+                        <span className="text-white">Veza</span>
+                        <span className="text-[var(--yellow)]">One</span>
                       </span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {brandSubtitle}
+                      <span className="inline-flex shrink-0 items-center rounded-[var(--radius-small)] border border-white/25 bg-white/15 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-white">
+                        Admin
                       </span>
                     </div>
                   </SidebarMenuButton>
@@ -222,10 +223,12 @@ export function WireframeShell({
             </SidebarMenu>
           </SidebarHeader>
 
-          <SidebarContent>
+          <SidebarContent className="bg-[var(--sidebar)]">
             {groupedNav.map(([groupName, items]) => (
               <SidebarGroup key={groupName}>
-                <SidebarGroupLabel>{groupName}</SidebarGroupLabel>
+                <SidebarGroupLabel className="text-[11px] font-semibold tracking-wide text-[var(--text-muted)]">
+                  {groupName}
+                </SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu className="gap-1">
                     {items.map((item) => (
@@ -234,7 +237,7 @@ export function WireframeShell({
                           isActive={activeNavId === item.id}
                           tooltip={item.label}
                           onClick={() => onSelectNav(item.id)}
-                          className="text-muted-foreground hover:text-foreground data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:font-medium data-[active=true]:shadow-xs data-[active=true]:hover:bg-sidebar-primary/90 data-[active=true]:hover:text-sidebar-primary-foreground transition-colors"
+                          className="rounded-[var(--radius-control)] font-medium text-[var(--text-secondary)] [&_svg]:text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] hover:[&_svg]:text-[var(--blue)] data-[active=true]:bg-[var(--blue)] data-[active=true]:text-white data-[active=true]:font-semibold data-[active=true]:shadow-[0_2px_6px_rgb(7_84_202_/_22%)] data-[active=true]:[&_svg]:text-white data-[active=true]:hover:bg-[#064ab3] data-[active=true]:hover:text-white data-[active=true]:hover:[&_svg]:text-white transition-colors"
                         >
                           <item.icon />
                           <span>{item.label}</span>
@@ -248,20 +251,22 @@ export function WireframeShell({
           </SidebarContent>
 
           {user && (
-            <SidebarFooter>
+            <SidebarFooter className="border-t border-[var(--border-subtle)] bg-[var(--sidebar)]">
               <SidebarMenu>
                 <SidebarMenuItem>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <SidebarMenuButton size="lg">
-                        <Avatar className="size-8 rounded-md">
-                          <AvatarFallback className="rounded-md text-xs font-medium">
+                        <Avatar className="size-8 rounded-[var(--radius-control)]">
+                          <AvatarFallback className="rounded-[var(--radius-control)] bg-[var(--surface-hover)] text-xs font-semibold text-[var(--blue)]">
                             {user.initials}
                           </AvatarFallback>
                         </Avatar>
                         <div className="grid flex-1 text-left text-sm leading-tight">
-                          <span className="truncate font-medium">{user.name}</span>
-                          <span className="truncate text-xs text-muted-foreground">
+                          <span className="truncate font-medium text-[var(--text-primary)]">
+                            {user.name}
+                          </span>
+                          <span className="truncate text-xs text-[var(--text-muted)]">
                             {user.email}
                           </span>
                         </div>
@@ -271,7 +276,7 @@ export function WireframeShell({
                     <DropdownMenuContent className="w-56" align="end" sideOffset={4}>
                       {userMenuActions.length > 0 && (
                         <>
-                          <DropdownMenuLabel className="text-xs text-muted-foreground">
+                          <DropdownMenuLabel className="text-xs text-[var(--text-muted)]">
                             Session
                           </DropdownMenuLabel>
                           {userMenuActions.map((act) => (
@@ -282,15 +287,15 @@ export function WireframeShell({
                           <DropdownMenuSeparator />
                         </>
                       )}
-                      <DropdownMenuLabel className="text-xs text-muted-foreground">
+                      <DropdownMenuLabel className="text-xs text-[var(--text-muted)]">
                         Appearance
                       </DropdownMenuLabel>
                       <DropdownMenuItem onClick={onToggleTheme}>
-                        Switch to {theme === "light" ? "Dark" : "Light"} Theme
+                        Switch to {theme === "light" ? "dark" : "light"} theme
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onClick={() => setCommandOpen(true)}>
-                        Open Command Palette
+                        Open command palette
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -301,48 +306,44 @@ export function WireframeShell({
           <SidebarRail />
         </Sidebar>
 
-        <SidebarInset className="min-w-0">
-          <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b px-4 sm:px-6">
-            <div className="flex items-center gap-2 min-w-0">
-              <SidebarTrigger className="-ml-1 shrink-0" />
-              <Separator orientation="vertical" className="mr-2 h-4" />
-              <Breadcrumb>
-                <BreadcrumbList>
-                  <BreadcrumbItem className="hidden sm:inline-flex">
-                    <BreadcrumbLink
-                      href="#home"
-                      onClick={(e) => {
-                        e.preventDefault()
-                        if (navItems[0]) onSelectNav(navItems[0].id)
-                      }}
-                      className="whitespace-nowrap"
-                    >
-                      {brandTitle}
-                    </BreadcrumbLink>
-                  </BreadcrumbItem>
-                  <BreadcrumbSeparator className="hidden sm:inline-flex" />
-                  <BreadcrumbItem>
-                    <BreadcrumbPage className="whitespace-nowrap">
-                      {activeNav?.label ?? "Workspace"}
-                    </BreadcrumbPage>
-                  </BreadcrumbItem>
-                </BreadcrumbList>
-              </Breadcrumb>
+        <SidebarInset className="min-w-0 bg-[var(--background)]">
+          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[#0647ad] bg-[var(--blue)] px-4 text-white shadow-[0_2px_8px_rgb(7_84_202_/_16%)] sm:px-6">
+            <div className="flex items-center gap-2 shrink-0">
+              <SidebarTrigger className="-ml-1 shrink-0 text-white hover:bg-white/15 hover:text-white focus-visible:ring-white/40" />
+              {/* Mobile brand wordmark when sidebar drawer is hidden */}
+              <Separator
+                orientation="vertical"
+                className="h-4 bg-white/25 md:hidden"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (navItems[0]) onSelectNav(navItems[0].id)
+                }}
+                className="inline-flex md:hidden items-center gap-1.5 mr-1 shrink-0 cursor-pointer"
+              >
+                <span className="font-heading text-base font-bold tracking-tight leading-none">
+                  <span className="text-white">Veza</span>
+                  <span className="text-[var(--yellow)]">One</span>
+                </span>
+              </button>
             </div>
+
+            {headerCenter}
 
             <div className="flex items-center gap-2 shrink-0">
               {headerExtras}
 
               {showCommandButton && (
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   onClick={() => setCommandOpen(true)}
-                  className="hidden md:inline-flex items-center gap-2 text-muted-foreground whitespace-nowrap shrink-0"
+                  className="hidden md:inline-flex items-center gap-2 border border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white whitespace-nowrap shrink-0"
                 >
                   <SearchIcon className="size-3.5" />
                   <span>Jump to</span>
-                  <kbd className="pointer-events-none ml-1 inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
+                  <kbd className="pointer-events-none ml-1 inline-flex h-5 items-center rounded-[var(--radius-small)] border border-white/25 bg-white/15 px-1.5 tabular-nums text-[10px] font-medium text-white/90">
                     ⌘K
                   </kbd>
                 </Button>
@@ -352,9 +353,9 @@ export function WireframeShell({
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="icon"
-                      className="size-8 shrink-0"
+                      className="size-8 shrink-0 text-white hover:bg-white/15 hover:text-white"
                       onClick={onToggleTheme}
                       aria-label="Toggle color theme"
                     >
@@ -366,7 +367,7 @@ export function WireframeShell({
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
-                    Switch to {theme === "light" ? "Dark" : "Light"} Theme
+                    Switch to {theme === "light" ? "dark" : "light"} theme
                   </TooltipContent>
                 </Tooltip>
               )}
@@ -384,7 +385,7 @@ export function WireframeShell({
             </div>
           </header>
 
-          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          <main className="flex-1 w-full p-4 sm:p-6 lg:p-8">
             {children}
           </main>
         </SidebarInset>

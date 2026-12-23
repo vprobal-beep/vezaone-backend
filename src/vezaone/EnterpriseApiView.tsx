@@ -1,36 +1,21 @@
 import * as React from "react"
 import {
-  ArrowLeftIcon,
   Building2Icon,
-  CheckCircle2Icon,
-  ClipboardCheckIcon,
+  CheckIcon,
+  ChevronsUpDownIcon,
   DownloadIcon,
-  GlobeIcon,
   KeyRoundIcon,
-  MailIcon,
-  MapPinIcon,
-  PhoneIcon,
   PlusIcon,
   RefreshCwIcon,
   SaveIcon,
   SearchIcon,
-  SlidersHorizontalIcon,
   Trash2Icon,
-  UserIcon,
-  XCircleIcon,
   XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
@@ -41,8 +26,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import {
   Select,
   SelectContent,
@@ -52,37 +50,47 @@ import {
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Textarea } from "@/components/ui/textarea"
+import {
+  TabCount,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs"
 import { MetricStrip, RecordDialog, type MetricItem } from "@/src/wireframe"
 import {
   buildNewAccountFields,
   INITIAL_API_KEYS,
   INITIAL_BULK_EXPORTS,
   INITIAL_BUSINESS_ACCOUNTS,
-  NEW_API_KEY_FIELDS,
   NEW_EXPORT_FIELDS,
   type AccountStatus,
   type ApiKeyRecord,
   type BulkExportRecord,
   type BusinessAccountRecord,
-  type BusinessRegistrationRecord,
-  type BusinessRegistrationStatus,
   type PlanTier,
   type SyncHealth,
 } from "@/src/vezaone/enterprise-data"
+import { resolveBrandLogoUrl } from "@/src/vezaone/manufacturers-data"
+import {
+  ConfirmRemoveContent,
+  ConfirmRemoveDialog,
+} from "@/src/vezaone/ConfirmRemoveDialog"
+import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
+import {
+  FilterSelect,
+  TableFilterToolbar,
+} from "@/src/vezaone/TableFilterToolbar"
 
-export type EnterpriseTab = "accounts" | "registrations" | "api-keys" | "exports"
+export type EnterpriseTab = "accounts" | "api-keys" | "exports"
 
 interface EnterpriseApiViewProps {
   accounts: BusinessAccountRecord[]
   setAccounts: React.Dispatch<React.SetStateAction<BusinessAccountRecord[]>>
-  registrations: BusinessRegistrationRecord[]
-  setRegistrations: React.Dispatch<
-    React.SetStateAction<BusinessRegistrationRecord[]>
-  >
+  exportsList: BulkExportRecord[]
+  setExportsList: React.Dispatch<React.SetStateAction<BulkExportRecord[]>>
   activeIndustries: string[]
-  initialRegistrationId?: string | null
   initialTab?: EnterpriseTab | null
   onClearInitialNavigation?: () => void
 }
@@ -98,73 +106,26 @@ function getDisplaySyncStatus(account: BusinessAccountRecord): SyncHealth {
 }
 
 function OpsStatusBadge({ status }: { status: string }) {
-  if (
-    status === "Active" ||
-    status === "Healthy" ||
-    status === "Completed" ||
-    status === "Approved"
-  ) {
-    return (
-      <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium leading-none text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-400 whitespace-nowrap">
-        {status}
-      </span>
-    )
-  }
-  if (
-    status === "Degraded" ||
-    status === "Trial" ||
-    status === "Scheduled" ||
-    status === "Pending review" ||
-    status === "Changes requested"
-  ) {
-    return (
-      <span className="inline-flex items-center rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium leading-none text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-400 whitespace-nowrap">
-        {status}
-      </span>
-    )
-  }
-  if (
-    status === "Failed" ||
-    status === "Revoked" ||
-    status === "Suspended" ||
-    status === "Rejected"
-  ) {
-    return (
-      <span className="inline-flex items-center rounded border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium leading-none text-destructive whitespace-nowrap">
-        {status}
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex items-center rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
-      {status}
-    </span>
-  )
+  return <StatusIndicator status={status} />
 }
 
 export function EnterpriseApiView({
   accounts,
   setAccounts,
-  registrations,
-  setRegistrations,
+  exportsList,
+  setExportsList,
   activeIndustries,
-  initialRegistrationId,
   initialTab,
   onClearInitialNavigation,
 }: EnterpriseApiViewProps) {
   const [activeTab, setActiveTab] = React.useState<EnterpriseTab>(
-    initialRegistrationId ? "registrations" : (initialTab ?? "accounts")
+    initialTab ?? "accounts"
   )
   const [apiKeys, setApiKeys] = React.useState<ApiKeyRecord[]>(INITIAL_API_KEYS)
-  const [exportsList, setExportsList] =
-    React.useState<BulkExportRecord[]>(INITIAL_BULK_EXPORTS)
 
   // Drill-down IDs
   const [editingAccountId, setEditingAccountId] = React.useState<string | null>(
     null
-  )
-  const [reviewingRegId, setReviewingRegId] = React.useState<string | null>(
-    initialRegistrationId ?? null
   )
   const [editingKeyId, setEditingKeyId] = React.useState<string | null>(null)
   const [editingExportId, setEditingExportId] = React.useState<string | null>(
@@ -173,29 +134,18 @@ export function EnterpriseApiView({
 
   // Sync external navigation jumps (e.g., from Dashboard)
   React.useEffect(() => {
-    if (initialRegistrationId) {
-      setActiveTab("registrations")
-      setReviewingRegId(initialRegistrationId)
-      setEditingAccountId(null)
-      setEditingKeyId(null)
-      setEditingExportId(null)
-      onClearInitialNavigation?.()
-    } else if (initialTab) {
+    if (initialTab) {
       setActiveTab(initialTab)
-      setReviewingRegId(null)
       setEditingAccountId(null)
       setEditingKeyId(null)
       setEditingExportId(null)
       onClearInitialNavigation?.()
     }
-  }, [initialRegistrationId, initialTab, onClearInitialNavigation])
+  }, [initialTab, onClearInitialNavigation])
 
   // Filters
   const [accSearch, setAccSearch] = React.useState("")
   const [accTierFilter, setAccTierFilter] = React.useState<string>("all")
-
-  const [regSearch, setRegSearch] = React.useState("")
-  const [regStatusFilter, setRegStatusFilter] = React.useState<string>("all")
 
   const [keySearch, setKeySearch] = React.useState("")
   const [keyStatusFilter, setKeyStatusFilter] = React.useState<string>("all")
@@ -219,10 +169,6 @@ export function EnterpriseApiView({
     () => accounts.find((a) => a.id === editingAccountId) ?? null,
     [accounts, editingAccountId]
   )
-  const reviewingRegistration = React.useMemo(
-    () => registrations.find((r) => r.id === reviewingRegId) ?? null,
-    [registrations, reviewingRegId]
-  )
   const editingKey = React.useMemo(
     () => apiKeys.find((k) => k.id === editingKeyId) ?? null,
     [apiKeys, editingKeyId]
@@ -245,22 +191,6 @@ export function EnterpriseApiView({
       )
     })
   }, [accounts, accSearch, accTierFilter])
-
-  const filteredRegistrations = React.useMemo(() => {
-    const q = regSearch.trim().toLowerCase()
-    return registrations.filter((r) => {
-      if (regStatusFilter !== "all" && r.status !== regStatusFilter)
-        return false
-      if (!q) return true
-      return (
-        r.brandName.toLowerCase().includes(q) ||
-        r.legalCompanyName.toLowerCase().includes(q) ||
-        r.country.toLowerCase().includes(q) ||
-        r.primaryIndustry.toLowerCase().includes(q) ||
-        r.corporateEmail.toLowerCase().includes(q)
-      )
-    })
-  }, [registrations, regSearch, regStatusFilter])
 
   const filteredKeys = React.useMemo(() => {
     const q = keySearch.trim().toLowerCase()
@@ -310,19 +240,12 @@ export function EnterpriseApiView({
   const currentScheduled = exportsList.filter(
     (e) => e.schedule !== "On-demand"
   ).length
-  const pendingRegistrationsCount = registrations.filter(
-    (r) => r.status === "Pending review"
-  ).length
-
   const metrics: MetricItem[] = [
     {
       id: "ent-accounts",
-      label: "Business accounts",
+      label: "API subscribers",
       value: 84 + accDelta,
-      helper:
-        pendingRegistrationsCount > 0
-          ? `${pendingRegistrationsCount} pending registration${pendingRegistrationsCount === 1 ? "" : "s"}`
-          : "Enterprise, business & trial orgs",
+      helper: "Enterprise, business & trial orgs",
     },
     {
       id: "ent-keys",
@@ -344,81 +267,7 @@ export function EnterpriseApiView({
     },
   ]
 
-  function handleApproveRegistration(reg: BusinessRegistrationRecord) {
-    setRegistrations((prev) =>
-      prev.map((item) =>
-        item.id === reg.id
-          ? {
-              ...item,
-              status: "Approved" as BusinessRegistrationStatus,
-              reviewNote: undefined,
-            }
-          : item
-      )
-    )
-
-    const exists = accounts.some(
-      (a) => a.organization.toLowerCase() === reg.brandName.toLowerCase()
-    )
-    if (!exists) {
-      const nextId = `ACC-${101 + accounts.length}`
-      const newAccount: BusinessAccountRecord = {
-        id: nextId,
-        organization: reg.brandName,
-        industry: reg.primaryIndustry,
-        contactEmail: reg.corporateEmail,
-        planTier: "Business",
-        activeSeats: 1,
-        seatLimit: 50,
-        status: "Active",
-        erpConnector: "None configured",
-        procurementSyncStatus: "Not configured",
-        lastSyncAt: "Not configured",
-        features: {
-          enterpriseSearch: true,
-          complianceReports: true,
-          apiAccess: false,
-          customCatalogViews: false,
-        },
-      }
-      setAccounts((prev) => [newAccount, ...prev])
-    }
-
-    setReviewingRegId(null)
-    toast.success(
-      `Approved ${reg.brandName} and published profile to business accounts`
-    )
-  }
-
-  function handleRejectOrRequestChanges(
-    reg: BusinessRegistrationRecord,
-    decision: "Changes requested" | "Rejected",
-    note: string
-  ) {
-    setRegistrations((prev) =>
-      prev.map((item) =>
-        item.id === reg.id
-          ? {
-              ...item,
-              status: decision,
-              reviewNote:
-                note.trim() ||
-                (decision === "Changes requested"
-                  ? "Please verify company registration details and re-submit."
-                  : "Application did not meet VezaOne verification requirements."),
-            }
-          : item
-      )
-    )
-    setReviewingRegId(null)
-    toast.success(
-      decision === "Changes requested"
-        ? `Requested changes from ${reg.brandName}`
-        : `Rejected registration for ${reg.brandName}`
-    )
-  }
-
-  // Drill-down 1: Business Account Editor
+  // Drill-down 1: API Subscriber Editor
   if (editingAccount) {
     return (
       <BusinessAccountEditor
@@ -430,33 +279,19 @@ export function EnterpriseApiView({
             prev.map((a) => (a.id === updated.id ? updated : a))
           )
           setEditingAccountId(null)
-          toast.success(`Saved account settings for ${updated.organization}`)
+          toast.success(`Saved subscriber settings for ${updated.organization}`)
         }}
         onDelete={(id) => {
           const target = accounts.find((a) => a.id === id)
           setAccounts((prev) => prev.filter((a) => a.id !== id))
           setEditingAccountId(null)
-          if (target) toast.success(`Removed account ${target.organization}`)
+          if (target) toast.success(`Removed API subscriber ${target.organization}`)
         }}
       />
     )
   }
 
-  // Drill-down 2: Registration Review Screen
-  if (reviewingRegistration) {
-    return (
-      <RegistrationReviewDetail
-        registration={reviewingRegistration}
-        onBack={() => setReviewingRegId(null)}
-        onApprove={() => handleApproveRegistration(reviewingRegistration)}
-        onRejectOrRequest={(decision, note) =>
-          handleRejectOrRequestChanges(reviewingRegistration, decision, note)
-        }
-      />
-    )
-  }
-
-  // Drill-down 3: API Key Detail Editor
+  // Drill-down 2: API Key Detail Editor
   if (editingKey) {
     return (
       <ApiKeyDetailEditor
@@ -498,7 +333,7 @@ export function EnterpriseApiView({
 
   const primaryCtaLabel =
     activeTab === "accounts"
-      ? "Add business account"
+      ? "Add API subscriber"
       : activeTab === "api-keys"
         ? "Create API key"
         : activeTab === "exports"
@@ -514,13 +349,22 @@ export function EnterpriseApiView({
   return (
     <div className="flex flex-col gap-6">
       {/* 1. Page Header */}
-      <div>
-        <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
-          Enterprise & API
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Manage enterprise business accounts, incoming business registrations, API credentials, procurement ERP syncs, and scheduled catalog exports.
-        </p>
+      <div className="flex flex-col gap-2">
+        <WorkspaceBreadcrumb items={[{ label: "API Management" }]} />
+        <div>
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="w-1 h-6 shrink-0 rounded-full bg-[var(--accent-yellow)]"
+            />
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              API Management
+            </h1>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Manage API subscribers, API credentials, procurement ERP syncs, and scheduled catalog exports.
+          </p>
+        </div>
       </div>
 
       {/* 2. KPI Strip */}
@@ -532,35 +376,32 @@ export function EnterpriseApiView({
         onValueChange={(v) => setActiveTab(v as EnterpriseTab)}
         className="w-full"
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList className="flex-wrap h-auto">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-[var(--border-subtle)]">
+          <TabsList className="flex-wrap h-auto w-auto border-b-0 -mb-px">
             <TabsTrigger
               value="accounts"
               className="whitespace-nowrap shrink-0"
             >
-              Business accounts ({accounts.length})
-            </TabsTrigger>
-            <TabsTrigger
-              value="registrations"
-              className="whitespace-nowrap shrink-0"
-            >
-              Business registrations ({pendingRegistrationsCount})
+              <span>API subscribers</span>
+              <TabCount count={accounts.length} />
             </TabsTrigger>
             <TabsTrigger
               value="api-keys"
               className="whitespace-nowrap shrink-0"
             >
-              API keys & sync ({apiKeys.length})
+              <span>API keys & sync</span>
+              <TabCount count={apiKeys.length} />
             </TabsTrigger>
             <TabsTrigger value="exports" className="whitespace-nowrap shrink-0">
-              Bulk exports ({exportsList.length})
+              <span>Bulk exports</span>
+              <TabCount count={exportsList.length} />
             </TabsTrigger>
           </TabsList>
 
           {primaryCtaLabel && (
             <Button
               onClick={handlePrimaryCta}
-              className="self-start sm:self-auto whitespace-nowrap shrink-0"
+              className="self-start sm:self-auto mb-2 whitespace-nowrap shrink-0"
             >
               <PlusIcon className="size-4" />
               {primaryCtaLabel}
@@ -568,60 +409,56 @@ export function EnterpriseApiView({
           )}
         </div>
 
-        {/* TAB 1: BUSINESS ACCOUNTS */}
-        <TabsContent value="accounts" className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={accSearch}
-                onChange={(e) => setAccSearch(e.target.value)}
-                placeholder="Search organization, industry, or ERP..."
-                className="pl-9"
-              />
-            </div>
+        {/* TAB 1: API SUBSCRIBERS */}
+        <TabsContent value="accounts" className="mt-4">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={accSearch}
+              onSearchChange={setAccSearch}
+              searchPlaceholder="Search organization, industry, or ERP..."
+              shownCount={filteredAccounts.length}
+              totalCount={accounts.length}
+              hasActiveFilters={Boolean(accSearch.trim()) || accTierFilter !== "all"}
+              onReset={() => {
+                setAccSearch("")
+                setAccTierFilter("all")
+              }}
+              filters={
+                <FilterSelect
+                  label="Plan tier"
+                  value={accTierFilter}
+                  onValueChange={setAccTierFilter}
+                  options={[
+                    { value: "Enterprise", label: "Enterprise" },
+                    { value: "Business", label: "Business" },
+                    { value: "Trial", label: "Trial" },
+                  ]}
+                />
+              }
+            />
+            {filteredAccounts.length === 0 ? (
+              <CardContent className="flex flex-col items-center justify-center py-14 text-center">
+                <p className="font-heading text-base font-medium">
+                  No API subscribers match the selected filters
+                </p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-md">
+                  Clear your search query or plan tier filter to view all subscribers.
+                </p>
+              </CardContent>
+            ) : (
+              <div>
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
+                  <div className="col-span-4">Organization</div>
+                  <div className="col-span-2">Plan tier</div>
+                  <div className="col-span-2">Active seats</div>
+                  <div className="col-span-2">Status & sync</div>
+                  <div className="col-span-2 text-right" />
+                </div>
 
-            <Select value={accTierFilter} onValueChange={setAccTierFilter}>
-              <SelectTrigger className="w-full sm:w-40">
-                <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                <SelectValue placeholder="Plan tier" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All tiers</SelectItem>
-                <SelectItem value="Enterprise">Enterprise</SelectItem>
-                <SelectItem value="Business">Business</SelectItem>
-                <SelectItem value="Trial">Trial</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {(accSearch || accTierFilter !== "all") && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setAccSearch("")
-                  setAccTierFilter("all")
-                }}
-              >
-                <XIcon className="size-3.5" />
-                Reset
-              </Button>
-            )}
-          </div>
-
-          <Card className="shadow-none overflow-hidden">
-            <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
-              <div className="col-span-4">Organization</div>
-              <div className="col-span-2">Plan tier</div>
-              <div className="col-span-2">Active seats</div>
-              <div className="col-span-2">Status & sync</div>
-              <div className="col-span-2 text-right" />
-            </div>
-
-            <div className="divide-y divide-border">
-              {filteredAccounts.map((acc) => {
+                <div className="divide-y divide-border">
+                  {filteredAccounts.map((acc) => {
                 const syncBadge = getDisplaySyncStatus(acc)
+                const logoUrl = resolveBrandLogoUrl(acc.organization)
                 return (
                   <div
                     key={acc.id}
@@ -629,9 +466,20 @@ export function EnterpriseApiView({
                     className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0 lg:col-span-4">
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground">
-                        <Building2Icon className="size-4" />
-                      </div>
+                      {logoUrl ? (
+                        <div className="flex size-9 p-1.5 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white overflow-hidden">
+                          <img
+                            src={logoUrl}
+                            alt={`${acc.organization} logo`}
+                            className="max-h-full max-w-full w-auto h-auto object-contain"
+                            loading="lazy"
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground">
+                          <Building2Icon className="size-4" />
+                        </div>
+                      )}
                       <div className="flex flex-col min-w-0">
                         <span className="text-sm font-medium text-foreground truncate">
                           {acc.organization}
@@ -659,7 +507,7 @@ export function EnterpriseApiView({
                       {acc.activeSeats} / {acc.seatLimit}
                     </div>
 
-                    <div className="hidden lg:flex lg:col-span-2 flex-wrap items-center gap-1.5">
+                    <div className="hidden lg:flex lg:col-span-2 flex-wrap items-center gap-x-3 gap-y-1">
                       <OpsStatusBadge status={acc.status} />
                       <OpsStatusBadge status={syncBadge} />
                     </div>
@@ -680,213 +528,66 @@ export function EnterpriseApiView({
                     </div>
                   </div>
                 )
-              })}
-            </div>
-          </Card>
-        </TabsContent>
-
-        {/* TAB 2: BUSINESS REGISTRATIONS */}
-        <TabsContent value="registrations" className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={regSearch}
-                onChange={(e) => setRegSearch(e.target.value)}
-                placeholder="Search company, country, industry, or email..."
-                className="pl-9"
-              />
-            </div>
-
-            <Select value={regStatusFilter} onValueChange={setRegStatusFilter}>
-              <SelectTrigger className="w-full sm:w-44">
-                <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="Pending review">Pending review</SelectItem>
-                <SelectItem value="Approved">Approved</SelectItem>
-                <SelectItem value="Changes requested">
-                  Changes requested
-                </SelectItem>
-                <SelectItem value="Rejected">Rejected</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {(regSearch || regStatusFilter !== "all") && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setRegSearch("")
-                  setRegStatusFilter("all")
-                }}
-              >
-                <XIcon className="size-3.5" />
-                Reset
-              </Button>
-            )}
-          </div>
-
-          <Card className="shadow-none overflow-hidden">
-            {filteredRegistrations.length === 0 ? (
-              <CardContent className="flex flex-col items-center justify-center py-14 text-center">
-                <p className="font-heading text-base font-medium">
-                  No business registrations match the selected filters
-                </p>
-                <p className="text-sm text-muted-foreground mt-1 max-w-md">
-                  Incoming applications from the public Register your business form will appear here for approval.
-                </p>
-              </CardContent>
-            ) : (
-              <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
-                  <div className="col-span-3">Company / Brand</div>
-                  <div className="col-span-2">Country & industry</div>
-                  <div className="col-span-3">Representative email</div>
-                  <div className="col-span-1">Submitted</div>
-                  <div className="col-span-1">Status</div>
-                  <div className="col-span-2 text-right" />
-                </div>
-
-                <div className="divide-y divide-border">
-                  {filteredRegistrations.map((reg) => (
-                    <div
-                      key={reg.id}
-                      onClick={() => setReviewingRegId(reg.id)}
-                      className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3 min-w-0 lg:col-span-3">
-                        <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 font-mono text-xs font-semibold text-foreground">
-                          {reg.monogram}
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-sm font-medium text-foreground truncate">
-                            {reg.brandName}
-                          </span>
-                          <span className="text-xs text-muted-foreground truncate">
-                            {reg.legalCompanyName}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
-                            <span>{reg.country}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{reg.primaryIndustry}</span>
-                            <OpsStatusBadge status={reg.status} />
-                          </div>
-                          <span className="text-xs font-mono text-muted-foreground truncate mt-0.5 lg:hidden">
-                            {reg.corporateEmail} · {reg.submittedAt}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="hidden lg:flex lg:col-span-2 flex-col min-w-0 text-xs">
-                        <span className="text-sm text-foreground truncate">
-                          {reg.country}
-                        </span>
-                        <span className="text-muted-foreground truncate">
-                          {reg.primaryIndustry}
-                        </span>
-                      </div>
-
-                      <div className="hidden lg:flex lg:col-span-3 flex-col min-w-0">
-                        <span className="font-mono text-xs text-foreground truncate">
-                          {reg.corporateEmail}
-                        </span>
-                        <span className="text-xs text-muted-foreground truncate">
-                          {reg.contactName} · {reg.jobTitle}
-                        </span>
-                      </div>
-
-                      <div className="hidden lg:block lg:col-span-1 text-xs text-muted-foreground tabular-nums">
-                        {reg.submittedAt}
-                      </div>
-
-                      <div className="hidden lg:block lg:col-span-1">
-                        <OpsStatusBadge status={reg.status} />
-                      </div>
-
-                      <div className="lg:col-span-2 flex justify-end">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="w-full sm:w-auto whitespace-nowrap"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setReviewingRegId(reg.id)
-                          }}
-                        >
-                          View details
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+                  })}
                 </div>
               </div>
             )}
           </Card>
         </TabsContent>
 
-        {/* TAB 3: API KEYS & SYNC */}
-        <TabsContent value="api-keys" className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={keySearch}
-                onChange={(e) => setKeySearch(e.target.value)}
-                placeholder="Search key label, account, or prefix..."
-                className="pl-9"
-              />
-            </div>
+        {/* TAB 2: API KEYS & SYNC */}
+        <TabsContent value="api-keys" className="mt-4">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={keySearch}
+              onSearchChange={setKeySearch}
+              searchPlaceholder="Search key label, account, or prefix..."
+              shownCount={filteredKeys.length}
+              totalCount={apiKeys.length}
+              hasActiveFilters={Boolean(keySearch.trim()) || keyStatusFilter !== "all"}
+              onReset={() => {
+                setKeySearch("")
+                setKeyStatusFilter("all")
+              }}
+              filters={
+                <FilterSelect
+                  label="Status"
+                  value={keyStatusFilter}
+                  onValueChange={setKeyStatusFilter}
+                  options={[
+                    { value: "Active", label: "Active" },
+                    { value: "Revoked", label: "Revoked" },
+                  ]}
+                />
+              }
+            />
+            {filteredKeys.length === 0 ? (
+              <CardContent className="flex flex-col items-center justify-center py-14 text-center">
+                <p className="font-heading text-base font-medium">
+                  No API keys match the selected filters
+                </p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-md">
+                  Clear your search query or status filter to see all issued credentials.
+                </p>
+              </CardContent>
+            ) : (
+              <div>
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
+                  <div className="col-span-3">API key & account</div>
+                  <div className="col-span-2">Key prefix</div>
+                  <div className="col-span-2">Rate limit</div>
+                  <div className="col-span-2">Sync health</div>
+                  <div className="col-span-3 text-right" />
+                </div>
 
-            <Select value={keyStatusFilter} onValueChange={setKeyStatusFilter}>
-              <SelectTrigger className="w-full sm:w-40">
-                <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="Active">Active</SelectItem>
-                <SelectItem value="Revoked">Revoked</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {(keySearch || keyStatusFilter !== "all") && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setKeySearch("")
-                  setKeyStatusFilter("all")
-                }}
-              >
-                <XIcon className="size-3.5" />
-                Reset
-              </Button>
-            )}
-          </div>
-
-          <Card className="shadow-none overflow-hidden">
-            <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
-              <div className="col-span-4">API key & account</div>
-              <div className="col-span-2">Key prefix</div>
-              <div className="col-span-2">Rate limit</div>
-              <div className="col-span-2">Sync health</div>
-              <div className="col-span-2 text-right" />
-            </div>
-
-            <div className="divide-y divide-border">
-              {filteredKeys.map((keyItem) => (
+                <div className="divide-y divide-border">
+                  {filteredKeys.map((keyItem) => (
                 <div
                   key={keyItem.id}
                   onClick={() => setEditingKeyId(keyItem.id)}
                   className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
                 >
-                  <div className="flex items-center gap-3 min-w-0 lg:col-span-4">
+                  <div className="flex items-center gap-3 min-w-0 lg:col-span-3">
                     <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground">
                       <KeyRoundIcon className="size-4" />
                     </div>
@@ -898,7 +599,7 @@ export function EnterpriseApiView({
                         {keyItem.accountName} · {keyItem.scope}
                       </span>
                       <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs lg:hidden">
-                        <span className="font-mono text-muted-foreground">
+                        <span className="tabular-nums text-muted-foreground">
                           {keyItem.maskedKey}
                         </span>
                         <OpsStatusBadge status={keyItem.status} />
@@ -907,7 +608,7 @@ export function EnterpriseApiView({
                     </div>
                   </div>
 
-                  <div className="hidden lg:block lg:col-span-2 font-mono text-xs text-muted-foreground">
+                  <div className="hidden lg:block lg:col-span-2 tabular-nums text-xs text-muted-foreground">
                     {keyItem.maskedKey}
                   </div>
 
@@ -915,12 +616,12 @@ export function EnterpriseApiView({
                     {keyItem.rateLimit}
                   </div>
 
-                  <div className="hidden lg:flex lg:col-span-2 items-center gap-1.5">
+                  <div className="hidden lg:flex lg:col-span-2 flex-wrap items-center gap-x-3 gap-y-1">
                     <OpsStatusBadge status={keyItem.status} />
                     <OpsStatusBadge status={keyItem.syncHealth} />
                   </div>
 
-                  <div className="lg:col-span-2 flex items-center justify-end gap-2">
+                  <div className="lg:col-span-3 flex items-center justify-end gap-2">
                     {keyItem.status === "Active" && (
                       <Button
                         type="button"
@@ -956,63 +657,60 @@ export function EnterpriseApiView({
                     </Button>
                   </div>
                 </div>
-              ))}
-            </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </Card>
         </TabsContent>
 
         {/* TAB 4: BULK EXPORTS */}
-        <TabsContent value="exports" className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={expSearch}
-                onChange={(e) => setExpSearch(e.target.value)}
-                placeholder="Search export job or account..."
-                className="pl-9"
-              />
-            </div>
+        <TabsContent value="exports" className="mt-4">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={expSearch}
+              onSearchChange={setExpSearch}
+              searchPlaceholder="Search export job or account..."
+              shownCount={filteredExports.length}
+              totalCount={exportsList.length}
+              hasActiveFilters={Boolean(expSearch.trim()) || expFormatFilter !== "all"}
+              onReset={() => {
+                setExpSearch("")
+                setExpFormatFilter("all")
+              }}
+              filters={
+                <FilterSelect
+                  label="Format"
+                  value={expFormatFilter}
+                  onValueChange={setExpFormatFilter}
+                  options={[
+                    { value: "CSV", label: "CSV" },
+                    { value: "JSON", label: "JSON" },
+                  ]}
+                />
+              }
+            />
+            {filteredExports.length === 0 ? (
+              <CardContent className="flex flex-col items-center justify-center py-14 text-center">
+                <p className="font-heading text-base font-medium">
+                  No bulk exports match the selected filters
+                </p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-md">
+                  Clear your search query or format filter to see all scheduled exports.
+                </p>
+              </CardContent>
+            ) : (
+              <div>
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
+                  <div className="col-span-4">Export job</div>
+                  <div className="col-span-2">Format & type</div>
+                  <div className="col-span-3">Schedule & last run</div>
+                  <div className="col-span-1">Status</div>
+                  <div className="col-span-2 text-right" />
+                </div>
 
-            <Select value={expFormatFilter} onValueChange={setExpFormatFilter}>
-              <SelectTrigger className="w-full sm:w-40">
-                <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                <SelectValue placeholder="Format" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All formats</SelectItem>
-                <SelectItem value="CSV">CSV</SelectItem>
-                <SelectItem value="JSON">JSON</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {(expSearch || expFormatFilter !== "all") && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setExpSearch("")
-                  setExpFormatFilter("all")
-                }}
-              >
-                <XIcon className="size-3.5" />
-                Reset
-              </Button>
-            )}
-          </div>
-
-          <Card className="shadow-none overflow-hidden">
-            <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
-              <div className="col-span-4">Export job</div>
-              <div className="col-span-2">Format & type</div>
-              <div className="col-span-3">Schedule & last run</div>
-              <div className="col-span-1">Status</div>
-              <div className="col-span-2 text-right" />
-            </div>
-
-            <div className="divide-y divide-border">
-              {filteredExports.map((exp) => (
+                <div className="divide-y divide-border">
+                  {filteredExports.map((exp) => (
                 <div
                   key={exp.id}
                   onClick={() => setEditingExportId(exp.id)}
@@ -1033,7 +731,7 @@ export function EnterpriseApiView({
                         </span>
                       </span>
                       <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
-                        <span className="font-mono">{exp.format}</span>
+                        <span className="tabular-nums">{exp.format}</span>
                         <span aria-hidden="true">·</span>
                         <span>{exp.exportType}</span>
                         <OpsStatusBadge status={exp.status} />
@@ -1042,7 +740,7 @@ export function EnterpriseApiView({
                   </div>
 
                   <div className="hidden lg:flex lg:col-span-2 flex-col text-xs">
-                    <span className="font-mono font-medium text-foreground">
+                    <span className="tabular-nums text-sm font-medium text-foreground">
                       {exp.format}
                     </span>
                     <span className="text-muted-foreground">
@@ -1051,7 +749,7 @@ export function EnterpriseApiView({
                   </div>
 
                   <div className="hidden lg:flex lg:col-span-3 flex-col text-xs text-muted-foreground">
-                    <span className="text-foreground">{exp.schedule}</span>
+                    <span className="text-sm text-foreground">{exp.schedule}</span>
                     <span>{exp.lastRunAt}</span>
                   </div>
 
@@ -1074,8 +772,10 @@ export function EnterpriseApiView({
                     </Button>
                   </div>
                 </div>
-              ))}
-            </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </Card>
         </TabsContent>
       </Tabs>
@@ -1084,8 +784,8 @@ export function EnterpriseApiView({
       <RecordDialog<BusinessAccountRecord>
         open={createAccountOpen}
         onOpenChange={setCreateAccountOpen}
-        title="Add business account"
-        description="Provision a new enterprise or business customer account."
+        title="Add API subscriber"
+        description="Provision a new enterprise or business API subscriber."
         fields={newAccountFields}
         initialValues={{
           id: "",
@@ -1106,7 +806,7 @@ export function EnterpriseApiView({
             customCatalogViews: false,
           },
         }}
-        submitLabel="Add account"
+        submitLabel="Add subscriber"
         onSubmit={(values) => {
           const nextId = `ACC-${101 + accounts.length}`
           const created: BusinessAccountRecord = {
@@ -1129,30 +829,14 @@ export function EnterpriseApiView({
           setAccounts((prev) => [created, ...prev])
           setActiveTab("accounts")
           setEditingAccountId(nextId)
-          toast.success(`Added business account "${created.organization}"`)
+          toast.success(`Added API subscriber "${created.organization}"`)
         }}
       />
 
-      <RecordDialog<ApiKeyRecord>
+      <CreateApiKeyDialog
         open={createKeyOpen}
         onOpenChange={setCreateKeyOpen}
-        title="Create API key"
-        description="Issue a scoped API credential for enterprise search or ERP procurement sync."
-        fields={NEW_API_KEY_FIELDS}
-        initialValues={{
-          id: "",
-          label: "",
-          accountName: accounts[0]?.organization ?? "",
-          maskedKey: "",
-          rateLimit: "600 req/min",
-          scope: "Catalog + Compliance",
-          webhookUrl: "",
-          syncHealth: "Healthy",
-          status: "Active",
-          lastUsedAt: "Just created",
-          createdAt: "Today",
-        }}
-        submitLabel="Create key"
+        accounts={accounts}
         onSubmit={(values) => {
           const suffix = Math.random().toString(16).slice(2, 6)
           const nextId = `KEY-${301 + apiKeys.length}`
@@ -1195,10 +879,13 @@ export function EnterpriseApiView({
           const created: BulkExportRecord = {
             ...values,
             id: nextId,
-            schedule: "Weekly · Mon 04:00 UTC",
+            schedule: values.schedule || "Weekly · Mon 04:00 UTC",
             recordCount: 1240,
             status: "Scheduled",
-            lastRunAt: "Scheduled for next window",
+            lastRunAt:
+              values.schedule === "On-demand"
+                ? "Not run yet"
+                : "Scheduled for next window",
           }
           setExportsList((prev) => [created, ...prev])
           setEditingExportId(nextId)
@@ -1251,29 +938,36 @@ function BusinessAccountEditor({
 
   return (
     <form onSubmit={handleSave} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to enterprise & API</span>
-          </Button>
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
-              <span>{draft.id}</span>
-              <span aria-hidden="true">·</span>
-              <span>{draft.planTier}</span>
-              <span aria-hidden="true">·</span>
-              <span>{draft.status}</span>
+          <WorkspaceBreadcrumb
+            items={[
+              { label: "API Management", onClick: onBack },
+              { label: draft.organization || "API subscriber" },
+            ]}
+          />
+          <div className="flex items-center gap-3">
+            {resolveBrandLogoUrl(draft.organization) && (
+              <div className="flex size-11 p-1.5 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white overflow-hidden">
+                <img
+                  src={resolveBrandLogoUrl(draft.organization)}
+                  alt={`${draft.organization} logo`}
+                  className="max-h-full max-w-full w-auto h-auto object-contain"
+                />
+              </div>
+            )}
+            <div>
+              <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+                {draft.organization}
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
+                <span>{draft.id}</span>
+                <span aria-hidden="true">·</span>
+                <span>{draft.planTier}</span>
+                <span aria-hidden="true">·</span>
+                <StatusIndicator status={draft.status} />
+              </div>
             </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {draft.organization}
-            </h1>
           </div>
         </div>
 
@@ -1290,20 +984,20 @@ function BusinessAccountEditor({
                 <span>Delete</span>
               </Button>
             </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Remove business account?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This disables enterprise access and revokes sync jobs for {draft.organization}.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={() => onDelete(draft.id)}>
-                  Remove account
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
+            <ConfirmRemoveContent
+              title="Remove API subscriber?"
+              description={
+                <>
+                  This disables API access and revokes sync jobs for{" "}
+                  <span className="font-semibold text-[#081b49]">
+                    {draft.organization}
+                  </span>
+                  .
+                </>
+              }
+              confirmLabel="Remove subscriber"
+              onConfirm={() => onDelete(draft.id)}
+            />
           </AlertDialog>
 
           <Button type="button" variant="outline" size="sm" onClick={onBack}>
@@ -1317,10 +1011,10 @@ function BusinessAccountEditor({
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="shadow-none lg:col-span-7">
+        <Card className="lg:col-span-7">
           <CardHeader>
             <CardTitle className="font-heading text-base font-semibold">
-              Account overview
+              Subscriber overview
             </CardTitle>
             <CardDescription>
               Subscription tier, seat allocation, primary industry classification, and corporate contact.
@@ -1428,7 +1122,7 @@ function BusinessAccountEditor({
                 />
               </div>
               <div className="flex flex-col gap-2">
-                <Label>Account status</Label>
+                <Label>Subscriber status</Label>
                 <Select
                   value={draft.status}
                   onValueChange={(v) =>
@@ -1453,13 +1147,13 @@ function BusinessAccountEditor({
         </Card>
 
         <div className="flex flex-col gap-6 lg:col-span-5">
-          <Card className="shadow-none">
+          <Card className="border-[#D8E6F5] bg-[#F7FAFE]">
             <CardHeader>
               <CardTitle className="font-heading text-base font-semibold">
                 Enabled features
               </CardTitle>
               <CardDescription>
-                Control module entitlements for this business tenant.
+                Control module entitlements for this API subscriber.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
@@ -1511,7 +1205,7 @@ function BusinessAccountEditor({
             </CardContent>
           </Card>
 
-          <Card className="shadow-none">
+          <Card className="border-[#D8E6F5] bg-[#F7FAFE]">
             <CardHeader>
               <CardTitle className="font-heading text-base font-semibold">
                 Procurement sync
@@ -1531,7 +1225,7 @@ function BusinessAccountEditor({
               </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Last sync</span>
-                <span className="font-mono text-xs text-muted-foreground">
+                <span className="tabular-nums text-xs text-muted-foreground">
                   {draft.lastSyncAt}
                 </span>
               </div>
@@ -1567,345 +1261,7 @@ function BusinessAccountEditor({
   )
 }
 
-/* ==================== SUB-VIEW 2: REGISTRATION REVIEW DETAIL ==================== */
-
-function RegistrationReviewDetail({
-  registration,
-  onBack,
-  onApprove,
-  onRejectOrRequest,
-}: {
-  registration: BusinessRegistrationRecord
-  onBack: () => void
-  onApprove: () => void
-  onRejectOrRequest: (
-    decision: "Changes requested" | "Rejected",
-    note: string
-  ) => void
-}) {
-  const [reviewNote, setReviewNote] = React.useState(
-    registration.reviewNote ?? ""
-  )
-
-  React.useEffect(() => {
-    setReviewNote(registration.reviewNote ?? "")
-  }, [registration])
-
-  const isPending = registration.status === "Pending review"
-
-  return (
-    <div className="flex flex-col gap-6">
-      {/* Header & Actions */}
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to business registrations</span>
-          </Button>
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
-              <span>{registration.id}</span>
-              <span aria-hidden="true">·</span>
-              <span>Submitted {registration.submittedAt}</span>
-              <OpsStatusBadge status={registration.status} />
-            </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {registration.brandName}
-            </h1>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="text-destructive hover:text-destructive whitespace-nowrap"
-              >
-                <XCircleIcon className="size-4" />
-                <span>Request changes / Reject</span>
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  Request changes or reject {registration.brandName}?
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  Choose whether to ask {registration.contactName} for updated company details or decline this registration.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <div className="flex flex-col gap-2 py-1">
-                <Label htmlFor="reg-dialog-note">Reviewer note</Label>
-                <Textarea
-                  id="reg-dialog-note"
-                  rows={3}
-                  value={reviewNote}
-                  onChange={(e) => setReviewNote(e.target.value)}
-                  placeholder="Specify missing registration proof, domain verification issues, or required corrections..."
-                />
-              </div>
-              <AlertDialogFooter className="flex-col gap-2 sm:flex-row">
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  className="bg-muted text-foreground hover:bg-muted/80"
-                  onClick={() =>
-                    onRejectOrRequest("Changes requested", reviewNote)
-                  }
-                >
-                  Request changes
-                </AlertDialogAction>
-                <AlertDialogAction
-                  className="bg-destructive text-white hover:bg-destructive/90"
-                  onClick={() => onRejectOrRequest("Rejected", reviewNote)}
-                >
-                  Reject application
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-
-          <Button
-            type="button"
-            size="sm"
-            disabled={registration.status === "Approved"}
-            onClick={onApprove}
-            className="whitespace-nowrap"
-          >
-            <CheckCircle2Icon className="size-4" />
-            <span>
-              {registration.status === "Approved"
-                ? "Profile published"
-                : "Approve & publish profile"}
-            </span>
-          </Button>
-        </div>
-      </div>
-
-      {/* Two clean cards mirroring the public Register your business form */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Card 1: Company details */}
-        <Card className="shadow-none lg:col-span-7">
-          <CardHeader>
-            <CardTitle className="font-heading text-base font-semibold flex items-center gap-2">
-              <ClipboardCheckIcon className="size-4 text-muted-foreground" />
-              Company details
-            </CardTitle>
-            <CardDescription>
-              Business profile fields submitted via the public Register your business form.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-5">
-            {/* Logo placeholder + brand header */}
-            <div className="flex items-center gap-4 rounded-md border border-dashed bg-muted/25 p-4">
-              <div className="flex size-14 shrink-0 items-center justify-center rounded-md border bg-background font-mono text-sm font-semibold text-foreground">
-                {registration.monogram}
-              </div>
-              <div className="flex flex-col min-w-0">
-                <span className="text-sm font-medium text-foreground">
-                  {registration.brandName}
-                </span>
-                <span className="text-xs text-muted-foreground font-mono truncate">
-                  {registration.logoFileName || "No logo file uploaded"}
-                </span>
-                <span className="text-xs text-muted-foreground mt-0.5">
-                  Submitted brand logo asset
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Manufacturer / Brand name
-                </p>
-                <p className="text-sm font-medium text-foreground mt-0.5">
-                  {registration.brandName}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Legal company name
-                </p>
-                <p className="text-sm font-medium text-foreground mt-0.5">
-                  {registration.legalCompanyName}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Official website
-                </p>
-                <p className="text-sm font-mono text-foreground mt-0.5 flex items-center gap-1.5 break-all">
-                  <GlobeIcon className="size-3.5 text-muted-foreground shrink-0" />
-                  <span>{registration.website}</span>
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Country</p>
-                <p className="text-sm font-medium text-foreground mt-0.5">
-                  {registration.country}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-xs text-muted-foreground">Company email</p>
-                <p className="text-sm font-mono text-foreground mt-0.5 break-all">
-                  {registration.companyEmail}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Primary industry
-                </p>
-                <p className="text-sm font-medium text-foreground mt-0.5">
-                  {registration.primaryIndustry}
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <p className="text-xs text-muted-foreground">
-                Headquarters address
-              </p>
-              <p className="text-sm text-foreground mt-0.5 flex items-start gap-1.5">
-                <MapPinIcon className="size-3.5 text-muted-foreground shrink-0 mt-0.5" />
-                <span>{registration.headquartersAddress}</span>
-              </p>
-            </div>
-
-            <div>
-              <p className="text-xs text-muted-foreground">
-                Company description
-              </p>
-              <p className="text-sm text-foreground mt-1 leading-relaxed">
-                {registration.description}
-              </p>
-            </div>
-
-            <Separator />
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Year established
-                </p>
-                <p className="text-sm font-medium font-mono tabular-nums text-foreground mt-0.5">
-                  {registration.yearEstablished}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Company type</p>
-                <p className="text-sm font-medium text-foreground mt-0.5">
-                  {registration.companyType}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Employee count</p>
-                <p className="text-sm font-medium tabular-nums text-foreground mt-0.5">
-                  {registration.employeeCount}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Company registration number
-                </p>
-                <p className="text-sm font-mono text-foreground mt-0.5 break-all">
-                  {registration.registrationNumber}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Card 2: Representative details + review notes */}
-        <div className="flex flex-col gap-6 lg:col-span-5">
-          <Card className="shadow-none">
-            <CardHeader>
-              <CardTitle className="font-heading text-base font-semibold flex items-center gap-2">
-                <UserIcon className="size-4 text-muted-foreground" />
-                Representative details
-              </CardTitle>
-              <CardDescription>
-                Primary authorized point of contact for account onboarding and verification.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
-                <div>
-                  <p className="text-xs text-muted-foreground">Contact name</p>
-                  <p className="text-sm font-medium text-foreground mt-0.5">
-                    {registration.contactName}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Job title</p>
-                  <p className="text-sm font-medium text-foreground mt-0.5">
-                    {registration.jobTitle}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">
-                    Corporate email
-                  </p>
-                  <p className="text-sm font-mono text-foreground mt-0.5 flex items-center gap-1.5 break-all">
-                    <MailIcon className="size-3.5 text-muted-foreground shrink-0" />
-                    <span>{registration.corporateEmail}</span>
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Phone number</p>
-                  <p className="text-sm font-mono text-foreground mt-0.5 flex items-center gap-1.5">
-                    <PhoneIcon className="size-3.5 text-muted-foreground shrink-0" />
-                    <span>{registration.phoneNumber}</span>
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="shadow-none">
-            <CardHeader>
-              <CardTitle className="font-heading text-base font-semibold">
-                Verification note
-              </CardTitle>
-              <CardDescription>
-                Optional internal or applicant-facing note recorded with your decision.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              <Textarea
-                rows={3}
-                value={reviewNote}
-                onChange={(e) => setReviewNote(e.target.value)}
-                placeholder={
-                  isPending
-                    ? "Add verification notes or requested changes..."
-                    : "No review notes recorded."
-                }
-              />
-              {registration.reviewNote && (
-                <p className="text-xs text-muted-foreground">
-                  Last recorded note: {registration.reviewNote}
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/* ==================== SUB-VIEW 3: API KEY DETAIL EDITOR ==================== */
+/* ==================== SUB-VIEW 2: API KEY DETAIL EDITOR ==================== */
 
 function ApiKeyDetailEditor({
   apiKey,
@@ -1929,29 +1285,25 @@ function ApiKeyDetailEditor({
 
   return (
     <form onSubmit={handleSave} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to enterprise & API</span>
-          </Button>
+          <WorkspaceBreadcrumb
+            items={[
+              { label: "API Management", onClick: onBack },
+              { label: draft.label || "API credential" },
+            ]}
+          />
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              {draft.label}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
               <span>{draft.id}</span>
               <span aria-hidden="true">·</span>
               <span>{draft.maskedKey}</span>
               <span aria-hidden="true">·</span>
-              <span>{draft.status}</span>
+              <StatusIndicator status={draft.status} />
             </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {draft.label}
-            </h1>
           </div>
         </div>
 
@@ -1984,7 +1336,7 @@ function ApiKeyDetailEditor({
         </div>
       </div>
 
-      <Card className="shadow-none max-w-3xl">
+      <Card className="max-w-3xl">
         <CardHeader>
           <CardTitle className="font-heading text-base font-semibold">
             Credential & webhook configuration
@@ -2007,7 +1359,7 @@ function ApiKeyDetailEditor({
             </div>
             <div className="flex flex-col gap-2">
               <Label>Masked credential</Label>
-              <Input value={draft.maskedKey} readOnly className="font-mono" />
+              <Input value={draft.maskedKey} readOnly className="tabular-nums" />
             </div>
           </div>
 
@@ -2086,7 +1438,7 @@ function ApiKeyDetailEditor({
             <Input
               id="key-webhook"
               value={draft.webhookUrl}
-              className="font-mono text-xs"
+              className="tabular-nums text-xs"
               onChange={(e) =>
                 setDraft((prev) => ({ ...prev, webhookUrl: e.target.value }))
               }
@@ -2112,9 +1464,11 @@ function BulkExportDetailEditor({
   onDelete: (id: string) => void
 }) {
   const [draft, setDraft] = React.useState<BulkExportRecord>(exportJob)
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false)
 
   React.useEffect(() => {
     setDraft(exportJob)
+    setDeleteConfirmOpen(false)
   }, [exportJob])
 
   function handleSave(e: React.FormEvent) {
@@ -2123,30 +1477,27 @@ function BulkExportDetailEditor({
   }
 
   return (
+    <>
     <form onSubmit={handleSave} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-            <span>Back to enterprise & API</span>
-          </Button>
+          <WorkspaceBreadcrumb
+            items={[
+              { label: "API Management", onClick: onBack },
+              { label: draft.name || "Export schedule" },
+            ]}
+          />
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              {draft.name}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
               <span>{draft.id}</span>
               <span aria-hidden="true">·</span>
               <span>{draft.format}</span>
               <span aria-hidden="true">·</span>
-              <span>{draft.status}</span>
+              <StatusIndicator status={draft.status} />
             </div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1 text-balance">
-              {draft.name}
-            </h1>
           </div>
         </div>
 
@@ -2171,8 +1522,9 @@ function BulkExportDetailEditor({
             type="button"
             variant="outline"
             size="sm"
+            aria-label={`Delete ${draft.name}`}
             className="text-destructive hover:text-destructive"
-            onClick={() => onDelete(draft.id)}
+            onClick={() => setDeleteConfirmOpen(true)}
           >
             <Trash2Icon className="size-4" />
           </Button>
@@ -2183,7 +1535,7 @@ function BulkExportDetailEditor({
         </div>
       </div>
 
-      <Card className="shadow-none max-w-3xl">
+      <Card className="max-w-3xl">
         <CardHeader>
           <CardTitle className="font-heading text-base font-semibold">
             Export job configuration
@@ -2290,5 +1642,358 @@ function BulkExportDetailEditor({
         </CardContent>
       </Card>
     </form>
+
+    <ConfirmRemoveDialog
+      open={deleteConfirmOpen}
+      onOpenChange={setDeleteConfirmOpen}
+      title="Delete export job?"
+      description={`This will permanently remove the scheduled ${draft.format} export "${draft.name}". Existing downloaded files will not be affected.`}
+      confirmLabel="Delete export job"
+      onConfirm={() => onDelete(draft.id)}
+    />
+    </>
   )
 }
+
+/* ==================== DIALOG: CREATE API KEY ==================== */
+
+const API_SCOPE_HELPERS: Record<ApiKeyRecord["scope"], string> = {
+  "Read-only catalog":
+    "Pulls product titles, SKUs, technical specs, images, and categories.",
+  "Catalog + Compliance":
+    "Includes catalog data plus datasheets, safety certifications, and lifecycle statuses.",
+  "Full Procurement Sync":
+    "Adds automated delta feeds, webhooks, and ERP endpoints (SAP Ariba, Coupa).",
+}
+
+const API_RATE_LIMIT_OPTIONS = [
+  "120 req/min",
+  "300 req/min",
+  "600 req/min",
+  "1,200 req/min",
+] as const
+
+function CreateApiKeyDialog({
+  open,
+  onOpenChange,
+  accounts,
+  onSubmit,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  accounts: BusinessAccountRecord[]
+  onSubmit: (values: {
+    label: string
+    accountName: string
+    scope: ApiKeyRecord["scope"]
+    rateLimit: string
+  }) => void
+}) {
+  const [label, setLabel] = React.useState("")
+  const [selectedAccountId, setSelectedAccountId] = React.useState<string>("")
+  const [accountPickerOpen, setAccountPickerOpen] = React.useState(false)
+  const [accountSearch, setAccountSearch] = React.useState("")
+  const [accountError, setAccountError] = React.useState<string | null>(null)
+  const [scope, setScope] = React.useState<ApiKeyRecord["scope"]>(
+    "Catalog + Compliance"
+  )
+  const [rateLimit, setRateLimit] = React.useState<string>("600 req/min")
+  const searchInputRef = React.useRef<HTMLInputElement>(null)
+
+  React.useEffect(() => {
+    if (open) {
+      setLabel("")
+      setSelectedAccountId("")
+      setAccountPickerOpen(false)
+      setAccountSearch("")
+      setAccountError(null)
+      setScope("Catalog + Compliance")
+      setRateLimit("600 req/min")
+    }
+  }, [open])
+
+  React.useEffect(() => {
+    if (accountPickerOpen) {
+      const id = window.requestAnimationFrame(() => {
+        searchInputRef.current?.focus()
+      })
+      return () => window.cancelAnimationFrame(id)
+    }
+  }, [accountPickerOpen])
+
+  const selectedAccount = React.useMemo(
+    () => accounts.find((a) => a.id === selectedAccountId) ?? null,
+    [accounts, selectedAccountId]
+  )
+
+  const filteredAccounts = React.useMemo(() => {
+    const q = accountSearch.trim().toLowerCase()
+    if (!q) return accounts
+    return accounts.filter(
+      (a) =>
+        a.organization.toLowerCase().includes(q) ||
+        a.id.toLowerCase().includes(q)
+    )
+  }, [accounts, accountSearch])
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    const cleanLabel = label.trim()
+    if (!cleanLabel) {
+      toast.error("Enter a key label")
+      return
+    }
+    if (!selectedAccount) {
+      setAccountError("Select a valid API subscriber before creating the key.")
+      return
+    }
+    onSubmit({
+      label: cleanLabel,
+      accountName: selectedAccount.organization,
+      scope,
+      rateLimit,
+    })
+    onOpenChange(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Create API key</DialogTitle>
+          <DialogDescription>
+            Issue a scoped API credential for enterprise search or ERP procurement sync.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-1">
+          {/* Key label */}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="create-key-label">
+              Key label <span className="text-[#c62828]">*</span>
+            </Label>
+            <Input
+              id="create-key-label"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="e.g., SAP Production Sync"
+              className="shadow-none"
+              autoFocus
+              required
+            />
+          </div>
+
+          {/* Searchable API subscriber combobox */}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="create-key-account">
+              API subscriber <span className="text-[#c62828]">*</span>
+            </Label>
+            <Popover
+              open={accountPickerOpen}
+              onOpenChange={(nextOpen) => {
+                setAccountPickerOpen(nextOpen)
+                if (!nextOpen) setAccountSearch("")
+              }}
+            >
+              <PopoverTrigger asChild>
+                <button
+                  id="create-key-account"
+                  type="button"
+                  role="combobox"
+                  aria-expanded={accountPickerOpen}
+                  aria-haspopup="listbox"
+                  aria-invalid={Boolean(accountError)}
+                  className={`flex h-10 w-full items-center justify-between gap-2 rounded-[var(--radius-field)] border bg-[var(--surface)] px-3 text-left text-sm leading-normal shadow-none outline-none transition-colors cursor-pointer focus-visible:border-[var(--blue)] focus-visible:ring-3 focus-visible:ring-[var(--blue)]/20 ${
+                    accountError
+                      ? "border-destructive ring-2 ring-destructive/15"
+                      : "border-[var(--border-field)] hover:border-[#9ebfe2]"
+                  }`}
+                >
+                  {selectedAccount ? (
+                    <span className="flex items-center gap-1.5 truncate min-w-0">
+                      <span className="font-medium text-[#081b49] truncate">
+                        {selectedAccount.organization}
+                      </span>
+                      <span className="text-slate-400 shrink-0">·</span>
+                      <span className="text-xs text-slate-500 tabular-nums shrink-0">
+                        {selectedAccount.id}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="text-[var(--text-placeholder)] truncate">
+                      Search and select an API subscriber...
+                    </span>
+                  )}
+                  <ChevronsUpDownIcon className="size-4 shrink-0 text-slate-400" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                sideOffset={4}
+                className="w-[var(--radix-popover-trigger-width)] gap-0 overflow-hidden rounded-[var(--radius-field)] border border-[var(--border-field)] bg-white p-0 shadow-[0_8px_24px_rgb(8_27_73_/_10%)]"
+              >
+                <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] px-2.5 py-2">
+                  <SearchIcon className="size-3.5 shrink-0 text-slate-400" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={accountSearch}
+                    onChange={(e) => setAccountSearch(e.target.value)}
+                    placeholder="Filter by subscriber name or ID..."
+                    aria-label="Filter API subscribers"
+                    className="w-full min-w-0 bg-transparent text-xs text-[#081b49] placeholder:text-[var(--text-placeholder)] outline-none"
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.stopPropagation()
+                        setAccountPickerOpen(false)
+                      }
+                    }}
+                  />
+                  {accountSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setAccountSearch("")}
+                      aria-label="Clear filter"
+                      className="inline-flex size-4 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                    >
+                      <XIcon className="size-3" />
+                    </button>
+                  )}
+                </div>
+
+                <div
+                  role="listbox"
+                  aria-label="API subscribers"
+                  className="max-h-56 overflow-y-auto p-1"
+                  onWheel={(e) => e.stopPropagation()}
+                >
+                  {filteredAccounts.length === 0 ? (
+                    <div className="px-3 py-6 text-center text-xs text-slate-500">
+                      No matching API subscribers found
+                    </div>
+                  ) : (
+                    filteredAccounts.map((acc) => {
+                      const isSelected = acc.id === selectedAccountId
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onClick={() => {
+                            setSelectedAccountId(acc.id)
+                            setAccountError(null)
+                            setAccountPickerOpen(false)
+                            setAccountSearch("")
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-small)] px-2.5 py-2 text-left text-xs transition-colors cursor-pointer ${
+                            isSelected
+                              ? "bg-[var(--surface-tint)] text-[#081b49]"
+                              : "text-[#081b49] hover:bg-[var(--surface-tint)]/80"
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5 truncate min-w-0">
+                            <span
+                              className={`truncate ${
+                                isSelected ? "font-semibold" : "font-medium"
+                              }`}
+                            >
+                              {acc.organization}
+                            </span>
+                            <span className="text-slate-400 shrink-0">·</span>
+                            <span className="text-slate-500 tabular-nums shrink-0">
+                              {acc.id}
+                            </span>
+                          </span>
+                          <CheckIcon
+                            className={`size-3.5 shrink-0 text-[#0754ca] ${
+                              isSelected ? "opacity-100" : "opacity-0"
+                            }`}
+                          />
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
+            {accountError && (
+              <p className="text-xs text-[#c62828] mt-0.5">{accountError}</p>
+            )}
+          </div>
+
+          {/* Access scope with dynamic helper text */}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="create-key-scope">
+              Access scope <span className="text-[#c62828]">*</span>
+            </Label>
+            <Select
+              value={scope}
+              onValueChange={(v) => setScope(v as ApiKeyRecord["scope"])}
+            >
+              <SelectTrigger
+                id="create-key-scope"
+                className="w-full min-w-0 shadow-none"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Read-only catalog">
+                  Read-only catalog
+                </SelectItem>
+                <SelectItem value="Catalog + Compliance">
+                  Catalog + Compliance
+                </SelectItem>
+                <SelectItem value="Full Procurement Sync">
+                  Full Procurement Sync
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-slate-500 mt-1">
+              {API_SCOPE_HELPERS[scope]}
+            </p>
+          </div>
+
+          {/* Rate limit with helper text */}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="create-key-rate-limit">
+              Rate limit <span className="text-[#c62828]">*</span>
+            </Label>
+            <Select value={rateLimit} onValueChange={setRateLimit}>
+              <SelectTrigger
+                id="create-key-rate-limit"
+                className="w-full min-w-0 tabular-nums shadow-none"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {API_RATE_LIMIT_OPTIONS.map((opt) => (
+                  <SelectItem key={opt} value={opt} className="tabular-nums">
+                    {opt}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-slate-500 mt-1">
+              Maximum API requests allowed per minute before throttling (HTTP 429).
+            </p>
+          </div>
+
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!selectedAccount}>
+              Create key
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+

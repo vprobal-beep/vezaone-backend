@@ -1,11 +1,5 @@
 import * as React from "react"
-import {
-  MoreHorizontalIcon,
-  PlusIcon,
-  SearchIcon,
-  SlidersHorizontalIcon,
-  XIcon,
-} from "lucide-react"
+import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -17,15 +11,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { TabCount } from "@/components/ui/tabs"
+import {
+  FilterSelect,
+  TableFilterToolbar,
+} from "@/src/vezaone/TableFilterToolbar"
 import {
   Table,
   TableBody,
@@ -62,6 +53,7 @@ interface ResourceTableProps<T extends { id: string }> {
   toolbarExtras?: React.ReactNode
   hasExtraFilters?: boolean
   onResetExtraFilters?: () => void
+  totalRowsCount?: number
   renderMobileRow?: (row: T) => React.ReactNode
 }
 
@@ -86,6 +78,7 @@ export function ResourceTable<T extends { id: string }>({
   toolbarExtras,
   hasExtraFilters = false,
   onResetExtraFilters,
+  totalRowsCount,
   renderMobileRow,
 }: ResourceTableProps<T>) {
   const [search, setSearch] = React.useState("")
@@ -130,85 +123,67 @@ export function ResourceTable<T extends { id: string }>({
   }
 
   const anyFilterActive = Boolean(search) || filterVal !== "all" || hasExtraFilters
+  const displayedTotal = totalRowsCount ?? rows.length
+
+  const hasRightActions =
+    (selectable && selectedIds.length > 0 && Boolean(onBulkAction)) ||
+    Boolean(onCreateClick)
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Toolbar */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative flex-1 max-w-sm">
-            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={searchPlaceholder}
-              className="pl-9"
-              aria-label={searchPlaceholder}
-            />
-          </div>
+      {/* Unified Table Surface with Docked Toolbar */}
+      <Card className="overflow-hidden py-0 gap-0">
+        <TableFilterToolbar
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder={searchPlaceholder}
+          filters={
+            <>
+              {filterOptions && filterOptions.length > 0 && (
+                <FilterSelect
+                  label={filterLabel}
+                  value={filterVal}
+                  onValueChange={setFilterVal}
+                  options={filterOptions}
+                />
+              )}
+              {toolbarExtras}
+            </>
+          }
+          shownCount={effectiveRows.length}
+          totalCount={displayedTotal}
+          hasActiveFilters={anyFilterActive}
+          onReset={resetFilters}
+          rightExtras={
+            hasRightActions ? (
+              <div className="flex items-center gap-2 shrink-0">
+                {selectable && selectedIds.length > 0 && onBulkAction && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      onBulkAction(selectedIds)
+                      setSelectedIds([])
+                    }}
+                    className="h-9 px-3 whitespace-nowrap shrink-0"
+                  >
+                    <span>{bulkActionLabel}</span>
+                    <TabCount count={selectedIds.length} active />
+                  </Button>
+                )}
 
-          {filterOptions && filterOptions.length > 0 && (
-            <Select value={filterVal} onValueChange={setFilterVal}>
-              <SelectTrigger className="w-full sm:w-44">
-                <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                <SelectValue placeholder={filterLabel} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All {filterLabel}</SelectItem>
-                {filterOptions.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-
-          {toolbarExtras}
-
-          {anyFilterActive && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={resetFilters}
-              className="whitespace-nowrap shrink-0"
-            >
-              <XIcon className="size-3.5" />
-              Reset
-            </Button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {selectable && selectedIds.length > 0 && onBulkAction && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                onBulkAction(selectedIds)
-                setSelectedIds([])
-              }}
-              className="whitespace-nowrap shrink-0"
-            >
-              {bulkActionLabel} ({selectedIds.length})
-            </Button>
-          )}
-
-          {onCreateClick && (
-            <Button
-              size="sm"
-              onClick={onCreateClick}
-              className="whitespace-nowrap shrink-0"
-            >
-              <PlusIcon className="size-4" />
-              {createLabel}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Table Surface */}
-      <Card className="shadow-none overflow-hidden">
+                {onCreateClick && (
+                  <Button
+                    onClick={onCreateClick}
+                    className="h-9 px-3 whitespace-nowrap shrink-0"
+                  >
+                    <PlusIcon className="size-4" />
+                    {createLabel}
+                  </Button>
+                )}
+              </div>
+            ) : undefined
+          }
+        />
         {stateMode === "loading" ? (
           <div className="p-4 flex flex-col gap-3">
             {Array.from({ length: 4 }).map((_, idx) => (
@@ -229,13 +204,13 @@ export function ResourceTable<T extends { id: string }>({
         ) : effectiveRows.length === 0 ? (
           <CardContent className="flex flex-col items-center justify-center py-14 text-center">
             <p className="font-heading text-base font-medium">{emptyTitle}</p>
-            <p className="text-sm text-muted-foreground mt-1 max-w-md">
+            <p className="text-xs text-muted-foreground mt-1 max-w-md">
               {emptyDescription}
             </p>
             <div className="flex items-center gap-3 mt-5">
               {anyFilterActive && (
                 <Button variant="outline" onClick={resetFilters}>
-                  Reset Filters
+                  Reset filters
                 </Button>
               )}
               {onCreateClick && (
@@ -246,16 +221,19 @@ export function ResourceTable<T extends { id: string }>({
         ) : (
           <>
             {/* Responsive Stacked List (< lg) — zero horizontal scrolling */}
-            <div className="divide-y divide-border lg:hidden">
+            <div className="divide-y divide-[var(--border-subtle)] lg:hidden">
               {selectable && effectiveRows.length > 0 && (
-                <div className="flex items-center justify-between px-4 py-2.5 bg-muted/30">
-                  <label className="flex items-center gap-2.5 text-xs font-medium text-muted-foreground cursor-pointer">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-[var(--surface-tint)]/80">
+                  <label className="flex items-center gap-2.5 text-xs font-semibold text-[var(--text-secondary)] cursor-pointer">
                     <Checkbox
                       checked={allSelected}
                       onCheckedChange={(checked) => toggleAll(Boolean(checked))}
                       aria-label="Select all rows"
                     />
-                    <span>Select all ({effectiveRows.length})</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>Select all</span>
+                      <TabCount count={effectiveRows.length} />
+                    </span>
                   </label>
                 </div>
               )}
@@ -265,8 +243,10 @@ export function ResourceTable<T extends { id: string }>({
                   <div
                     key={row.id}
                     data-state={isSelected ? "selected" : undefined}
-                    className={`flex items-start gap-3 p-4 transition-colors data-[state=selected]:bg-muted ${
-                      onRowClick ? "cursor-pointer hover:bg-muted/40" : ""
+                    className={`flex items-start gap-3 p-4 transition-colors data-[state=selected]:bg-[var(--surface-hover)] ${
+                      onRowClick
+                        ? "cursor-pointer hover:bg-[var(--surface-hover)]/55"
+                        : ""
                     }`}
                     onClick={() => onRowClick?.(row)}
                   >

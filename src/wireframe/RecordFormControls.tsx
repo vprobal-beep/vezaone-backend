@@ -124,7 +124,7 @@ export function SchemaFieldRenderer({
               <Button
                 type="button"
                 variant="outline"
-                className="justify-start text-left font-normal font-mono text-xs tabular-nums"
+                className="justify-start text-left font-normal text-xs tabular-nums"
               >
                 <CalendarIcon className="size-3.5 text-muted-foreground" />
                 {iso}
@@ -150,7 +150,7 @@ export function SchemaFieldRenderer({
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <Label>{field.label}</Label>
-            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+            <span className="text-xs text-muted-foreground tabular-nums">
               {numVal}
               {field.unit ?? ""}
             </span>
@@ -173,7 +173,7 @@ export function SchemaFieldRenderer({
       return (
         <div className="flex items-center justify-between gap-4">
           <div className="flex flex-col gap-0.5">
-            <Label htmlFor={`field-${field.name}`} className="text-sm font-medium">
+            <Label htmlFor={`field-${field.name}`}>
               {field.label}
             </Label>
             {field.description && (
@@ -282,7 +282,7 @@ export function RecordSheet<T extends Record<string, unknown>>({
       <SheetContent className="sm:max-w-lg flex flex-col p-0">
         <SheetHeader className="px-6 pt-6 pb-4 border-b">
           {subtitle && (
-            <div className="text-xs font-mono text-muted-foreground tabular-nums">
+            <div className="text-xs text-muted-foreground tabular-nums">
               {subtitle}
             </div>
           )}

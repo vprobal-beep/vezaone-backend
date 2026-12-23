@@ -1,45 +1,22 @@
 import * as React from "react"
 import {
-  ActivityIcon,
-  AnchorIcon,
-  Building2Icon,
   ChevronDownIcon,
   ChevronRightIcon,
-  CrossIcon,
-  DropletsIcon,
-  EarIcon,
-  EyeIcon,
-  FlameIcon,
-  FootprintsIcon,
-  HandIcon,
-  HardHatIcon,
-  LayersIcon,
-  PackageIcon,
   PencilIcon,
   PlusIcon,
-  SearchIcon,
-  ShieldIcon,
-  ShirtIcon,
-  SirenIcon,
-  SlidersHorizontalIcon,
   StarIcon,
-  WindIcon,
-  WrenchIcon,
-  XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+  TabCount,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs"
 import {
   MetricStrip,
   RecordDialog,
@@ -64,62 +41,41 @@ import {
   type TaxonomyIndustry,
   type TaxonomyStatus,
 } from "@/src/vezaone/taxonomy-data"
+import { CategoryIcon } from "@/src/vezaone/CategoryIcon"
+import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
+import {
+  FilterSelect,
+  TableFilterToolbar,
+} from "@/src/vezaone/TableFilterToolbar"
 
 type TaxonomyTab = "categories" | "industries" | "templates"
 
-const CATEGORY_ICONS: Record<
-  CategoryIconKey,
-  React.ComponentType<{ className?: string }>
-> = {
-  "hard-hat": HardHatIcon,
-  eye: EyeIcon,
-  wind: WindIcon,
-  hand: HandIcon,
-  anchor: AnchorIcon,
-  ear: EarIcon,
-  footprints: FootprintsIcon,
-  shirt: ShirtIcon,
-  flame: FlameIcon,
-  siren: SirenIcon,
-  layers: LayersIcon,
-  wrench: WrenchIcon,
-  shield: ShieldIcon,
-  building: Building2Icon,
-  cross: CrossIcon,
-  droplets: DropletsIcon,
-  activity: ActivityIcon,
-  package: PackageIcon,
-}
-
 function StatusPill({ status }: { status: TaxonomyStatus }) {
-  if (status === "Active") {
-    return (
-      <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium leading-none text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-400 whitespace-nowrap">
-        Active
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex items-center rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
-      Draft
-    </span>
-  )
+  return <StatusIndicator status={status} />
 }
 
 interface TaxonomyViewProps {
+  categories?: TaxonomyCategory[]
+  setCategories?: React.Dispatch<React.SetStateAction<TaxonomyCategory[]>>
   industries?: TaxonomyIndustry[]
   setIndustries?: React.Dispatch<React.SetStateAction<TaxonomyIndustry[]>>
 }
 
 export function TaxonomyView({
+  categories: controlledCategories,
+  setCategories: controlledSetCategories,
   industries: controlledIndustries,
   setIndustries: controlledSetIndustries,
 }: TaxonomyViewProps = {}) {
   const [activeTab, setActiveTab] = React.useState<TaxonomyTab>("categories")
 
-  const [categories, setCategories] = React.useState<TaxonomyCategory[]>(
-    INITIAL_TAXONOMY_CATEGORIES
-  )
+  const [internalCategories, setInternalCategories] = React.useState<
+    TaxonomyCategory[]
+  >(INITIAL_TAXONOMY_CATEGORIES)
+  const categories = controlledCategories ?? internalCategories
+  const setCategories = controlledSetCategories ?? setInternalCategories
+
   const [internalIndustries, setInternalIndustries] = React.useState<
     TaxonomyIndustry[]
   >(INITIAL_TAXONOMY_INDUSTRIES)
@@ -418,13 +374,22 @@ export function TaxonomyView({
   return (
     <div className="flex flex-col gap-6">
       {/* 1. Page Header */}
-      <div>
-        <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
-          Taxonomy
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Manage PPE product categories, industry classifications, and standardized specification templates.
-        </p>
+      <div className="flex flex-col gap-2">
+        <WorkspaceBreadcrumb items={[{ label: "Taxonomy" }]} />
+        <div>
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="w-1 h-6 shrink-0 rounded-full bg-[var(--accent-yellow)]"
+            />
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              Taxonomy
+            </h1>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Manage PPE product categories, industry classifications, and standardized specification templates.
+          </p>
+        </div>
       </div>
 
       {/* 2. KPI Strip (4 compact cards) */}
@@ -436,22 +401,25 @@ export function TaxonomyView({
         onValueChange={(v) => setActiveTab(v as TaxonomyTab)}
         className="w-full"
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList className="flex-wrap h-auto">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-[var(--border-subtle)]">
+          <TabsList className="flex-wrap h-auto w-auto border-b-0 -mb-px">
             <TabsTrigger value="categories" className="whitespace-nowrap shrink-0">
-              Categories ({totalCategories})
+              <span>Categories</span>
+              <TabCount count={totalCategories} />
             </TabsTrigger>
             <TabsTrigger value="industries" className="whitespace-nowrap shrink-0">
-              Industries ({industries.length})
+              <span>Industries</span>
+              <TabCount count={industries.length} />
             </TabsTrigger>
             <TabsTrigger value="templates" className="whitespace-nowrap shrink-0">
-              Spec templates ({totalTemplates})
+              <span>Spec templates</span>
+              <TabCount count={totalTemplates} />
             </TabsTrigger>
           </TabsList>
 
           <Button
             onClick={handlePrimaryCta}
-            className="self-start sm:self-auto whitespace-nowrap shrink-0"
+            className="self-start sm:self-auto mb-2 whitespace-nowrap shrink-0"
           >
             <PlusIcon className="size-4" />
             {primaryCtaLabel}
@@ -459,79 +427,61 @@ export function TaxonomyView({
         </div>
 
         {/* ================= TAB 1: CATEGORIES ================= */}
-        <TabsContent value="categories" className="mt-4 flex flex-col gap-3">
-          {/* Filter / Search Bar */}
-          <div className="flex flex-col gap-2 md:flex-row md:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={catSearch}
-                onChange={(e) => setCatSearch(e.target.value)}
-                placeholder="Search by category or subcategory name..."
-                className="pl-9"
-                aria-label="Search by category or subcategory name"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Select
-                value={catStatusFilter}
-                onValueChange={setCatStatusFilter}
-              >
-                <SelectTrigger className="w-full sm:w-40">
-                  <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  <SelectItem value="Active">Active</SelectItem>
-                  <SelectItem value="Draft">Draft</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Button
-                type="button"
-                variant={catFeaturedOnly ? "default" : "outline"}
-                size="sm"
-                onClick={() => setCatFeaturedOnly((prev) => !prev)}
-                aria-pressed={catFeaturedOnly}
-                className="h-9 whitespace-nowrap shrink-0"
-              >
-                <StarIcon
-                  className={`size-3.5 ${
-                    catFeaturedOnly ? "fill-current" : ""
-                  }`}
-                />
-                Featured on homepage
-              </Button>
-
-              {hasCategoryFilters && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setCatSearch("")
-                    setCatStatusFilter("all")
-                    setCatFeaturedOnly(false)
-                  }}
-                  className="whitespace-nowrap shrink-0"
-                >
-                  <XIcon className="size-3.5" />
-                  Reset
-                </Button>
-              )}
-            </div>
-          </div>
-
+        <TabsContent value="categories" className="mt-4">
           {/* Expandable Parent-Child List */}
-          <Card className="shadow-none overflow-hidden">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={catSearch}
+              onSearchChange={setCatSearch}
+              searchPlaceholder="Search by category or subcategory name..."
+              shownCount={filteredCategories.length}
+              totalCount={categories.length}
+              hasActiveFilters={hasCategoryFilters}
+              onReset={() => {
+                setCatSearch("")
+                setCatStatusFilter("all")
+                setCatFeaturedOnly(false)
+              }}
+              filters={
+                <>
+                  <FilterSelect
+                    label="Status"
+                    value={catStatusFilter}
+                    onValueChange={setCatStatusFilter}
+                    options={[
+                      { value: "Active", label: "Active" },
+                      { value: "Draft", label: "Draft" },
+                    ]}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => setCatFeaturedOnly((prev) => !prev)}
+                    aria-pressed={catFeaturedOnly}
+                    className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-[var(--radius-field)] border px-3 text-xs font-medium leading-normal whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      catFeaturedOnly
+                        ? "border-blue-200 bg-blue-50/70 text-blue-700 hover:border-blue-300"
+                        : "border-[var(--border-field)] bg-white text-[var(--text-primary)] hover:border-[#b5cde8]"
+                    }`}
+                  >
+                    <StarIcon
+                      className={`size-3.5 ${
+                        catFeaturedOnly
+                          ? "fill-current text-blue-600"
+                          : "text-slate-400"
+                      }`}
+                    />
+                    <span>Featured on homepage</span>
+                  </button>
+                </>
+              }
+            />
             {filteredCategories.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No categories match the current filter
                 </p>
-                <p className="text-sm text-muted-foreground mt-1 max-w-md">
+                <p className="text-xs text-muted-foreground mt-1 max-w-md">
                   Clear your search query, status filter, or homepage toggle—or add a new PPE category.
                 </p>
                 <div className="flex items-center gap-3 mt-5">
@@ -555,8 +505,8 @@ export function TaxonomyView({
             ) : (
               <div>
                 {/* Desktop Column Header */}
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
-                  <div className="col-span-5 pl-8">Category</div>
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
+                  <div className="col-span-5 pl-10">Category</div>
                   <div className="col-span-2">Subcategories</div>
                   <div className="col-span-2">Linked products</div>
                   <div className="col-span-1">Status</div>
@@ -565,7 +515,6 @@ export function TaxonomyView({
 
                 <div className="divide-y divide-border">
                   {filteredCategories.map((cat) => {
-                    const Icon = CATEGORY_ICONS[cat.iconKey] ?? PackageIcon
                     const q = catSearch.trim().toLowerCase()
                     const childMatchesSearch =
                       Boolean(q) &&
@@ -597,8 +546,11 @@ export function TaxonomyView({
                               )}
                             </Button>
 
-                            <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground">
-                              <Icon className="size-4" />
+                            <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-[#d6e4f7] bg-[#f4f8fe]">
+                              <CategoryIcon
+                                iconKey={cat.iconKey}
+                                className="size-5"
+                              />
                             </div>
 
                             <div className="flex flex-col min-w-0">
@@ -611,7 +563,7 @@ export function TaxonomyView({
                                   {cat.name}
                                 </button>
                                 {cat.featured && (
-                                  <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap">
+                                  <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[11px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
                                     Featured
                                   </span>
                                 )}
@@ -680,7 +632,7 @@ export function TaxonomyView({
                                     <span className="text-sm text-foreground">
                                       {sub.name}
                                     </span>
-                                    <span className="text-[11px] font-mono text-muted-foreground truncate">
+                                    <span className="text-[11px] tabular-nums text-muted-foreground truncate">
                                       /{cat.slug}/{sub.slug}
                                     </span>
                                   </div>
@@ -693,7 +645,7 @@ export function TaxonomyView({
                                       type="button"
                                       variant="ghost"
                                       size="sm"
-                                      className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground whitespace-nowrap"
+                                      className="h-7 px-2 text-xs leading-none text-muted-foreground hover:text-foreground whitespace-nowrap"
                                       onClick={(e) => {
                                         e.stopPropagation()
                                         setFocusSubcategoryId(sub.id)
@@ -719,57 +671,38 @@ export function TaxonomyView({
         </TabsContent>
 
         {/* ================= TAB 2: INDUSTRIES ================= */}
-        <TabsContent value="industries" className="mt-4 flex flex-col gap-3">
-          {/* Filter / Search Bar */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={indSearch}
-                onChange={(e) => setIndSearch(e.target.value)}
-                placeholder="Search industries..."
-                className="pl-9"
-                aria-label="Search industries"
-              />
-            </div>
-
-            <Select value={indStatusFilter} onValueChange={setIndStatusFilter}>
-              <SelectTrigger className="w-full sm:w-40">
-                <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="Active">Active</SelectItem>
-                <SelectItem value="Draft">Draft</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {hasIndustryFilters && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setIndSearch("")
-                  setIndStatusFilter("all")
-                }}
-                className="whitespace-nowrap shrink-0"
-              >
-                <XIcon className="size-3.5" />
-                Reset
-              </Button>
-            )}
-          </div>
-
+        <TabsContent value="industries" className="mt-4">
           {/* Industries List */}
-          <Card className="shadow-none overflow-hidden">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={indSearch}
+              onSearchChange={setIndSearch}
+              searchPlaceholder="Search industries..."
+              shownCount={filteredIndustries.length}
+              totalCount={industries.length}
+              hasActiveFilters={hasIndustryFilters}
+              onReset={() => {
+                setIndSearch("")
+                setIndStatusFilter("all")
+              }}
+              filters={
+                <FilterSelect
+                  label="Status"
+                  value={indStatusFilter}
+                  onValueChange={setIndStatusFilter}
+                  options={[
+                    { value: "Active", label: "Active" },
+                    { value: "Draft", label: "Draft" },
+                  ]}
+                />
+              }
+            />
             {filteredIndustries.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No industries match the current filter
                 </p>
-                <p className="text-sm text-muted-foreground mt-1 max-w-md">
+                <p className="text-xs text-muted-foreground mt-1 max-w-md">
                   Clear your search query or status filter—or add a new industry profile.
                 </p>
                 <div className="flex items-center gap-3 mt-5">
@@ -791,7 +724,7 @@ export function TaxonomyView({
               </CardContent>
             ) : (
               <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
                   <div className="col-span-5">Industry</div>
                   <div className="col-span-2">Mapped categories</div>
                   <div className="col-span-2">Linked products</div>
@@ -860,63 +793,38 @@ export function TaxonomyView({
         </TabsContent>
 
         {/* ================= TAB 3: SPEC TEMPLATES ================= */}
-        <TabsContent value="templates" className="mt-4 flex flex-col gap-3">
-          {/* Filter / Search Bar */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1 max-w-sm">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={tplSearch}
-                onChange={(e) => setTplSearch(e.target.value)}
-                placeholder="Search template name, category, or standard..."
-                className="pl-9"
-                aria-label="Search spec templates"
-              />
-            </div>
-
-            <Select
-              value={tplStandardFilter}
-              onValueChange={setTplStandardFilter}
-            >
-              <SelectTrigger className="w-full sm:w-44">
-                <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                <SelectValue placeholder="All standards" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All standards</SelectItem>
-                {CERTIFICATION_STANDARDS.map((std) => (
-                  <SelectItem key={std} value={std}>
-                    {std}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {hasTemplateFilters && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setTplSearch("")
-                  setTplStandardFilter("all")
-                }}
-                className="whitespace-nowrap shrink-0"
-              >
-                <XIcon className="size-3.5" />
-                Reset
-              </Button>
-            )}
-          </div>
-
+        <TabsContent value="templates" className="mt-4">
           {/* Spec Templates List */}
-          <Card className="shadow-none overflow-hidden">
+          <Card className="overflow-hidden py-0 gap-0">
+            <TableFilterToolbar
+              search={tplSearch}
+              onSearchChange={setTplSearch}
+              searchPlaceholder="Search template name, category, or standard..."
+              shownCount={filteredTemplates.length}
+              totalCount={templates.length}
+              hasActiveFilters={hasTemplateFilters}
+              onReset={() => {
+                setTplSearch("")
+                setTplStandardFilter("all")
+              }}
+              filters={
+                <FilterSelect
+                  label="Standards"
+                  value={tplStandardFilter}
+                  onValueChange={setTplStandardFilter}
+                  options={CERTIFICATION_STANDARDS.map((std) => ({
+                    value: std,
+                    label: std,
+                  }))}
+                />
+              }
+            />
             {filteredTemplates.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No spec templates match the current filter
                 </p>
-                <p className="text-sm text-muted-foreground mt-1 max-w-md">
+                <p className="text-xs text-muted-foreground mt-1 max-w-md">
                   Clear your search query or certification filter—or create a new specification template.
                 </p>
                 <div className="flex items-center gap-3 mt-5">
@@ -938,7 +846,7 @@ export function TaxonomyView({
               </CardContent>
             ) : (
               <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b px-4 py-2.5 text-xs font-medium text-muted-foreground">
+                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
                   <div className="col-span-3">Template name</div>
                   <div className="col-span-2">Assigned category</div>
                   <div className="col-span-1">Fields</div>
@@ -981,7 +889,7 @@ export function TaxonomyView({
                             {displayStandards.map((std) => (
                               <span
                                 key={std}
-                                className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap"
+                                className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 tabular-nums text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap"
                               >
                                 {std}
                               </span>
@@ -1001,7 +909,7 @@ export function TaxonomyView({
                           {displayStandards.map((std) => (
                             <span
                               key={std}
-                              className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap"
+                              className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 tabular-nums text-[11px] font-medium leading-none text-muted-foreground whitespace-nowrap"
                             >
                               {std}
                             </span>
