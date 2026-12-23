@@ -173,7 +173,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     id: "governance",
-    label: "Access & Governance",
+    label: "Users & Roles",
     group: "Administration",
     icon: ShieldCheckIcon,
   },

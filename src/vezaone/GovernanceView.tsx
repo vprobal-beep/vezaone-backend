@@ -97,7 +97,7 @@ const MODULE_LABELS: {
   { key: "manufacturers", label: "OEMs" },
   { key: "documents", label: "Documents & Training" },
   { key: "enterprise", label: "API Management" },
-  { key: "governance", label: "Access & Governance" },
+  { key: "governance", label: "Users & Roles" },
 ]
 
 const PERMISSION_LEVELS: PermissionLevel[] = [
@@ -212,8 +212,6 @@ export function GovernanceView({
   // Filters
   const [userSearch, setUserSearch] = React.useState("")
   const [userRoleFilter, setUserRoleFilter] = React.useState<string>("all")
-  const [userManufacturerFilter, setUserManufacturerFilter] =
-    React.useState<string>("all")
 
   const [auditSearch, setAuditSearch] = React.useState("")
   const [auditCategoryFilter, setAuditCategoryFilter] =
@@ -223,11 +221,28 @@ export function GovernanceView({
   const [inviteOpen, setInviteOpen] = React.useState(false)
   const [createRoleOpen, setCreateRoleOpen] = React.useState(false)
 
-  // Dynamic Invite User fields synced with all active roles (built-in + custom)
+  // Dynamic role lists: internal (non-OEM) roles for the Users tab
   const roleNames = React.useMemo(() => roles.map((r) => r.role), [roles])
+  const internalRoles = React.useMemo(
+    () => roles.filter((r) => r.roleGroup !== "oem"),
+    [roles]
+  )
+  const internalRoleNames = React.useMemo(
+    () => internalRoles.map((r) => r.role),
+    [internalRoles]
+  )
+  const oemRoleNames = React.useMemo(
+    () =>
+      new Set(roles.filter((r) => r.roleGroup === "oem").map((r) => r.role)),
+    [roles]
+  )
+  const internalUsers = React.useMemo(
+    () => users.filter((u) => !oemRoleNames.has(u.role)),
+    [users, oemRoleNames]
+  )
   const newUserFields = React.useMemo(
-    () => buildNewUserFields(roleNames),
-    [roleNames]
+    () => buildNewUserFields(internalRoleNames, false),
+    [internalRoleNames]
   )
 
   // Unconditional drill-down lookups (Rules of Hooks safe)
@@ -248,39 +263,18 @@ export function GovernanceView({
     [standards, editingStandardId]
   )
 
-  const userManufacturerOptions = React.useMemo(() => {
-    const unique = new Set<string>()
-    for (const mfr of manufacturers) {
-      if (mfr.name.trim()) unique.add(mfr.name.trim())
-    }
-    for (const u of users) {
-      const scope = u.scopedManufacturer.trim()
-      if (scope && scope.toLowerCase() !== "all oems") {
-        unique.add(scope)
-      }
-    }
-    return Array.from(unique).sort((a, b) =>
-      a.localeCompare(b, undefined, { sensitivity: "base" })
-    )
-  }, [manufacturers, users])
-
   const filteredUsers = React.useMemo(() => {
     const q = userSearch.trim().toLowerCase()
-    return users.filter((u) => {
+    return internalUsers.filter((u) => {
       if (userRoleFilter !== "all" && u.role !== userRoleFilter) return false
-      if (
-        userManufacturerFilter !== "all" &&
-        u.scopedManufacturer !== userManufacturerFilter
-      )
-        return false
       if (!q) return true
       return (
         u.name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
-        u.scopedManufacturer.toLowerCase().includes(q)
+        u.role.toLowerCase().includes(q)
       )
     })
-  }, [users, userSearch, userRoleFilter, userManufacturerFilter])
+  }, [internalUsers, userSearch, userRoleFilter])
 
   const filteredAudit = React.useMemo(() => {
     const q = auditSearch.trim().toLowerCase()
@@ -581,7 +575,7 @@ export function GovernanceView({
     <div className="flex flex-col gap-6">
       {/* 1. Page Header */}
       <div className="flex flex-col gap-2">
-        <WorkspaceBreadcrumb items={[{ label: "Access & Governance" }]} />
+        <WorkspaceBreadcrumb items={[{ label: "Users & Roles" }]} />
         <div>
           <div className="flex items-center gap-3">
             <span
@@ -589,7 +583,7 @@ export function GovernanceView({
               className="w-1 h-6 shrink-0 rounded-full bg-[var(--accent-yellow)]"
             />
             <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
-              Access & Governance
+              Users & Roles
             </h1>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
@@ -610,11 +604,11 @@ export function GovernanceView({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-[var(--border-subtle)]">
           <TabsList className="flex-wrap h-auto w-auto border-b-0 -mb-px">
             <TabsTrigger value="users" className="whitespace-nowrap shrink-0">
-              <span>Admin & OEM users</span>
-              <TabCount count={users.length} />
+              <span>Users</span>
+              <TabCount count={internalUsers.length} />
             </TabsTrigger>
             <TabsTrigger value="roles" className="whitespace-nowrap shrink-0">
-              <span>Role permissions</span>
+              <span>Roles & Permissions</span>
               <TabCount count={roles.length} />
             </TabsTrigger>
             <TabsTrigger value="audit" className="whitespace-nowrap shrink-0">
@@ -641,46 +635,32 @@ export function GovernanceView({
           )}
         </div>
 
-        {/* TAB 1: ADMIN & OEM USERS */}
+        {/* TAB 1: USERS */}
         <TabsContent value="users" className="mt-4">
           <Card className="overflow-hidden py-0 gap-0">
             <TableFilterToolbar
               search={userSearch}
               onSearchChange={setUserSearch}
-              searchPlaceholder="Search name, email, or OEM..."
+              searchPlaceholder="Search name or email..."
               shownCount={filteredUsers.length}
-              totalCount={users.length}
+              totalCount={internalUsers.length}
               hasActiveFilters={
-                Boolean(userSearch.trim()) ||
-                userRoleFilter !== "all" ||
-                userManufacturerFilter !== "all"
+                Boolean(userSearch.trim()) || userRoleFilter !== "all"
               }
               onReset={() => {
                 setUserSearch("")
                 setUserRoleFilter("all")
-                setUserManufacturerFilter("all")
               }}
               filters={
-                <>
-                  <FilterSelect
-                    label="Role"
-                    value={userRoleFilter}
-                    onValueChange={setUserRoleFilter}
-                    options={roles.map((r) => ({
-                      value: r.role,
-                      label: r.role,
-                    }))}
-                  />
-                  <FilterSelect
-                    label="OEM"
-                    value={userManufacturerFilter}
-                    onValueChange={setUserManufacturerFilter}
-                    options={userManufacturerOptions.map((mfr) => ({
-                      value: mfr,
-                      label: mfr,
-                    }))}
-                  />
-                </>
+                <FilterSelect
+                  label="Role"
+                  value={userRoleFilter}
+                  onValueChange={setUserRoleFilter}
+                  options={internalRoles.map((r) => ({
+                    value: r.role,
+                    label: r.role,
+                  }))}
+                />
               }
             />
             {filteredUsers.length === 0 ? (
@@ -689,15 +669,15 @@ export function GovernanceView({
                   No users match the selected filters
                 </p>
                 <p className="text-xs text-muted-foreground mt-1 max-w-md">
-                  Clear your search query or role filter to view all portal accounts.
+                  Clear your search query or role filter to view all users.
                 </p>
               </CardContent>
             ) : (
               <div>
                 <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
                   <div className="col-span-4">User</div>
-                  <div className="col-span-2">Role</div>
-                  <div className="col-span-3">OEM scope</div>
+                  <div className="col-span-3">Role</div>
+                  <div className="col-span-2">Last active</div>
                   <div className="col-span-1">Status</div>
                   <div className="col-span-2 text-right" />
                 </div>
@@ -723,21 +703,18 @@ export function GovernanceView({
                       <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
                         <span>{user.role}</span>
                         <span aria-hidden="true">·</span>
-                        <span>{user.scopedManufacturer}</span>
+                        <span>{user.lastActive}</span>
                         <GovStatusBadge status={user.status} />
                       </div>
                     </div>
                   </div>
 
-                  <div className="hidden lg:block lg:col-span-2 text-sm text-foreground">
+                  <div className="hidden lg:block lg:col-span-3 text-sm text-foreground">
                     {user.role}
                   </div>
 
-                  <div className="hidden lg:flex lg:col-span-3 flex-col text-xs text-muted-foreground">
-                    <span className="text-sm text-foreground">
-                      {user.scopedManufacturer}
-                    </span>
-                    <span>Last active: {user.lastActive}</span>
+                  <div className="hidden lg:block lg:col-span-2 text-xs text-muted-foreground tabular-nums">
+                    {user.lastActive}
                   </div>
 
                   <div className="hidden lg:block lg:col-span-1">
@@ -1167,19 +1144,19 @@ export function GovernanceView({
         onCreate={handleCreateCustomRole}
       />
 
-      {/* Invite User Dialog (dynamically populated with all built-in + custom roles) */}
+      {/* Invite User Dialog (dynamically populated with internal backend roles) */}
       <RecordDialog<GovernanceUserRecord>
         open={inviteOpen}
         onOpenChange={setInviteOpen}
-        title="Invite admin or OEM user"
-        description="Grant role-based portal access to an internal specialist or OEM partner."
+        title="Invite user"
+        description="Grant role-based access to an internal VezaOne team member."
         fields={newUserFields}
         initialValues={{
           id: "",
           name: "",
           email: "",
-          role: roles[0]?.role ?? "OEM Partner",
-          scopedManufacturer: manufacturers[0]?.name ?? "All OEMs",
+          role: internalRoles[0]?.role ?? "Content Editor",
+          scopedManufacturer: "All OEMs",
           status: "Invited",
           lastActive: "Invite pending",
         }}
@@ -1477,7 +1454,7 @@ function GovernanceUserEditor({
         <div className="flex flex-col gap-2">
           <WorkspaceBreadcrumb
             items={[
-              { label: "Access & Governance", onClick: onBack },
+              { label: "Users & Roles", onClick: onBack },
               { label: draft.name || "Admin account" },
             ]}
           />
@@ -1700,7 +1677,7 @@ function RolePermissionsEditor({
         <div className="flex flex-col gap-2">
           <WorkspaceBreadcrumb
             items={[
-              { label: "Access & Governance", onClick: onBack },
+              { label: "Users & Roles", onClick: onBack },
               { label: `${draft.role} permissions` },
             ]}
           />
@@ -1917,7 +1894,7 @@ function AuditEventInspector({
       <div className="flex flex-col gap-2">
         <WorkspaceBreadcrumb
           items={[
-            { label: "Access & Governance", onClick: onBack },
+            { label: "Users & Roles", onClick: onBack },
             { label: event.action },
           ]}
         />
@@ -2016,7 +1993,7 @@ function VerificationStandardEditor({
         <div className="flex flex-col gap-2">
           <WorkspaceBreadcrumb
             items={[
-              { label: "Access & Governance", onClick: onBack },
+              { label: "Users & Roles", onClick: onBack },
               { label: draft.code || "Compliance standard" },
             ]}
           />

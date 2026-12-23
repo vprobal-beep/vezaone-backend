@@ -409,8 +409,11 @@ export const INITIAL_LEGAL_LINKS: LegalDocLinkRecord[] = [
   },
 ]
 
-export function buildNewUserFields(availableRoles: string[]): FieldConfig[] {
-  return [
+export function buildNewUserFields(
+  availableRoles: string[],
+  includeOemScope = true
+): FieldConfig[] {
+  const fields: FieldConfig[] = [
     {
       name: "name",
       label: "Full name",
@@ -432,11 +435,16 @@ export function buildNewUserFields(availableRoles: string[]): FieldConfig[] {
       options: availableRoles.map((r) => ({ label: r, value: r })),
       required: true,
     },
-    {
+  ]
+
+  if (includeOemScope) {
+    fields.push({
       name: "scopedManufacturer",
       label: "OEM scope (for brand-scoped roles)",
       type: "text",
       placeholder: "e.g., 3M or All OEMs",
-    },
-  ]
+    })
+  }
+
+  return fields
 }
