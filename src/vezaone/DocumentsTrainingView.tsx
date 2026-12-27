@@ -81,14 +81,34 @@ import { ConfirmRemoveContent } from "@/src/vezaone/ConfirmRemoveDialog"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
 import { TabDescription } from "@/src/vezaone/TabDescription"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
+import { cn } from "@/lib/utils"
 import {
-  FilterSelect,
-  TableFilterToolbar,
-} from "@/src/vezaone/TableFilterToolbar"
+  DEFAULT_TABLE_USER_KEY,
+  type FilterFieldConfig,
+  type TableColumnDef,
+  type TableGroupingOption,
+  type TablePreferencesState,
+} from "@/src/vezaone/configurable-table"
+import {
+  ConfigurableGroupHeader,
+  ConfigurableGroupStrip,
+  ConfigurableTableToolbar,
+} from "@/src/vezaone/ConfigurableTableToolbar"
+import { useConfigurableTableState } from "@/src/vezaone/useConfigurableTable"
 import { getCategoryIconPathByName } from "@/src/vezaone/CategoryIcon"
 import type { TaxonomyCategory } from "@/src/vezaone/taxonomy-data"
 
 export type DocumentsTab = "documents" | "training-links"
+
+const DOCS_TABLE_ID = "documents-technical"
+const TRAINING_LINKS_TABLE_ID = "documents-training-links"
+
+interface TrainingLinkRow extends TrainingLinkRecord {
+  placementValues: string[]
+  placementLabel: string
+  primaryCategory: string
+  linkedSkuCount: number
+}
 
 interface DocumentsTrainingViewProps {
   products: VezaOneProduct[]
@@ -98,6 +118,7 @@ interface DocumentsTrainingViewProps {
   initialTab?: DocumentsTab | null
   onClearInitialTab?: () => void
   onOpenProduct?: (productId: string) => void
+  currentUserKey?: string
 }
 
 function DocStatusBadge({ status }: { status: string }) {
@@ -197,6 +218,7 @@ export function DocumentsTrainingView({
   initialTab,
   onClearInitialTab,
   onOpenProduct,
+  currentUserKey = DEFAULT_TABLE_USER_KEY,
 }: DocumentsTrainingViewProps) {
   const [activeTab, setActiveTab] = React.useState<DocumentsTab>(
     initialTab ?? "documents"
@@ -233,18 +255,6 @@ export function DocumentsTrainingView({
     }
   }, [initialTab, onClearInitialTab])
 
-  // Filters
-  const [docSearch, setDocSearch] = React.useState("")
-  const [docManufacturerFilter, setDocManufacturerFilter] =
-    React.useState<string>("all")
-  const [docTypeFilter, setDocTypeFilter] = React.useState<string>("all")
-  const [docStatusFilter, setDocStatusFilter] = React.useState<string>("all")
-
-  const [linkSearch, setLinkSearch] = React.useState("")
-  const [linkStatusFilter, setLinkStatusFilter] = React.useState<string>("all")
-  const [linkPlacementFilter, setLinkPlacementFilter] =
-    React.useState<string>("all")
-
   // Create document dialog
   const [createDocOpen, setCreateDocOpen] = React.useState(false)
 
@@ -266,71 +276,608 @@ export function DocumentsTrainingView({
     return counts
   }, [products])
 
-  const docManufacturerOptions = React.useMemo(
-    () =>
-      Array.from(
-        new Set(documents.map((d) => d.manufacturer.trim()).filter(Boolean))
-      ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })),
-    [documents]
+  // ==================== CONFIG: TECHNICAL DOCUMENTS ====================
+  const docFilterFields = React.useMemo<
+    FilterFieldConfig<TechnicalDocumentRecord>[]
+  >(
+    () => [
+      {
+        key: "manufacturer",
+        label: "OEM",
+        type: "select",
+        getValue: (d) => d.manufacturer,
+        getOptions: (rows) =>
+          Array.from(
+            new Set(rows.map((d) => d.manufacturer.trim()).filter(Boolean))
+          )
+            .sort((a, b) =>
+              a.localeCompare(b, undefined, { sensitivity: "base" })
+            )
+            .map((mfr) => ({ value: mfr, label: mfr })),
+        allowEmptyChecks: false,
+      },
+      {
+        key: "docType",
+        label: "Document type",
+        type: "select",
+        getValue: (d) => d.docType,
+        getOptions: () => TECHNICAL_DOC_TYPES.map((t) => ({ value: t, label: t })),
+        allowEmptyChecks: false,
+      },
+      {
+        key: "status",
+        label: "Status",
+        type: "select",
+        getValue: (d) => d.status,
+        getOptions: () => [
+          { value: "Published", label: "Published" },
+          { value: "Needs review", label: "Needs review" },
+          { value: "Rejected", label: "Rejected" },
+        ],
+        allowEmptyChecks: false,
+      },
+      {
+        key: "isPrimaryDatasheet",
+        label: "Primary datasheet",
+        type: "boolean",
+        getValue: (d) => d.isPrimaryDatasheet,
+      },
+      {
+        key: "title",
+        label: "Document title",
+        type: "text",
+        getValue: (d) => d.title,
+      },
+      {
+        key: "productName",
+        label: "Linked product",
+        type: "text",
+        getValue: (d) => d.productName,
+      },
+      {
+        key: "productId",
+        label: "Product ID",
+        type: "text",
+        getValue: (d) => d.productId,
+      },
+      {
+        key: "fileName",
+        label: "File name",
+        type: "text",
+        getValue: (d) => d.fileName,
+      },
+      {
+        key: "version",
+        label: "Version",
+        type: "text",
+        getValue: (d) => d.version,
+      },
+      {
+        key: "language",
+        label: "Language",
+        type: "select",
+        getValue: (d) => d.language,
+        getOptions: (rows) =>
+          Array.from(
+            new Set(rows.map((d) => d.language.trim()).filter(Boolean))
+          )
+            .sort((a, b) =>
+              a.localeCompare(b, undefined, { sensitivity: "base" })
+            )
+            .map((lang) => ({ value: lang, label: lang })),
+      },
+      {
+        key: "updatedAt",
+        label: "Updated",
+        type: "date",
+        getValue: (d) => d.updatedAt,
+      },
+    ],
+    []
   )
 
-  // Filtered lists
-  const filteredDocuments = React.useMemo(() => {
-    const q = docSearch.trim().toLowerCase()
-    return documents.filter((d) => {
-      if (
-        docManufacturerFilter !== "all" &&
-        d.manufacturer !== docManufacturerFilter
-      )
-        return false
-      if (docTypeFilter !== "all" && d.docType !== docTypeFilter) return false
-      if (docStatusFilter !== "all" && d.status !== docStatusFilter)
-        return false
-      if (!q) return true
-      return (
-        d.title.toLowerCase().includes(q) ||
-        d.productName.toLowerCase().includes(q) ||
-        d.manufacturer.toLowerCase().includes(q) ||
-        d.fileName.toLowerCase().includes(q)
-      )
-    })
-  }, [
-    documents,
-    docSearch,
-    docManufacturerFilter,
-    docTypeFilter,
-    docStatusFilter,
-  ])
+  const docColumns = React.useMemo<TableColumnDef<TechnicalDocumentRecord>[]>(
+    () => [
+      {
+        key: "document",
+        label: "Document",
+        header: "Document",
+        locked: true,
+        gridTemplate: "minmax(240px, 2.8fr)",
+        render: (doc) => (
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground mt-0.5">
+              <FileTextIcon className="size-4" />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-medium text-foreground">
+                  {doc.title}
+                </span>
+                {doc.isPrimaryDatasheet && (
+                  <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground whitespace-nowrap">
+                    Primary
+                  </span>
+                )}
+              </div>
+              <span className="text-xs text-muted-foreground tabular-nums truncate mt-0.5">
+                {doc.fileName} · {doc.version}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "docType",
+        label: "Type",
+        header: "Type",
+        gridTemplate: "minmax(130px, 1.3fr)",
+        render: (doc) => (
+          <span className="text-xs text-muted-foreground">{doc.docType}</span>
+        ),
+      },
+      {
+        key: "product",
+        label: "Linked product",
+        header: "Linked product",
+        gridTemplate: "minmax(190px, 2fr)",
+        render: (doc) => (
+          <div className="flex flex-col min-w-0">
+            <span className="text-sm text-foreground truncate">
+              {doc.manufacturer} · {doc.productName}
+            </span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {doc.productId} · {doc.updatedAt}
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: "manufacturer",
+        label: "OEM",
+        header: "OEM",
+        defaultVisible: false,
+        gridTemplate: "minmax(110px, 1fr)",
+        render: (doc) => (
+          <span className="text-sm text-foreground truncate">
+            {doc.manufacturer}
+          </span>
+        ),
+      },
+      {
+        key: "language",
+        label: "Language",
+        header: "Language",
+        defaultVisible: false,
+        gridTemplate: "minmax(110px, 1fr)",
+        render: (doc) => (
+          <span className="text-xs text-muted-foreground truncate">
+            {doc.language}
+          </span>
+        ),
+      },
+      {
+        key: "version",
+        label: "Version",
+        header: "Version",
+        defaultVisible: false,
+        gridTemplate: "minmax(90px, 0.8fr)",
+        render: (doc) => (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {doc.version}
+          </span>
+        ),
+      },
+      {
+        key: "updatedAt",
+        label: "Updated",
+        header: "Updated",
+        defaultVisible: false,
+        gridTemplate: "minmax(105px, 0.9fr)",
+        render: (doc) => (
+          <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+            {doc.updatedAt}
+          </span>
+        ),
+      },
+      {
+        key: "status",
+        label: "Status",
+        header: "Status",
+        gridTemplate: "minmax(115px, 1fr)",
+        render: (doc) => <DocStatusBadge status={doc.status} />,
+      },
+    ],
+    []
+  )
 
-  const filteredTrainingLinks = React.useMemo(() => {
-    const q = linkSearch.trim().toLowerCase()
-    return trainingLinks.filter((link) => {
-      if (linkStatusFilter !== "all" && link.status !== linkStatusFilter) {
-        return false
-      }
-      if (linkPlacementFilter === "homepage" && !link.pinToHomepage) {
-        return false
-      }
-      if (
-        linkPlacementFilter === "category" &&
-        link.linkedCategoryNames.length === 0
-      ) {
-        return false
-      }
-      if (!q) return true
-      return (
-        link.title.toLowerCase().includes(q) ||
-        link.summary.toLowerCase().includes(q) ||
-        link.externalUrl.toLowerCase().includes(q) ||
-        link.linkedCategoryNames.some((c) => c.toLowerCase().includes(q))
-      )
-    })
-  }, [
-    trainingLinks,
-    linkSearch,
-    linkStatusFilter,
-    linkPlacementFilter,
-  ])
+  const docGroupingOptions = React.useMemo<
+    TableGroupingOption<TechnicalDocumentRecord>[]
+  >(
+    () => [
+      {
+        key: "manufacturer",
+        label: "OEM",
+        getGroupValue: (d) => d.manufacturer,
+      },
+      {
+        key: "docType",
+        label: "Document type",
+        getGroupValue: (d) => d.docType,
+      },
+      {
+        key: "status",
+        label: "Status",
+        getGroupValue: (d) => d.status,
+      },
+      {
+        key: "isPrimaryDatasheet",
+        label: "Primary datasheet",
+        getGroupValue: (d) =>
+          d.isPrimaryDatasheet ? "Primary datasheet" : "Supporting document",
+      },
+      {
+        key: "language",
+        label: "Language",
+        getGroupValue: (d) => d.language,
+      },
+    ],
+    []
+  )
+
+  const docDefaultPreferences = React.useMemo<TablePreferencesState>(
+    () => ({
+      pinnedFields: ["manufacturer", "docType", "status"],
+      columnOrder: docColumns.map((c) => c.key),
+      visibleColumns: Object.fromEntries(
+        docColumns.map((c) => [c.key, c.defaultVisible !== false])
+      ),
+      groupBy: "none",
+    }),
+    [docColumns]
+  )
+
+  const docSearchPredicate = React.useCallback(
+    (d: TechnicalDocumentRecord, q: string) =>
+      d.title.toLowerCase().includes(q) ||
+      d.productName.toLowerCase().includes(q) ||
+      d.manufacturer.toLowerCase().includes(q) ||
+      d.fileName.toLowerCase().includes(q) ||
+      d.productId.toLowerCase().includes(q) ||
+      d.docType.toLowerCase().includes(q),
+    []
+  )
+
+  const docsTable = useConfigurableTableState<TechnicalDocumentRecord>({
+    tableId: DOCS_TABLE_ID,
+    currentUserKey,
+    level: "advanced",
+    rows: documents,
+    fields: docFilterFields,
+    columns: docColumns,
+    groupingOptions: docGroupingOptions,
+    defaultPreferences: docDefaultPreferences,
+    searchPredicate: docSearchPredicate,
+  })
+
+  const docsGridStyle = React.useMemo(
+    () => docsTable.buildGridStyle("120px"),
+    [docsTable]
+  )
+
+  // ==================== CONFIG: TRAINING LINKS ====================
+  const trainingLinkRows = React.useMemo<TrainingLinkRow[]>(
+    () =>
+      trainingLinks.map((link) => {
+        const placementValues: string[] = []
+        if (link.pinToHomepage) placementValues.push("homepage")
+        if (link.linkedCategoryNames.length > 0)
+          placementValues.push("category")
+        const placementLabel =
+          link.pinToHomepage && link.linkedCategoryNames.length > 0
+            ? "Homepage & Category"
+            : link.pinToHomepage
+              ? "Homepage only"
+              : link.linkedCategoryNames.length > 0
+                ? "Category linked"
+                : "Unassigned"
+        const linkedSkuCount = link.linkedCategoryNames.reduce(
+          (sum, cat) => sum + (productCountByCategory.get(cat) ?? 0),
+          0
+        )
+        return {
+          ...link,
+          placementValues,
+          placementLabel,
+          primaryCategory: link.linkedCategoryNames[0] ?? "Unassigned",
+          linkedSkuCount,
+        }
+      }),
+    [trainingLinks, productCountByCategory]
+  )
+
+  const linkFilterFields = React.useMemo<FilterFieldConfig<TrainingLinkRow>[]>(
+    () => [
+      {
+        key: "status",
+        label: "Status",
+        type: "select",
+        getValue: (l) => l.status,
+        getOptions: () => [
+          { value: "Active", label: "Active" },
+          { value: "Hidden", label: "Hidden" },
+        ],
+        allowEmptyChecks: false,
+      },
+      {
+        key: "placement",
+        label: "Placement",
+        type: "multiselect",
+        getValue: (l) => l.placementValues,
+        getOptions: () => [
+          { value: "homepage", label: "Homepage pinned" },
+          { value: "category", label: "Category linked" },
+        ],
+        formatValue: (v) =>
+          v === "homepage"
+            ? "Homepage pinned"
+            : v === "category"
+              ? "Category linked"
+              : v,
+      },
+      {
+        key: "linkedCategoryNames",
+        label: "Categories",
+        type: "multiselect",
+        getValue: (l) => l.linkedCategoryNames,
+        getOptions: (rows) =>
+          Array.from(
+            new Set([
+              ...availableCategoryNames,
+              ...rows.flatMap((r) => r.linkedCategoryNames),
+            ])
+          )
+            .sort((a, b) =>
+              a.localeCompare(b, undefined, { sensitivity: "base" })
+            )
+            .map((name) => ({ value: name, label: name })),
+      },
+      {
+        key: "pinToHomepage",
+        label: "Homepage pinned",
+        type: "boolean",
+        getValue: (l) => l.pinToHomepage,
+      },
+      {
+        key: "title",
+        label: "Title",
+        type: "text",
+        getValue: (l) => l.title,
+      },
+      {
+        key: "summary",
+        label: "Summary",
+        type: "text",
+        getValue: (l) => l.summary,
+      },
+      {
+        key: "externalUrl",
+        label: "Destination URL",
+        type: "text",
+        getValue: (l) => l.externalUrl,
+      },
+      {
+        key: "durationLabel",
+        label: "Duration",
+        type: "text",
+        getValue: (l) => l.durationLabel ?? "",
+      },
+      {
+        key: "linkedSkuCount",
+        label: "Linked SKUs",
+        type: "number",
+        getValue: (l) => l.linkedSkuCount,
+      },
+      {
+        key: "updatedAt",
+        label: "Updated",
+        type: "date",
+        getValue: (l) => l.updatedAt,
+      },
+    ],
+    [availableCategoryNames]
+  )
+
+  const linkColumns = React.useMemo<TableColumnDef<TrainingLinkRow>[]>(
+    () => [
+      {
+        key: "trainingCard",
+        label: "Training card",
+        header: "Training card",
+        locked: true,
+        gridTemplate: "minmax(250px, 2.8fr)",
+        render: (link) => (
+          <div className="flex items-start gap-3 min-w-0">
+            <TrainingThumbnail
+              title={link.title}
+              thumbnailUrl={link.thumbnailUrl}
+              linkedCategoryNames={link.linkedCategoryNames}
+              size="row"
+            />
+            <div className="flex flex-col min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-medium text-foreground">
+                  {link.title}
+                </span>
+                {link.pinToHomepage && (
+                  <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[10px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
+                    Homepage
+                  </span>
+                )}
+                {link.durationLabel && (
+                  <span className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground tabular-nums whitespace-nowrap">
+                    {link.durationLabel}
+                  </span>
+                )}
+              </div>
+              <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                {link.summary}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "destinationUrl",
+        label: "Destination URL",
+        header: "Destination URL",
+        gridTemplate: "minmax(180px, 2fr)",
+        render: (link) => {
+          const href = normalizeExternalUrl(link.externalUrl)
+          const displayUrl = formatDisplayUrl(link.externalUrl)
+          return href ? (
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              title={href}
+              className="inline-flex items-center gap-1.5 min-w-0 max-w-full text-xs text-[var(--text-link)] hover:underline underline-offset-4"
+            >
+              <span className="truncate">{displayUrl}</span>
+              <ExternalLinkIcon className="size-3.5 shrink-0" />
+            </a>
+          ) : (
+            <span className="text-xs text-muted-foreground">—</span>
+          )
+        },
+      },
+      {
+        key: "linkedTo",
+        label: "Linked to",
+        header: "Linked to",
+        gridTemplate: "minmax(150px, 1.5fr)",
+        render: (link) => {
+          const linkedSummary = formatLinkedSummary(
+            link,
+            productCountByCategory
+          )
+          return (
+            <div className="flex flex-col min-w-0 text-xs tabular-nums">
+              <span className="text-foreground font-medium truncate">
+                {linkedSummary.primary}
+              </span>
+              {linkedSummary.secondary && (
+                <span className="text-muted-foreground truncate mt-0.5">
+                  {linkedSummary.secondary}
+                </span>
+              )}
+            </div>
+          )
+        },
+      },
+      {
+        key: "durationLabel",
+        label: "Duration",
+        header: "Duration",
+        defaultVisible: false,
+        gridTemplate: "minmax(96px, 0.8fr)",
+        render: (link) => (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {link.durationLabel || "—"}
+          </span>
+        ),
+      },
+      {
+        key: "updatedAt",
+        label: "Updated",
+        header: "Updated",
+        defaultVisible: false,
+        gridTemplate: "minmax(105px, 0.9fr)",
+        render: (link) => (
+          <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+            {link.updatedAt}
+          </span>
+        ),
+      },
+      {
+        key: "status",
+        label: "Status",
+        header: "Status",
+        gridTemplate: "minmax(100px, 0.9fr)",
+        render: (link) => <DocStatusBadge status={link.status} />,
+      },
+    ],
+    [productCountByCategory]
+  )
+
+  const linkGroupingOptions = React.useMemo<
+    TableGroupingOption<TrainingLinkRow>[]
+  >(
+    () => [
+      {
+        key: "status",
+        label: "Status",
+        getGroupValue: (l) => l.status,
+      },
+      {
+        key: "placement",
+        label: "Placement",
+        getGroupValue: (l) => l.placementLabel,
+      },
+      {
+        key: "primaryCategory",
+        label: "Primary category",
+        getGroupValue: (l) => l.primaryCategory,
+      },
+      {
+        key: "pinToHomepage",
+        label: "Homepage pinned",
+        getGroupValue: (l) =>
+          l.pinToHomepage ? "Pinned to homepage" : "Not pinned",
+      },
+    ],
+    []
+  )
+
+  const linkDefaultPreferences = React.useMemo<TablePreferencesState>(
+    () => ({
+      pinnedFields: ["status", "placement"],
+      columnOrder: linkColumns.map((c) => c.key),
+      visibleColumns: Object.fromEntries(
+        linkColumns.map((c) => [c.key, c.defaultVisible !== false])
+      ),
+      groupBy: "none",
+    }),
+    [linkColumns]
+  )
+
+  const linkSearchPredicate = React.useCallback(
+    (link: TrainingLinkRow, q: string) =>
+      link.title.toLowerCase().includes(q) ||
+      link.summary.toLowerCase().includes(q) ||
+      link.externalUrl.toLowerCase().includes(q) ||
+      link.linkedCategoryNames.some((c) => c.toLowerCase().includes(q)),
+    []
+  )
+
+  const linksTable = useConfigurableTableState<TrainingLinkRow>({
+    tableId: TRAINING_LINKS_TABLE_ID,
+    currentUserKey,
+    level: "simple",
+    simpleFilterKeys: ["status", "placement"],
+    rows: trainingLinkRows,
+    fields: linkFilterFields,
+    columns: linkColumns,
+    groupingOptions: linkGroupingOptions,
+    defaultPreferences: linkDefaultPreferences,
+    searchPredicate: linkSearchPredicate,
+  })
+
+  const linksGridStyle = React.useMemo(
+    () => linksTable.buildGridStyle("120px"),
+    [linksTable]
+  )
 
   // Live KPI metrics
   const docDelta = documents.length - INITIAL_TECHNICAL_DOCUMENTS.length
@@ -463,15 +1010,200 @@ export function DocumentsTrainingView({
     )
   }
 
-  const hasDocFilters =
-    Boolean(docSearch.trim()) ||
-    docManufacturerFilter !== "all" ||
-    docTypeFilter !== "all" ||
-    docStatusFilter !== "all"
-  const hasLinkFilters =
-    Boolean(linkSearch.trim()) ||
-    linkStatusFilter !== "all" ||
-    linkPlacementFilter !== "all"
+  function renderDocumentRow(doc: TechnicalDocumentRecord) {
+    return (
+      <div
+        key={doc.id}
+        onClick={() => setEditingDocId(doc.id)}
+        className="hover:bg-muted/35 transition-colors cursor-pointer"
+      >
+        {/* Mobile stacked card */}
+        <div className="flex flex-col gap-3 p-4 lg:hidden">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground mt-0.5">
+              <FileTextIcon className="size-4" />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-medium text-foreground">
+                  {doc.title}
+                </span>
+                {doc.isPrimaryDatasheet && (
+                  <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground whitespace-nowrap">
+                    Primary
+                  </span>
+                )}
+              </div>
+              <span className="text-xs text-muted-foreground tabular-nums truncate mt-0.5">
+                {doc.fileName} · {doc.version}
+              </span>
+              <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground">
+                <span>{doc.docType}</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {doc.manufacturer} {doc.productName}
+                </span>
+                <DocStatusBadge status={doc.status} />
+              </div>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full sm:w-auto self-start whitespace-nowrap"
+            onClick={(e) => {
+              e.stopPropagation()
+              setEditingDocId(doc.id)
+            }}
+          >
+            View details
+          </Button>
+        </div>
+
+        {/* Desktop dynamic CSS grid row */}
+        <div
+          style={docsGridStyle}
+          className="hidden lg:grid items-center gap-3 px-4 py-3.5"
+        >
+          {docsTable.visibleColumns.map((col) => (
+            <div
+              key={col.key}
+              className={cn(
+                "min-w-0",
+                col.align === "right" && "text-right",
+                col.className
+              )}
+            >
+              {col.render(doc)}
+            </div>
+          ))}
+          <div className="min-w-0 flex justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="whitespace-nowrap"
+              onClick={(e) => {
+                e.stopPropagation()
+                setEditingDocId(doc.id)
+              }}
+            >
+              View details
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  function renderTrainingLinkRow(link: TrainingLinkRow) {
+    const href = normalizeExternalUrl(link.externalUrl)
+    const displayUrl = formatDisplayUrl(link.externalUrl)
+    const linkedSummary = formatLinkedSummary(link, productCountByCategory)
+
+    return (
+      <div
+        key={link.id}
+        onClick={() => setEditingLinkId(link.id)}
+        className="hover:bg-muted/35 transition-colors cursor-pointer"
+      >
+        {/* Mobile stacked card */}
+        <div className="flex flex-col gap-3 p-4 lg:hidden">
+          <div className="flex items-start gap-3 min-w-0">
+            <TrainingThumbnail
+              title={link.title}
+              thumbnailUrl={link.thumbnailUrl}
+              linkedCategoryNames={link.linkedCategoryNames}
+              size="row"
+            />
+            <div className="flex flex-col min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-medium text-foreground">
+                  {link.title}
+                </span>
+                {link.pinToHomepage && (
+                  <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[10px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
+                    Homepage
+                  </span>
+                )}
+                {link.durationLabel && (
+                  <span className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground tabular-nums whitespace-nowrap">
+                    {link.durationLabel}
+                  </span>
+                )}
+              </div>
+              <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                {link.summary}
+              </span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-xs text-muted-foreground">
+                {href && (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="inline-flex items-center gap-1 text-[var(--text-link)] hover:underline truncate max-w-[220px]"
+                  >
+                    <span className="truncate">{displayUrl}</span>
+                    <ExternalLinkIcon className="size-3 shrink-0" />
+                  </a>
+                )}
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">{linkedSummary.mobileText}</span>
+                <DocStatusBadge status={link.status} />
+              </div>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full sm:w-auto self-start whitespace-nowrap"
+            onClick={(e) => {
+              e.stopPropagation()
+              setEditingLinkId(link.id)
+            }}
+          >
+            View details
+          </Button>
+        </div>
+
+        {/* Desktop dynamic CSS grid row */}
+        <div
+          style={linksGridStyle}
+          className="hidden lg:grid items-center gap-3 px-4 py-3.5"
+        >
+          {linksTable.visibleColumns.map((col) => (
+            <div
+              key={col.key}
+              className={cn(
+                "min-w-0",
+                col.align === "right" && "text-right",
+                col.className
+              )}
+            >
+              {col.render(link)}
+            </div>
+          ))}
+          <div className="min-w-0 flex justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="whitespace-nowrap"
+              onClick={(e) => {
+                e.stopPropagation()
+                setEditingLinkId(link.id)
+              }}
+            >
+              View details
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -545,53 +1277,47 @@ export function DocumentsTrainingView({
         {/* TAB 1: TECHNICAL DOCUMENTS */}
         <TabsContent value="documents" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
-            <TableFilterToolbar
-              search={docSearch}
-              onSearchChange={setDocSearch}
+            <ConfigurableTableToolbar<TechnicalDocumentRecord>
+              level={docsTable.level}
+              fields={docFilterFields}
+              allRows={documents}
+              appliedRules={docsTable.appliedRules}
+              onApplyRules={docsTable.handleApplyRules}
+              onUpdatePinnedRule={docsTable.handleUpdatePinnedRule}
+              onRemoveRule={docsTable.handleRemoveRule}
+              onClearFilters={docsTable.handleClearFilters}
+              search={docsTable.search}
+              onSearchChange={docsTable.setSearch}
               searchPlaceholder="Search title, product, or file name..."
-              shownCount={filteredDocuments.length}
+              shownCount={docsTable.filteredRows.length}
               totalCount={documents.length}
-              hasActiveFilters={hasDocFilters}
-              onReset={() => {
-                setDocSearch("")
-                setDocManufacturerFilter("all")
-                setDocTypeFilter("all")
-                setDocStatusFilter("all")
-              }}
-              filters={
-                <>
-                  <FilterSelect
-                    label="OEM"
-                    value={docManufacturerFilter}
-                    onValueChange={setDocManufacturerFilter}
-                    options={docManufacturerOptions.map((mfr) => ({
-                      value: mfr,
-                      label: mfr,
-                    }))}
-                  />
-                  <FilterSelect
-                    label="Document type"
-                    value={docTypeFilter}
-                    onValueChange={setDocTypeFilter}
-                    options={TECHNICAL_DOC_TYPES.map((type) => ({
-                      value: type,
-                      label: type,
-                    }))}
-                  />
-                  <FilterSelect
-                    label="Status"
-                    value={docStatusFilter}
-                    onValueChange={setDocStatusFilter}
-                    options={[
-                      { value: "Published", label: "Published" },
-                      { value: "Needs review", label: "Needs review" },
-                      { value: "Rejected", label: "Rejected" },
-                    ]}
-                  />
-                </>
-              }
+              entitySingular="document"
+              entityPlural="documents"
+              preferences={docsTable.preferences}
+              defaultPreferences={docDefaultPreferences}
+              columns={docColumns}
+              groupingOptions={docGroupingOptions}
+              onSavePreferences={docsTable.persistPreferences}
             />
-            {filteredDocuments.length === 0 ? (
+
+            {docsTable.activeGroupingOption &&
+              docsTable.groupedRows &&
+              docsTable.groupedRows.length > 0 && (
+                <ConfigurableGroupStrip
+                  groupLabel={docsTable.activeGroupingOption.label}
+                  groupCount={docsTable.groupedRows.length}
+                  allCollapsed={docsTable.allGroupsCollapsed}
+                  onToggleAll={docsTable.toggleAllGroupsCollapsed}
+                  onClearGrouping={() =>
+                    docsTable.persistPreferences({
+                      ...docsTable.preferences,
+                      groupBy: "none",
+                    })
+                  }
+                />
+              )}
+
+            {docsTable.filteredRows.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No technical documents match the selected filters
@@ -599,87 +1325,67 @@ export function DocumentsTrainingView({
                 <p className="text-xs text-muted-foreground mt-1 max-w-md">
                   Clear your search or document type filter, or upload a new technical file.
                 </p>
+                {docsTable.isFiltered && (
+                  <Button
+                    variant="outline"
+                    className="mt-4"
+                    onClick={docsTable.handleClearFilters}
+                  >
+                    Clear filters
+                  </Button>
+                )}
               </CardContent>
             ) : (
-              <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
-                  <div className="col-span-4">Document</div>
-                  <div className="col-span-2">Type</div>
-                  <div className="col-span-3">Linked product</div>
-                  <div className="col-span-1">Status</div>
-                  <div className="col-span-2 text-right" />
-                </div>
-
-                <div className="divide-y divide-border">
-                  {filteredDocuments.map((doc) => (
+              <div className="overflow-x-auto">
+                <div
+                  style={docsGridStyle}
+                  className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  {docsTable.visibleColumns.map((col) => (
                     <div
-                      key={doc.id}
-                      onClick={() => setEditingDocId(doc.id)}
-                      className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
+                      key={col.key}
+                      className={cn(
+                        "min-w-0 truncate",
+                        col.align === "right" && "text-right",
+                        col.headerClassName
+                      )}
                     >
-                      <div className="flex items-start gap-3 min-w-0 lg:col-span-4">
-                        <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground mt-0.5">
-                          <FileTextIcon className="size-4" />
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-sm font-medium text-foreground">
-                              {doc.title}
-                            </span>
-                            {doc.isPrimaryDatasheet && (
-                              <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground whitespace-nowrap">
-                                Primary
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-xs text-muted-foreground tabular-nums truncate mt-0.5">
-                            {doc.fileName} · {doc.version}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
-                            <span>{doc.docType}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              {doc.manufacturer} {doc.productName}
-                            </span>
-                            <DocStatusBadge status={doc.status} />
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="hidden lg:block lg:col-span-2 text-xs text-muted-foreground">
-                        {doc.docType}
-                      </div>
-
-                      <div className="hidden lg:flex lg:col-span-3 flex-col min-w-0">
-                        <span className="text-sm text-foreground truncate">
-                          {doc.manufacturer} · {doc.productName}
-                        </span>
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          {doc.productId} · {doc.updatedAt}
-                        </span>
-                      </div>
-
-                      <div className="hidden lg:block lg:col-span-1">
-                        <DocStatusBadge status={doc.status} />
-                      </div>
-
-                      <div className="lg:col-span-2 flex justify-end">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="w-full sm:w-auto whitespace-nowrap"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setEditingDocId(doc.id)
-                          }}
-                        >
-                          View details
-                        </Button>
-                      </div>
+                      {col.header}
                     </div>
                   ))}
+                  <div className="text-right">Actions</div>
                 </div>
+
+                {docsTable.groupedRows ? (
+                  <div className="divide-y divide-border">
+                    {docsTable.groupedRows.map((group) => {
+                      const collapsed = Boolean(
+                        docsTable.collapsedGroups[group.key]
+                      )
+                      return (
+                        <div key={group.key}>
+                          <ConfigurableGroupHeader
+                            label={group.label}
+                            count={group.rows.length}
+                            collapsed={collapsed}
+                            onToggle={() =>
+                              docsTable.toggleGroupCollapsed(group.key)
+                            }
+                          />
+                          {!collapsed && (
+                            <div className="divide-y divide-border border-t border-border/70">
+                              {group.rows.map(renderDocumentRow)}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-border">
+                    {docsTable.filteredRows.map(renderDocumentRow)}
+                  </div>
+                )}
               </div>
             )}
           </Card>
@@ -688,42 +1394,31 @@ export function DocumentsTrainingView({
         {/* TAB 2: EXTERNAL TRAINING LINKS */}
         <TabsContent value="training-links" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
-            <TableFilterToolbar
-              search={linkSearch}
-              onSearchChange={setLinkSearch}
+            <ConfigurableTableToolbar<TrainingLinkRow>
+              level={linksTable.level}
+              simpleFilterKeys={linksTable.simpleFilterKeys}
+              fields={linkFilterFields}
+              allRows={trainingLinkRows}
+              appliedRules={linksTable.appliedRules}
+              onApplyRules={linksTable.handleApplyRules}
+              onUpdatePinnedRule={linksTable.handleUpdatePinnedRule}
+              onRemoveRule={linksTable.handleRemoveRule}
+              onClearFilters={linksTable.handleClearFilters}
+              search={linksTable.search}
+              onSearchChange={linksTable.setSearch}
               searchPlaceholder="Search title, URL, or category..."
-              shownCount={filteredTrainingLinks.length}
-              totalCount={trainingLinks.length}
-              hasActiveFilters={hasLinkFilters}
-              onReset={() => {
-                setLinkSearch("")
-                setLinkStatusFilter("all")
-                setLinkPlacementFilter("all")
-              }}
-              filters={
-                <>
-                  <FilterSelect
-                    label="Status"
-                    value={linkStatusFilter}
-                    onValueChange={setLinkStatusFilter}
-                    options={[
-                      { value: "Active", label: "Active" },
-                      { value: "Hidden", label: "Hidden" },
-                    ]}
-                  />
-                  <FilterSelect
-                    label="Placement"
-                    value={linkPlacementFilter}
-                    onValueChange={setLinkPlacementFilter}
-                    options={[
-                      { value: "homepage", label: "Homepage pinned" },
-                      { value: "category", label: "Category linked" },
-                    ]}
-                  />
-                </>
-              }
+              shownCount={linksTable.filteredRows.length}
+              totalCount={trainingLinkRows.length}
+              entitySingular="training link"
+              entityPlural="training links"
+              preferences={linksTable.preferences}
+              defaultPreferences={linkDefaultPreferences}
+              columns={linkColumns}
+              groupingOptions={[]}
+              onSavePreferences={linksTable.persistPreferences}
             />
-            {filteredTrainingLinks.length === 0 ? (
+
+            {linksTable.filteredRows.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No training links match your filter
@@ -731,137 +1426,39 @@ export function DocumentsTrainingView({
                 <p className="text-xs text-muted-foreground mt-1 max-w-md">
                   Reset your search or placement filter, or add a new external training link for Build Skills. Work Safer.
                 </p>
+                {linksTable.isFiltered && (
+                  <Button
+                    variant="outline"
+                    className="mt-4"
+                    onClick={linksTable.handleClearFilters}
+                  >
+                    Clear filters
+                  </Button>
+                )}
               </CardContent>
             ) : (
-              <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
-                  <div className="col-span-4">Training card</div>
-                  <div className="col-span-3">Destination URL</div>
-                  <div className="col-span-2">Linked to</div>
-                  <div className="col-span-1">Status</div>
-                  <div className="col-span-2 text-right" />
+              <div className="overflow-x-auto">
+                <div
+                  style={linksGridStyle}
+                  className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  {linksTable.visibleColumns.map((col) => (
+                    <div
+                      key={col.key}
+                      className={cn(
+                        "min-w-0 truncate",
+                        col.align === "right" && "text-right",
+                        col.headerClassName
+                      )}
+                    >
+                      {col.header}
+                    </div>
+                  ))}
+                  <div className="text-right">Actions</div>
                 </div>
 
                 <div className="divide-y divide-border">
-                  {filteredTrainingLinks.map((link) => {
-                    const href = normalizeExternalUrl(link.externalUrl)
-                    const displayUrl = formatDisplayUrl(link.externalUrl)
-                    const linkedSummary = formatLinkedSummary(
-                      link,
-                      productCountByCategory
-                    )
-
-                    return (
-                      <div
-                        key={link.id}
-                        onClick={() => setEditingLinkId(link.id)}
-                        className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
-                      >
-                        {/* 1. Training card */}
-                        <div className="flex items-start gap-3 min-w-0 lg:col-span-4">
-                          <TrainingThumbnail
-                            title={link.title}
-                            thumbnailUrl={link.thumbnailUrl}
-                            linkedCategoryNames={link.linkedCategoryNames}
-                            size="row"
-                          />
-                          <div className="flex flex-col min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-sm font-medium text-foreground">
-                                {link.title}
-                              </span>
-                              {link.pinToHomepage && (
-                                <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[10px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
-                                  Homepage
-                                </span>
-                              )}
-                              {link.durationLabel && (
-                                <span className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground tabular-nums whitespace-nowrap">
-                                  {link.durationLabel}
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
-                              {link.summary}
-                            </span>
-
-                            {/* Mobile metadata */}
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-xs text-muted-foreground lg:hidden">
-                              {href && (
-                                <a
-                                  href={href}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="inline-flex items-center gap-1 text-[var(--text-link)] hover:underline truncate max-w-[220px]"
-                                >
-                                  <span className="truncate">{displayUrl}</span>
-                                  <ExternalLinkIcon className="size-3 shrink-0" />
-                                </a>
-                              )}
-                              <span aria-hidden="true">·</span>
-                              <span className="tabular-nums">
-                                {linkedSummary.mobileText}
-                              </span>
-                              <DocStatusBadge status={link.status} />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* 2. Destination URL */}
-                        <div className="hidden lg:flex lg:col-span-3 min-w-0 items-center">
-                          {href ? (
-                            <a
-                              href={href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              title={href}
-                              className="inline-flex items-center gap-1.5 min-w-0 max-w-full text-xs text-[var(--text-link)] hover:underline underline-offset-4"
-                            >
-                              <span className="truncate">{displayUrl}</span>
-                              <ExternalLinkIcon className="size-3.5 shrink-0" />
-                            </a>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          )}
-                        </div>
-
-                        {/* 3. Linked to */}
-                        <div className="hidden lg:flex lg:col-span-2 flex-col min-w-0 text-xs tabular-nums">
-                          <span className="text-foreground font-medium truncate">
-                            {linkedSummary.primary}
-                          </span>
-                          {linkedSummary.secondary && (
-                            <span className="text-muted-foreground truncate mt-0.5">
-                              {linkedSummary.secondary}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* 4. Status */}
-                        <div className="hidden lg:block lg:col-span-1">
-                          <DocStatusBadge status={link.status} />
-                        </div>
-
-                        {/* 5. Action */}
-                        <div className="lg:col-span-2 flex justify-end">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="w-full sm:w-auto whitespace-nowrap"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setEditingLinkId(link.id)
-                            }}
-                          >
-                            View details
-                          </Button>
-                        </div>
-                      </div>
-                    )
-                  })}
+                  {linksTable.filteredRows.map(renderTrainingLinkRow)}
                 </div>
               </div>
             )}

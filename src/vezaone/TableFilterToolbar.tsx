@@ -83,6 +83,31 @@ export function FilterSelect({
   )
 }
 
+export interface ResultCountSummaryProps {
+  shownCount: number
+  totalCount: number
+  className?: string
+}
+
+export function ResultCountSummary({
+  shownCount,
+  totalCount,
+  className,
+}: ResultCountSummaryProps) {
+  return (
+    <span
+      className={cn(
+        "text-xs leading-none font-normal text-slate-500 tabular-nums whitespace-nowrap",
+        className
+      )}
+    >
+      Showing{" "}
+      <span className="font-semibold text-foreground">{shownCount}</span> of{" "}
+      <span className="font-semibold text-foreground">{totalCount}</span>
+    </span>
+  )
+}
+
 export interface TableFilterToolbarProps {
   search: string
   onSearchChange: (value: string) => void
@@ -149,9 +174,7 @@ export function TableFilterToolbar({
         {rightExtras}
 
         <div className="flex items-center gap-3">
-          <span className="text-xs leading-none text-slate-500 tabular-nums whitespace-nowrap">
-            Showing {shownCount} of {totalCount}
-          </span>
+          <ResultCountSummary shownCount={shownCount} totalCount={totalCount} />
 
           {hasActiveFilters && onReset && (
             <button

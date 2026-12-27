@@ -77,17 +77,31 @@ import { ENABLE_API_FEATURE } from "@/src/vezaone/feature-flags"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
 import { TabDescription } from "@/src/vezaone/TabDescription"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
+import { cn } from "@/lib/utils"
 import {
-  FilterSelect,
-  TableFilterToolbar,
-} from "@/src/vezaone/TableFilterToolbar"
+  DEFAULT_TABLE_USER_KEY,
+  type FilterFieldConfig,
+  type TableColumnDef,
+  type TableGroupingOption,
+  type TablePreferencesState,
+} from "@/src/vezaone/configurable-table"
+import {
+  ConfigurableGroupHeader,
+  ConfigurableGroupStrip,
+  ConfigurableTableToolbar,
+} from "@/src/vezaone/ConfigurableTableToolbar"
+import { useConfigurableTableState } from "@/src/vezaone/useConfigurableTable"
 
 export type GovernanceTab = "users" | "roles" | "audit" | "system"
+
+const USERS_TABLE_ID = "governance-users"
+const AUDIT_TABLE_ID = "governance-audit-log"
 
 interface GovernanceViewProps {
   manufacturers: ManufacturerRecord[]
   initialTab?: GovernanceTab | null
   onClearInitialTab?: () => void
+  currentUserKey?: string
 }
 
 const MODULE_LABELS: {
@@ -175,6 +189,7 @@ export function GovernanceView({
   manufacturers,
   initialTab,
   onClearInitialTab,
+  currentUserKey = DEFAULT_TABLE_USER_KEY,
 }: GovernanceViewProps) {
   const [activeTab, setActiveTab] = React.useState<GovernanceTab>(
     initialTab ?? "users"
@@ -232,14 +247,6 @@ export function GovernanceView({
     string | null
   >(null)
 
-  // Filters
-  const [userSearch, setUserSearch] = React.useState("")
-  const [userRoleFilter, setUserRoleFilter] = React.useState<string>("all")
-
-  const [auditSearch, setAuditSearch] = React.useState("")
-  const [auditCategoryFilter, setAuditCategoryFilter] =
-    React.useState<string>("all")
-
   // Create dialogs
   const [inviteOpen, setInviteOpen] = React.useState(false)
   const [createRoleOpen, setCreateRoleOpen] = React.useState(false)
@@ -286,33 +293,413 @@ export function GovernanceView({
     [standards, editingStandardId]
   )
 
-  const filteredUsers = React.useMemo(() => {
-    const q = userSearch.trim().toLowerCase()
-    return internalUsers.filter((u) => {
-      if (userRoleFilter !== "all" && u.role !== userRoleFilter) return false
-      if (!q) return true
-      return (
-        u.name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.role.toLowerCase().includes(q)
-      )
-    })
-  }, [internalUsers, userSearch, userRoleFilter])
+  // ==================== CONFIG: USERS ====================
+  const userFilterFields = React.useMemo<
+    FilterFieldConfig<GovernanceUserRecord>[]
+  >(
+    () => [
+      {
+        key: "role",
+        label: "Role",
+        type: "select",
+        getValue: (u) => u.role,
+        getOptions: () =>
+          internalRoles.map((r) => ({ value: r.role, label: r.role })),
+        allowEmptyChecks: false,
+      },
+      {
+        key: "status",
+        label: "Status",
+        type: "select",
+        getValue: (u) => u.status,
+        getOptions: () => [
+          { value: "Active", label: "Active" },
+          { value: "Invited", label: "Invited" },
+          { value: "Suspended", label: "Suspended" },
+        ],
+        allowEmptyChecks: false,
+      },
+      {
+        key: "name",
+        label: "Full name",
+        type: "text",
+        getValue: (u) => u.name,
+      },
+      {
+        key: "email",
+        label: "Email",
+        type: "text",
+        getValue: (u) => u.email,
+      },
+      {
+        key: "scopedManufacturer",
+        label: "OEM scope",
+        type: "select",
+        getValue: (u) => u.scopedManufacturer,
+        getOptions: (rows) =>
+          Array.from(
+            new Set(
+              rows.map((u) => u.scopedManufacturer.trim()).filter(Boolean)
+            )
+          )
+            .sort((a, b) =>
+              a.localeCompare(b, undefined, { sensitivity: "base" })
+            )
+            .map((s) => ({ value: s, label: s })),
+      },
+      {
+        key: "lastActive",
+        label: "Last active",
+        type: "text",
+        getValue: (u) => u.lastActive,
+      },
+    ],
+    [internalRoles]
+  )
 
-  const filteredAudit = React.useMemo(() => {
-    const q = auditSearch.trim().toLowerCase()
-    return auditEvents.filter((ev) => {
-      if (auditCategoryFilter !== "all" && ev.category !== auditCategoryFilter)
-        return false
-      if (!q) return true
-      return (
-        ev.action.toLowerCase().includes(q) ||
-        ev.actor.toLowerCase().includes(q) ||
-        ev.target.toLowerCase().includes(q) ||
-        ev.summary.toLowerCase().includes(q)
-      )
-    })
-  }, [auditEvents, auditSearch, auditCategoryFilter])
+  const userColumns = React.useMemo<TableColumnDef<GovernanceUserRecord>[]>(
+    () => [
+      {
+        key: "user",
+        label: "User",
+        header: "User",
+        locked: true,
+        gridTemplate: "minmax(230px, 2.5fr)",
+        render: (user) => (
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground">
+              <UserIcon className="size-4" />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-medium text-foreground truncate">
+                {user.name}
+              </span>
+              <span className="text-xs text-muted-foreground tabular-nums truncate">
+                {user.email}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "role",
+        label: "Role",
+        header: "Role",
+        gridTemplate: "minmax(150px, 1.5fr)",
+        render: (user) => (
+          <span className="text-sm text-foreground">{user.role}</span>
+        ),
+      },
+      {
+        key: "scopedManufacturer",
+        label: "OEM scope",
+        header: "OEM scope",
+        defaultVisible: false,
+        gridTemplate: "minmax(130px, 1.2fr)",
+        render: (user) => (
+          <span className="text-xs text-muted-foreground truncate">
+            {user.scopedManufacturer}
+          </span>
+        ),
+      },
+      {
+        key: "lastActive",
+        label: "Last active",
+        header: "Last active",
+        gridTemplate: "minmax(120px, 1.1fr)",
+        render: (user) => (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {user.lastActive}
+          </span>
+        ),
+      },
+      {
+        key: "status",
+        label: "Status",
+        header: "Status",
+        gridTemplate: "minmax(100px, 0.9fr)",
+        render: (user) => <GovStatusBadge status={user.status} />,
+      },
+    ],
+    []
+  )
+
+  const userGroupingOptions = React.useMemo<
+    TableGroupingOption<GovernanceUserRecord>[]
+  >(
+    () => [
+      { key: "role", label: "Role", getGroupValue: (u) => u.role },
+      { key: "status", label: "Status", getGroupValue: (u) => u.status },
+      {
+        key: "scopedManufacturer",
+        label: "OEM scope",
+        getGroupValue: (u) => u.scopedManufacturer,
+      },
+    ],
+    []
+  )
+
+  const userDefaultPreferences = React.useMemo<TablePreferencesState>(
+    () => ({
+      pinnedFields: ["role", "status"],
+      columnOrder: userColumns.map((c) => c.key),
+      visibleColumns: Object.fromEntries(
+        userColumns.map((c) => [c.key, c.defaultVisible !== false])
+      ),
+      groupBy: "none",
+    }),
+    [userColumns]
+  )
+
+  const userSearchPredicate = React.useCallback(
+    (u: GovernanceUserRecord, q: string) =>
+      u.name.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      u.role.toLowerCase().includes(q) ||
+      u.scopedManufacturer.toLowerCase().includes(q),
+    []
+  )
+
+  const usersTable = useConfigurableTableState<GovernanceUserRecord>({
+    tableId: USERS_TABLE_ID,
+    currentUserKey,
+    level: "simple",
+    simpleFilterKeys: ["role", "status"],
+    rows: internalUsers,
+    fields: userFilterFields,
+    columns: userColumns,
+    groupingOptions: userGroupingOptions,
+    defaultPreferences: userDefaultPreferences,
+    searchPredicate: userSearchPredicate,
+  })
+
+  const usersGridStyle = React.useMemo(
+    () => usersTable.buildGridStyle("120px"),
+    [usersTable]
+  )
+
+  // ==================== CONFIG: AUDIT LOG ====================
+  const auditFilterFields = React.useMemo<
+    FilterFieldConfig<AuditEventRecord>[]
+  >(
+    () => [
+      {
+        key: "category",
+        label: "Category",
+        type: "select",
+        getValue: (ev) => ev.category,
+        getOptions: () => [
+          { value: "Lifecycle", label: "Lifecycle" },
+          { value: "Stewardship", label: "Stewardship" },
+          ...(ENABLE_API_FEATURE ? [{ value: "API", label: "API" }] : []),
+          { value: "Governance", label: "Governance" },
+        ],
+        allowEmptyChecks: false,
+      },
+      {
+        key: "actor",
+        label: "Actor",
+        type: "select",
+        getValue: (ev) => ev.actor,
+        getOptions: (rows) =>
+          Array.from(new Set(rows.map((ev) => ev.actor.trim()).filter(Boolean)))
+            .sort((a, b) =>
+              a.localeCompare(b, undefined, { sensitivity: "base" })
+            )
+            .map((a) => ({ value: a, label: a })),
+      },
+      {
+        key: "actorRole",
+        label: "Actor role",
+        type: "select",
+        getValue: (ev) => ev.actorRole,
+        getOptions: (rows) =>
+          Array.from(
+            new Set(rows.map((ev) => ev.actorRole.trim()).filter(Boolean))
+          )
+            .sort((a, b) =>
+              a.localeCompare(b, undefined, { sensitivity: "base" })
+            )
+            .map((r) => ({ value: r, label: r })),
+      },
+      {
+        key: "action",
+        label: "Action",
+        type: "text",
+        getValue: (ev) => ev.action,
+      },
+      {
+        key: "target",
+        label: "Target",
+        type: "text",
+        getValue: (ev) => ev.target,
+      },
+      {
+        key: "summary",
+        label: "Summary",
+        type: "text",
+        getValue: (ev) => ev.summary,
+      },
+      {
+        key: "id",
+        label: "Event ID",
+        type: "text",
+        getValue: (ev) => ev.id,
+      },
+      {
+        key: "timestamp",
+        label: "Timestamp",
+        type: "date",
+        getValue: (ev) => ev.timestamp,
+      },
+    ],
+    []
+  )
+
+  const auditColumns = React.useMemo<TableColumnDef<AuditEventRecord>[]>(
+    () => [
+      {
+        key: "actionTarget",
+        label: "Action & target",
+        header: "Action & target",
+        locked: true,
+        gridTemplate: "minmax(260px, 3fr)",
+        render: (ev) => (
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground mt-0.5">
+              <HistoryIcon className="size-3.5" />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-medium text-foreground">
+                {ev.action}
+              </span>
+              <span className="text-xs text-muted-foreground truncate">
+                {ev.target}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "category",
+        label: "Category",
+        header: "Category",
+        gridTemplate: "minmax(115px, 1fr)",
+        render: (ev) => (
+          <span className="inline-flex items-center rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-normal leading-none text-muted-foreground">
+            {ev.category}
+          </span>
+        ),
+      },
+      {
+        key: "actor",
+        label: "Actor",
+        header: "Actor",
+        gridTemplate: "minmax(150px, 1.4fr)",
+        render: (ev) => (
+          <div className="flex flex-col text-xs min-w-0">
+            <span className="text-sm text-foreground font-medium truncate">
+              {ev.actor}
+            </span>
+            <span className="text-muted-foreground truncate">
+              {ev.actorRole}
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: "timestamp",
+        label: "Timestamp",
+        header: "Timestamp",
+        gridTemplate: "minmax(120px, 1.1fr)",
+        render: (ev) => (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {ev.timestamp}
+          </span>
+        ),
+      },
+      {
+        key: "summary",
+        label: "Summary",
+        header: "Summary",
+        defaultVisible: false,
+        gridTemplate: "minmax(220px, 2fr)",
+        render: (ev) => (
+          <span className="text-xs text-muted-foreground line-clamp-2">
+            {ev.summary}
+          </span>
+        ),
+      },
+      {
+        key: "id",
+        label: "Event ID",
+        header: "Event ID",
+        defaultVisible: false,
+        gridTemplate: "minmax(95px, 0.8fr)",
+        render: (ev) => (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {ev.id}
+          </span>
+        ),
+      },
+    ],
+    []
+  )
+
+  const auditGroupingOptions = React.useMemo<
+    TableGroupingOption<AuditEventRecord>[]
+  >(
+    () => [
+      { key: "category", label: "Category", getGroupValue: (ev) => ev.category },
+      { key: "actor", label: "Actor", getGroupValue: (ev) => ev.actor },
+      {
+        key: "actorRole",
+        label: "Actor role",
+        getGroupValue: (ev) => ev.actorRole,
+      },
+    ],
+    []
+  )
+
+  const auditDefaultPreferences = React.useMemo<TablePreferencesState>(
+    () => ({
+      pinnedFields: ["category"],
+      columnOrder: auditColumns.map((c) => c.key),
+      visibleColumns: Object.fromEntries(
+        auditColumns.map((c) => [c.key, c.defaultVisible !== false])
+      ),
+      groupBy: "none",
+    }),
+    [auditColumns]
+  )
+
+  const auditSearchPredicate = React.useCallback(
+    (ev: AuditEventRecord, q: string) =>
+      ev.action.toLowerCase().includes(q) ||
+      ev.actor.toLowerCase().includes(q) ||
+      ev.target.toLowerCase().includes(q) ||
+      ev.summary.toLowerCase().includes(q) ||
+      ev.actorRole.toLowerCase().includes(q) ||
+      ev.id.toLowerCase().includes(q),
+    []
+  )
+
+  const auditTable = useConfigurableTableState<AuditEventRecord>({
+    tableId: AUDIT_TABLE_ID,
+    currentUserKey,
+    level: "advanced",
+    rows: auditEvents,
+    fields: auditFilterFields,
+    columns: auditColumns,
+    groupingOptions: auditGroupingOptions,
+    defaultPreferences: auditDefaultPreferences,
+    searchPredicate: auditSearchPredicate,
+  })
+
+  const auditGridStyle = React.useMemo(
+    () => auditTable.buildGridStyle("120px"),
+    [auditTable]
+  )
 
   // KPI strip
   const userDelta = users.length - INITIAL_GOVERNANCE_USERS.length
@@ -428,8 +815,30 @@ export function GovernanceView({
           : u
       )
     )
-    if (userRoleFilter === target.role) {
-      setUserRoleFilter("all")
+    const hasDeletedRoleRule = usersTable.appliedRules.some(
+      (r) =>
+        r.fieldKey === "role" &&
+        ((typeof r.value === "string" && r.value === target.role) ||
+          (Array.isArray(r.value) && r.value.includes(target.role)))
+    )
+    if (hasDeletedRoleRule) {
+      const cleanedRules = usersTable.appliedRules
+        .map((r) => {
+          if (r.fieldKey !== "role") return r
+          if (typeof r.value === "string" && r.value === target.role) {
+            return null
+          }
+          if (Array.isArray(r.value)) {
+            const nextVals = r.value.filter((v) => v !== target.role)
+            return nextVals.length > 0 ? { ...r, value: nextVals } : null
+          }
+          return r
+        })
+        .filter((r): r is NonNullable<typeof r> => r !== null)
+      usersTable.handleApplyRules(
+        cleanedRules,
+        usersTable.preferences.pinnedFields
+      )
     }
     setAuditEvents((prev) => [
       {
@@ -597,6 +1006,163 @@ export function GovernanceView({
     )
   }
 
+  function renderUserRow(user: GovernanceUserRecord) {
+    return (
+      <div
+        key={user.id}
+        onClick={() => setEditingUserId(user.id)}
+        className="hover:bg-muted/35 transition-colors cursor-pointer"
+      >
+        {/* Mobile stacked card */}
+        <div className="flex flex-col gap-3 p-4 lg:hidden">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground">
+              <UserIcon className="size-4" />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-medium text-foreground truncate">
+                {user.name}
+              </span>
+              <span className="text-xs text-muted-foreground tabular-nums truncate">
+                {user.email}
+              </span>
+              <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground">
+                <span>{user.role}</span>
+                <span aria-hidden="true">·</span>
+                <span>{user.lastActive}</span>
+                <GovStatusBadge status={user.status} />
+              </div>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full sm:w-auto self-start whitespace-nowrap"
+            onClick={(e) => {
+              e.stopPropagation()
+              setEditingUserId(user.id)
+            }}
+          >
+            View details
+          </Button>
+        </div>
+
+        {/* Desktop dynamic CSS grid row */}
+        <div
+          style={usersGridStyle}
+          className="hidden lg:grid items-center gap-3 px-4 py-3.5"
+        >
+          {usersTable.visibleColumns.map((col) => (
+            <div
+              key={col.key}
+              className={cn(
+                "min-w-0",
+                col.align === "right" && "text-right",
+                col.className
+              )}
+            >
+              {col.render(user)}
+            </div>
+          ))}
+          <div className="min-w-0 flex justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="whitespace-nowrap"
+              onClick={(e) => {
+                e.stopPropagation()
+                setEditingUserId(user.id)
+              }}
+            >
+              View details
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  function renderAuditRow(ev: AuditEventRecord) {
+    return (
+      <div
+        key={ev.id}
+        onClick={() => setInspectingAuditId(ev.id)}
+        className="hover:bg-muted/35 transition-colors cursor-pointer"
+      >
+        {/* Mobile stacked card */}
+        <div className="flex flex-col gap-3 p-4 lg:hidden">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground mt-0.5">
+              <HistoryIcon className="size-3.5" />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-medium text-foreground">
+                {ev.action}
+              </span>
+              <span className="text-xs text-muted-foreground truncate">
+                {ev.target}
+              </span>
+              <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground">
+                <span>{ev.category}</span>
+                <span aria-hidden="true">·</span>
+                <span>{ev.actor}</span>
+                <span aria-hidden="true">·</span>
+                <span>{ev.timestamp}</span>
+              </div>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full sm:w-auto self-start whitespace-nowrap"
+            onClick={(e) => {
+              e.stopPropagation()
+              setInspectingAuditId(ev.id)
+            }}
+          >
+            View details
+          </Button>
+        </div>
+
+        {/* Desktop dynamic CSS grid row */}
+        <div
+          style={auditGridStyle}
+          className="hidden lg:grid items-center gap-3 px-4 py-3.5"
+        >
+          {auditTable.visibleColumns.map((col) => (
+            <div
+              key={col.key}
+              className={cn(
+                "min-w-0",
+                col.align === "right" && "text-right",
+                col.className
+              )}
+            >
+              {col.render(ev)}
+            </div>
+          ))}
+          <div className="min-w-0 flex justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="whitespace-nowrap"
+              onClick={(e) => {
+                e.stopPropagation()
+                setInspectingAuditId(ev.id)
+              }}
+            >
+              View details
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-6">
       {/* 1. Page Header */}
@@ -674,32 +1240,31 @@ export function GovernanceView({
         {/* TAB 1: USERS */}
         <TabsContent value="users" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
-            <TableFilterToolbar
-              search={userSearch}
-              onSearchChange={setUserSearch}
+            <ConfigurableTableToolbar<GovernanceUserRecord>
+              level={usersTable.level}
+              simpleFilterKeys={usersTable.simpleFilterKeys}
+              fields={userFilterFields}
+              allRows={internalUsers}
+              appliedRules={usersTable.appliedRules}
+              onApplyRules={usersTable.handleApplyRules}
+              onUpdatePinnedRule={usersTable.handleUpdatePinnedRule}
+              onRemoveRule={usersTable.handleRemoveRule}
+              onClearFilters={usersTable.handleClearFilters}
+              search={usersTable.search}
+              onSearchChange={usersTable.setSearch}
               searchPlaceholder="Search name or email..."
-              shownCount={filteredUsers.length}
+              shownCount={usersTable.filteredRows.length}
               totalCount={internalUsers.length}
-              hasActiveFilters={
-                Boolean(userSearch.trim()) || userRoleFilter !== "all"
-              }
-              onReset={() => {
-                setUserSearch("")
-                setUserRoleFilter("all")
-              }}
-              filters={
-                <FilterSelect
-                  label="Role"
-                  value={userRoleFilter}
-                  onValueChange={setUserRoleFilter}
-                  options={internalRoles.map((r) => ({
-                    value: r.role,
-                    label: r.role,
-                  }))}
-                />
-              }
+              entitySingular="user"
+              entityPlural="users"
+              preferences={usersTable.preferences}
+              defaultPreferences={userDefaultPreferences}
+              columns={userColumns}
+              groupingOptions={[]}
+              onSavePreferences={usersTable.persistPreferences}
             />
-            {filteredUsers.length === 0 ? (
+
+            {usersTable.filteredRows.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No users match the selected filters
@@ -707,72 +1272,39 @@ export function GovernanceView({
                 <p className="text-xs text-muted-foreground mt-1 max-w-md">
                   Clear your search query or role filter to view all users.
                 </p>
+                {usersTable.isFiltered && (
+                  <Button
+                    variant="outline"
+                    className="mt-4"
+                    onClick={usersTable.handleClearFilters}
+                  >
+                    Clear filters
+                  </Button>
+                )}
               </CardContent>
             ) : (
-              <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
-                  <div className="col-span-4">User</div>
-                  <div className="col-span-3">Role</div>
-                  <div className="col-span-2">Last active</div>
-                  <div className="col-span-1">Status</div>
-                  <div className="col-span-2 text-right" />
+              <div className="overflow-x-auto">
+                <div
+                  style={usersGridStyle}
+                  className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  {usersTable.visibleColumns.map((col) => (
+                    <div
+                      key={col.key}
+                      className={cn(
+                        "min-w-0 truncate",
+                        col.align === "right" && "text-right",
+                        col.headerClassName
+                      )}
+                    >
+                      {col.header}
+                    </div>
+                  ))}
+                  <div className="text-right">Actions</div>
                 </div>
 
                 <div className="divide-y divide-border">
-                  {filteredUsers.map((user) => (
-                <div
-                  key={user.id}
-                  onClick={() => setEditingUserId(user.id)}
-                  className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0 lg:col-span-4">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground">
-                      <UserIcon className="size-4" />
-                    </div>
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-sm font-medium text-foreground truncate">
-                        {user.name}
-                      </span>
-                      <span className="text-xs text-muted-foreground tabular-nums truncate">
-                        {user.email}
-                      </span>
-                      <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
-                        <span>{user.role}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{user.lastActive}</span>
-                        <GovStatusBadge status={user.status} />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="hidden lg:block lg:col-span-3 text-sm text-foreground">
-                    {user.role}
-                  </div>
-
-                  <div className="hidden lg:block lg:col-span-2 text-xs text-muted-foreground tabular-nums">
-                    {user.lastActive}
-                  </div>
-
-                  <div className="hidden lg:block lg:col-span-1">
-                    <GovStatusBadge status={user.status} />
-                  </div>
-
-                  <div className="lg:col-span-2 flex justify-end">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-full sm:w-auto whitespace-nowrap"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setEditingUserId(user.id)
-                      }}
-                    >
-                      View details
-                    </Button>
-                  </div>
-                </div>
-                  ))}
+                  {usersTable.filteredRows.map(renderUserRow)}
                 </div>
               </div>
             )}
@@ -896,34 +1428,47 @@ export function GovernanceView({
         {/* TAB 3: AUDIT LOG */}
         <TabsContent value="audit" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
-            <TableFilterToolbar
-              search={auditSearch}
-              onSearchChange={setAuditSearch}
+            <ConfigurableTableToolbar<AuditEventRecord>
+              level={auditTable.level}
+              fields={auditFilterFields}
+              allRows={auditEvents}
+              appliedRules={auditTable.appliedRules}
+              onApplyRules={auditTable.handleApplyRules}
+              onUpdatePinnedRule={auditTable.handleUpdatePinnedRule}
+              onRemoveRule={auditTable.handleRemoveRule}
+              onClearFilters={auditTable.handleClearFilters}
+              search={auditTable.search}
+              onSearchChange={auditTable.setSearch}
               searchPlaceholder="Search actor, action, or target..."
-              shownCount={filteredAudit.length}
+              shownCount={auditTable.filteredRows.length}
               totalCount={auditEvents.length}
-              hasActiveFilters={Boolean(auditSearch.trim()) || auditCategoryFilter !== "all"}
-              onReset={() => {
-                setAuditSearch("")
-                setAuditCategoryFilter("all")
-              }}
-              filters={
-                <FilterSelect
-                  label="Category"
-                  value={auditCategoryFilter}
-                  onValueChange={setAuditCategoryFilter}
-                  options={[
-                    { value: "Lifecycle", label: "Lifecycle" },
-                    { value: "Stewardship", label: "Stewardship" },
-                    ...(ENABLE_API_FEATURE
-                      ? [{ value: "API", label: "API" }]
-                      : []),
-                    { value: "Governance", label: "Governance" },
-                  ]}
-                />
-              }
+              entitySingular="event"
+              entityPlural="events"
+              preferences={auditTable.preferences}
+              defaultPreferences={auditDefaultPreferences}
+              columns={auditColumns}
+              groupingOptions={auditGroupingOptions}
+              onSavePreferences={auditTable.persistPreferences}
             />
-            {filteredAudit.length === 0 ? (
+
+            {auditTable.activeGroupingOption &&
+              auditTable.groupedRows &&
+              auditTable.groupedRows.length > 0 && (
+                <ConfigurableGroupStrip
+                  groupLabel={auditTable.activeGroupingOption.label}
+                  groupCount={auditTable.groupedRows.length}
+                  allCollapsed={auditTable.allGroupsCollapsed}
+                  onToggleAll={auditTable.toggleAllGroupsCollapsed}
+                  onClearGrouping={() =>
+                    auditTable.persistPreferences({
+                      ...auditTable.preferences,
+                      groupBy: "none",
+                    })
+                  }
+                />
+              )}
+
+            {auditTable.filteredRows.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No audit events match the selected filters
@@ -931,79 +1476,67 @@ export function GovernanceView({
                 <p className="text-xs text-muted-foreground mt-1 max-w-md">
                   Clear your search query or category filter to view the full audit trail.
                 </p>
+                {auditTable.isFiltered && (
+                  <Button
+                    variant="outline"
+                    className="mt-4"
+                    onClick={auditTable.handleClearFilters}
+                  >
+                    Clear filters
+                  </Button>
+                )}
               </CardContent>
             ) : (
-              <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
-                  <div className="col-span-4">Action & target</div>
-                  <div className="col-span-2">Category</div>
-                  <div className="col-span-2">Actor</div>
-                  <div className="col-span-2">Timestamp</div>
-                  <div className="col-span-2 text-right" />
-                </div>
-
-                <div className="divide-y divide-border">
-                  {filteredAudit.map((ev) => (
+              <div className="overflow-x-auto">
                 <div
-                  key={ev.id}
-                  onClick={() => setInspectingAuditId(ev.id)}
-                  className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
+                  style={auditGridStyle}
+                  className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
                 >
-                  <div className="flex items-start gap-3 min-w-0 lg:col-span-4">
-                    <div className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground mt-0.5">
-                      <HistoryIcon className="size-3.5" />
-                    </div>
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-sm font-medium text-foreground">
-                        {ev.action}
-                      </span>
-                      <span className="text-xs text-muted-foreground truncate">
-                        {ev.target}
-                      </span>
-                      <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
-                        <span>{ev.category}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{ev.actor}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{ev.timestamp}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="hidden lg:block lg:col-span-2">
-                    <span className="inline-flex items-center rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-normal leading-none text-muted-foreground">
-                      {ev.category}
-                    </span>
-                  </div>
-
-                  <div className="hidden lg:flex lg:col-span-2 flex-col text-xs">
-                    <span className="text-sm text-foreground font-medium">
-                      {ev.actor}
-                    </span>
-                    <span className="text-muted-foreground">{ev.actorRole}</span>
-                  </div>
-
-                  <div className="hidden lg:block lg:col-span-2 text-xs text-muted-foreground tabular-nums">
-                    {ev.timestamp}
-                  </div>
-
-                  <div className="lg:col-span-2 flex justify-end">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-full sm:w-auto whitespace-nowrap"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setInspectingAuditId(ev.id)
-                      }}
+                  {auditTable.visibleColumns.map((col) => (
+                    <div
+                      key={col.key}
+                      className={cn(
+                        "min-w-0 truncate",
+                        col.align === "right" && "text-right",
+                        col.headerClassName
+                      )}
                     >
-                      View details
-                    </Button>
-                  </div>
-                </div>
+                      {col.header}
+                    </div>
                   ))}
+                  <div className="text-right">Actions</div>
                 </div>
+
+                {auditTable.groupedRows ? (
+                  <div className="divide-y divide-border">
+                    {auditTable.groupedRows.map((group) => {
+                      const collapsed = Boolean(
+                        auditTable.collapsedGroups[group.key]
+                      )
+                      return (
+                        <div key={group.key}>
+                          <ConfigurableGroupHeader
+                            label={group.label}
+                            count={group.rows.length}
+                            collapsed={collapsed}
+                            onToggle={() =>
+                              auditTable.toggleGroupCollapsed(group.key)
+                            }
+                          />
+                          {!collapsed && (
+                            <div className="divide-y divide-border border-t border-border/70">
+                              {group.rows.map(renderAuditRow)}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-border">
+                    {auditTable.filteredRows.map(renderAuditRow)}
+                  </div>
+                )}
               </div>
             )}
           </Card>

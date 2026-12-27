@@ -90,10 +90,20 @@ import {
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
 import { TabDescription } from "@/src/vezaone/TabDescription"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
+import { cn } from "@/lib/utils"
 import {
-  FilterSelect,
-  TableFilterToolbar,
-} from "@/src/vezaone/TableFilterToolbar"
+  DEFAULT_TABLE_USER_KEY,
+  type FilterFieldConfig,
+  type TableColumnDef,
+  type TableGroupingOption,
+  type TablePreferencesState,
+} from "@/src/vezaone/configurable-table"
+import {
+  ConfigurableGroupHeader,
+  ConfigurableGroupStrip,
+  ConfigurableTableToolbar,
+} from "@/src/vezaone/ConfigurableTableToolbar"
+import { useConfigurableTableState } from "@/src/vezaone/useConfigurableTable"
 
 export type ManufacturersTab =
   | "manufacturers"
@@ -120,6 +130,7 @@ interface ManufacturersClaimsViewProps {
   initialTab?: ManufacturersTab | null
   onClearInitialTab?: () => void
   onOpenProduct?: (productId: string) => void
+  currentUserKey?: string
 }
 
 function BrandLogoMark({
@@ -196,6 +207,7 @@ export function ManufacturersClaimsView({
   initialTab,
   onClearInitialTab,
   onOpenProduct,
+  currentUserKey = DEFAULT_TABLE_USER_KEY,
 }: ManufacturersClaimsViewProps) {
   const [activeTab, setActiveTab] = React.useState<ManufacturersTab>(
     initialRegistrationId
@@ -268,21 +280,6 @@ export function ManufacturersClaimsView({
     onClearInitialTab,
   ])
 
-  // Filters
-  const [mfrSearch, setMfrSearch] = React.useState("")
-  const [mfrStewardshipFilter, setMfrStewardshipFilter] =
-    React.useState<string>("all")
-  const [mfrStatusFilter, setMfrStatusFilter] = React.useState<string>("all")
-
-  const [claimSearch, setClaimSearch] = React.useState("")
-  const [claimStatusFilter, setClaimStatusFilter] =
-    React.useState<string>("all")
-
-  const [regSearch, setRegSearch] = React.useState("")
-  const [regStatusFilter, setRegStatusFilter] = React.useState<string>("all")
-
-  const [gdlSearch, setGdlSearch] = React.useState("")
-
   // Create dialogs
   const [createMfrOpen, setCreateMfrOpen] = React.useState(false)
   const [createGuidelineOpen, setCreateGuidelineOpen] = React.useState(false)
@@ -338,66 +335,688 @@ export function ManufacturersClaimsView({
     },
   ]
 
-  // Filtered lists
-  const filteredManufacturers = React.useMemo(() => {
-    const q = mfrSearch.trim().toLowerCase()
-    return manufacturers.filter((m) => {
-      if (
-        mfrStewardshipFilter !== "all" &&
-        m.stewardship !== mfrStewardshipFilter
-      )
-        return false
-      if (mfrStatusFilter !== "all" && m.status !== mfrStatusFilter)
-        return false
-      if (!q) return true
-      return (
-        m.name.toLowerCase().includes(q) ||
-        m.headquarters.toLowerCase().includes(q) ||
-        m.website.toLowerCase().includes(q)
-      )
-    })
-  }, [manufacturers, mfrSearch, mfrStewardshipFilter, mfrStatusFilter])
+  // ----- Tab 1: All OEMs -----
+  const mfrFilterFields = React.useMemo<FilterFieldConfig<ManufacturerRecord>[]>(
+    () => [
+      {
+        key: "stewardship",
+        label: "Stewardship",
+        type: "select",
+        getValue: (r) => r.stewardship,
+        getOptions: () => [
+          { value: "OEM Managed", label: "OEM Managed" },
+          { value: "VezaOne Managed", label: "VezaOne Managed" },
+        ],
+        allowEmptyChecks: false,
+      },
+      {
+        key: "status",
+        label: "Status",
+        type: "select",
+        getValue: (r) => r.status,
+        getOptions: () => [
+          { value: "Active", label: "Active" },
+          { value: "Draft", label: "Draft" },
+        ],
+        allowEmptyChecks: false,
+      },
+      { key: "name", label: "Brand name", type: "text", getValue: (r) => r.name },
+      {
+        key: "headquarters",
+        label: "Headquarters",
+        type: "text",
+        getValue: (r) => r.headquarters,
+      },
+      {
+        key: "featuredOnHomepage",
+        label: "Featured",
+        type: "boolean",
+        getValue: (r) => Boolean(r.featuredOnHomepage),
+      },
+      {
+        key: "totalProducts",
+        label: "Total products",
+        type: "number",
+        getValue: (r) => r.totalProducts,
+      },
+      {
+        key: "updatedAt",
+        label: "Updated",
+        type: "date",
+        getValue: (r) => r.updatedAt,
+      },
+    ],
+    []
+  )
 
-  const filteredClaims = React.useMemo(() => {
-    const q = claimSearch.trim().toLowerCase()
-    return claims.filter((c) => {
-      if (claimStatusFilter !== "all" && c.status !== claimStatusFilter)
-        return false
-      if (!q) return true
-      return (
-        c.brandName.toLowerCase().includes(q) ||
-        c.corporateEmail.toLowerCase().includes(q) ||
-        c.requesterName.toLowerCase().includes(q)
-      )
-    })
-  }, [claims, claimSearch, claimStatusFilter])
+  const mfrColumns = React.useMemo<TableColumnDef<ManufacturerRecord>[]>(
+    () => [
+      {
+        key: "brand",
+        label: "Brand",
+        header: "Brand",
+        locked: true,
+        gridTemplate: "minmax(250px, 2.8fr)",
+        render: (mfr) => (
+          <div className="flex items-center gap-3 min-w-0">
+            <BrandLogoMark
+              name={mfr.name}
+              monogram={mfr.monogram}
+              logoUrl={mfr.logoPreviewUrl ?? resolveBrandLogoUrl(mfr.name)}
+            />
+            <div className="flex flex-col min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-medium text-foreground truncate">
+                  {mfr.name}
+                </span>
+                {mfr.featuredOnHomepage && (
+                  <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[10px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
+                    Featured
+                  </span>
+                )}
+              </div>
+              <span className="text-xs text-muted-foreground truncate">
+                {mfr.headquarters}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "totalProducts",
+        label: "Total products",
+        header: "Total products",
+        gridTemplate: "minmax(115px, 1fr)",
+        render: (mfr) => (
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {mfr.totalProducts} products
+          </span>
+        ),
+      },
+      {
+        key: "stewardship",
+        label: "Stewardship",
+        header: "Stewardship",
+        gridTemplate: "minmax(135px, 1.2fr)",
+        render: (mfr) => <StewardshipBadge value={mfr.stewardship} />,
+      },
+      {
+        key: "status",
+        label: "Status",
+        header: "Status",
+        gridTemplate: "minmax(88px, 0.8fr)",
+        render: (mfr) => <StatusBadge status={mfr.status} />,
+      },
+      {
+        key: "updatedAt",
+        label: "Updated",
+        header: "Updated",
+        defaultVisible: false,
+        gridTemplate: "minmax(100px, 0.9fr)",
+        render: (mfr) => (
+          <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+            {mfr.updatedAt}
+          </span>
+        ),
+      },
+    ],
+    []
+  )
 
-  const filteredRegistrations = React.useMemo(() => {
-    const q = regSearch.trim().toLowerCase()
-    return registrations.filter((r) => {
-      if (regStatusFilter !== "all" && r.status !== regStatusFilter)
-        return false
-      if (!q) return true
-      return (
-        r.brandName.toLowerCase().includes(q) ||
-        r.legalCompanyName.toLowerCase().includes(q) ||
-        r.country.toLowerCase().includes(q) ||
-        r.primaryIndustry.toLowerCase().includes(q) ||
-        r.corporateEmail.toLowerCase().includes(q)
-      )
-    })
-  }, [registrations, regSearch, regStatusFilter])
+  const mfrGroupingOptions = React.useMemo<
+    TableGroupingOption<ManufacturerRecord>[]
+  >(
+    () => [
+      {
+        key: "stewardship",
+        label: "Stewardship",
+        getGroupValue: (r) => r.stewardship,
+      },
+      { key: "status", label: "Status", getGroupValue: (r) => r.status },
+      {
+        key: "featured",
+        label: "Featured",
+        getGroupValue: (r) =>
+          r.featuredOnHomepage ? "Featured" : "Not featured",
+      },
+    ],
+    []
+  )
 
-  const filteredGuidelines = React.useMemo(() => {
-    const q = gdlSearch.trim().toLowerCase()
-    if (!q) return guidelines
-    return guidelines.filter(
-      (g) =>
-        g.title.toLowerCase().includes(q) ||
-        g.scope.toLowerCase().includes(q) ||
-        g.summary.toLowerCase().includes(q)
-    )
-  }, [guidelines, gdlSearch])
+  const mfrDefaultPrefs = React.useMemo<TablePreferencesState>(
+    () => ({
+      pinnedFields: ["stewardship", "status"],
+      columnOrder: mfrColumns.map((c) => c.key),
+      visibleColumns: Object.fromEntries(
+        mfrColumns.map((c) => [c.key, c.defaultVisible !== false])
+      ),
+      groupBy: "none",
+    }),
+    [mfrColumns]
+  )
+
+  const mfrTable = useConfigurableTableState<ManufacturerRecord>({
+    tableId: "oems-directory",
+    currentUserKey,
+    level: "advanced",
+    rows: manufacturers,
+    fields: mfrFilterFields,
+    columns: mfrColumns,
+    groupingOptions: mfrGroupingOptions,
+    defaultPreferences: mfrDefaultPrefs,
+    searchPredicate: (m, q) =>
+      m.name.toLowerCase().includes(q) ||
+      m.headquarters.toLowerCase().includes(q) ||
+      m.website.toLowerCase().includes(q),
+  })
+
+  // ----- Tab 2: Profile Claims -----
+  const claimFilterFields = React.useMemo<FilterFieldConfig<BrandClaimRecord>[]>(
+    () => [
+      {
+        key: "status",
+        label: "Status",
+        type: "select",
+        getValue: (r) => r.status,
+        getOptions: () => [
+          { value: "Pending", label: "Pending" },
+          { value: "Approved", label: "Approved" },
+          { value: "Rejected", label: "Rejected" },
+        ],
+        allowEmptyChecks: false,
+      },
+      {
+        key: "brandName",
+        label: "Brand name",
+        type: "text",
+        getValue: (r) => r.brandName,
+      },
+      {
+        key: "requesterName",
+        label: "Requester",
+        type: "text",
+        getValue: (r) => r.requesterName,
+      },
+      {
+        key: "corporateEmail",
+        label: "Corporate email",
+        type: "text",
+        getValue: (r) => r.corporateEmail,
+      },
+      {
+        key: "domainMatch",
+        label: "Domain match",
+        type: "boolean",
+        getValue: (r) => r.domainMatch,
+      },
+      {
+        key: "affectedSkus",
+        label: "Affected SKUs",
+        type: "number",
+        getValue: (r) => r.affectedSkus,
+      },
+      {
+        key: "submittedAt",
+        label: "Submitted",
+        type: "date",
+        getValue: (r) => r.submittedAt,
+      },
+    ],
+    []
+  )
+
+  const claimColumns = React.useMemo<TableColumnDef<BrandClaimRecord>[]>(
+    () => [
+      {
+        key: "brand",
+        label: "Brand & requester",
+        header: "Brand & requester",
+        locked: true,
+        gridTemplate: "minmax(210px, 2fr)",
+        render: (claim) => (
+          <div className="flex items-center gap-3 min-w-0">
+            <BrandLogoMark
+              name={claim.brandName}
+              logoUrl={resolveBrandLogoUrl(
+                claim.brandName,
+                manufacturers,
+                claim.manufacturerId
+              )}
+            />
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-medium text-foreground truncate">
+                {claim.brandName}
+              </span>
+              <span className="text-xs text-muted-foreground truncate">
+                {claim.requesterName} · {claim.affectedSkus} SKUs
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "corporateEmail",
+        label: "Corporate email",
+        header: "Corporate email",
+        gridTemplate: "minmax(180px, 1.6fr)",
+        render: (claim) => (
+          <span className="tabular-nums text-xs text-muted-foreground truncate block">
+            {claim.corporateEmail}
+          </span>
+        ),
+      },
+      {
+        key: "proof",
+        label: "Submitted proof",
+        header: "Submitted proof",
+        gridTemplate: "minmax(170px, 1.5fr)",
+        render: (claim) => (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
+            <FileCheck2Icon className="size-3.5 shrink-0" />
+            <span className="truncate tabular-nums">{claim.proofFileName}</span>
+          </div>
+        ),
+      },
+      {
+        key: "status",
+        label: "Status",
+        header: "Status",
+        gridTemplate: "minmax(92px, 0.8fr)",
+        render: (claim) => <StatusBadge status={claim.status} />,
+      },
+      {
+        key: "submittedAt",
+        label: "Submitted",
+        header: "Submitted",
+        defaultVisible: false,
+        gridTemplate: "minmax(100px, 0.9fr)",
+        render: (claim) => (
+          <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+            {claim.submittedAt}
+          </span>
+        ),
+      },
+    ],
+    [manufacturers]
+  )
+
+  const claimGroupingOptions = React.useMemo<
+    TableGroupingOption<BrandClaimRecord>[]
+  >(
+    () => [
+      { key: "status", label: "Status", getGroupValue: (r) => r.status },
+      {
+        key: "domainMatch",
+        label: "Domain match",
+        getGroupValue: (r) => (r.domainMatch ? "Verified domain" : "Mismatch"),
+      },
+    ],
+    []
+  )
+
+  const claimDefaultPrefs = React.useMemo<TablePreferencesState>(
+    () => ({
+      pinnedFields: ["status"],
+      columnOrder: claimColumns.map((c) => c.key),
+      visibleColumns: Object.fromEntries(
+        claimColumns.map((c) => [c.key, c.defaultVisible !== false])
+      ),
+      groupBy: "none",
+    }),
+    [claimColumns]
+  )
+
+  const claimTable = useConfigurableTableState<BrandClaimRecord>({
+    tableId: "oems-claims",
+    currentUserKey,
+    level: "standard",
+    rows: claims,
+    fields: claimFilterFields,
+    columns: claimColumns,
+    groupingOptions: claimGroupingOptions,
+    defaultPreferences: claimDefaultPrefs,
+    searchPredicate: (c, q) =>
+      c.brandName.toLowerCase().includes(q) ||
+      c.corporateEmail.toLowerCase().includes(q) ||
+      c.requesterName.toLowerCase().includes(q),
+  })
+
+  // ----- Tab 3: OEM Registrations -----
+  const regFilterFields = React.useMemo<
+    FilterFieldConfig<BusinessRegistrationRecord>[]
+  >(
+    () => [
+      {
+        key: "status",
+        label: "Status",
+        type: "select",
+        getValue: (r) => r.status,
+        getOptions: () => [
+          { value: "Pending review", label: "Pending review" },
+          { value: "Approved", label: "Approved" },
+          { value: "Changes requested", label: "Changes requested" },
+          { value: "Rejected", label: "Rejected" },
+        ],
+        allowEmptyChecks: false,
+      },
+      {
+        key: "country",
+        label: "Country",
+        type: "multiselect",
+        getValue: (r) => r.country,
+        getOptions: (rows) =>
+          Array.from(new Set(rows.map((r) => r.country).filter(Boolean)))
+            .sort()
+            .map((v) => ({ value: v, label: v })),
+      },
+      {
+        key: "primaryIndustry",
+        label: "Primary industry",
+        type: "multiselect",
+        getValue: (r) => r.primaryIndustry,
+        getOptions: (rows) =>
+          Array.from(
+            new Set(rows.map((r) => r.primaryIndustry).filter(Boolean))
+          )
+            .sort()
+            .map((v) => ({ value: v, label: v })),
+      },
+      {
+        key: "brandName",
+        label: "Brand name",
+        type: "text",
+        getValue: (r) => r.brandName,
+      },
+      {
+        key: "legalCompanyName",
+        label: "Legal company",
+        type: "text",
+        getValue: (r) => r.legalCompanyName,
+      },
+      {
+        key: "contactName",
+        label: "Representative",
+        type: "text",
+        getValue: (r) => r.contactName,
+      },
+      {
+        key: "corporateEmail",
+        label: "Representative email",
+        type: "text",
+        getValue: (r) => r.corporateEmail,
+      },
+      {
+        key: "submittedAt",
+        label: "Submitted",
+        type: "date",
+        getValue: (r) => r.submittedAt,
+      },
+    ],
+    []
+  )
+
+  const regColumns = React.useMemo<
+    TableColumnDef<BusinessRegistrationRecord>[]
+  >(
+    () => [
+      {
+        key: "company",
+        label: "Company / Brand",
+        header: "Company / Brand",
+        locked: true,
+        gridTemplate: "minmax(200px, 1.9fr)",
+        render: (reg) => (
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 tabular-nums text-xs font-semibold text-foreground">
+              {reg.monogram}
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-medium text-foreground truncate">
+                {reg.brandName}
+              </span>
+              <span className="text-xs text-muted-foreground truncate">
+                {reg.legalCompanyName}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "countryIndustry",
+        label: "Country & industry",
+        header: "Country & industry",
+        gridTemplate: "minmax(140px, 1.3fr)",
+        render: (reg) => (
+          <div className="flex flex-col min-w-0 text-xs">
+            <span className="text-sm text-foreground truncate">
+              {reg.country}
+            </span>
+            <span className="text-muted-foreground truncate">
+              {reg.primaryIndustry}
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: "representative",
+        label: "Representative email",
+        header: "Representative email",
+        gridTemplate: "minmax(190px, 1.8fr)",
+        render: (reg) => (
+          <div className="flex flex-col min-w-0">
+            <span className="tabular-nums text-[13px] font-medium text-foreground truncate">
+              {reg.corporateEmail}
+            </span>
+            <span className="text-xs text-muted-foreground truncate">
+              {reg.contactName} · {reg.jobTitle}
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: "submittedAt",
+        label: "Submitted",
+        header: "Submitted",
+        gridTemplate: "minmax(95px, 0.85fr)",
+        render: (reg) => (
+          <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+            {reg.submittedAt}
+          </span>
+        ),
+      },
+      {
+        key: "status",
+        label: "Status",
+        header: "Status",
+        gridTemplate: "minmax(115px, 0.95fr)",
+        render: (reg) => <StatusBadge status={reg.status} />,
+      },
+    ],
+    []
+  )
+
+  const regGroupingOptions = React.useMemo<
+    TableGroupingOption<BusinessRegistrationRecord>[]
+  >(
+    () => [
+      { key: "status", label: "Status", getGroupValue: (r) => r.status },
+      { key: "country", label: "Country", getGroupValue: (r) => r.country },
+      {
+        key: "primaryIndustry",
+        label: "Primary industry",
+        getGroupValue: (r) => r.primaryIndustry,
+      },
+    ],
+    []
+  )
+
+  const regDefaultPrefs = React.useMemo<TablePreferencesState>(
+    () => ({
+      pinnedFields: ["status"],
+      columnOrder: regColumns.map((c) => c.key),
+      visibleColumns: Object.fromEntries(
+        regColumns.map((c) => [c.key, c.defaultVisible !== false])
+      ),
+      groupBy: "none",
+    }),
+    [regColumns]
+  )
+
+  const regTable = useConfigurableTableState<BusinessRegistrationRecord>({
+    tableId: "oems-registrations",
+    currentUserKey,
+    level: "standard",
+    rows: registrations,
+    fields: regFilterFields,
+    columns: regColumns,
+    groupingOptions: regGroupingOptions,
+    defaultPreferences: regDefaultPrefs,
+    searchPredicate: (r, q) =>
+      r.brandName.toLowerCase().includes(q) ||
+      r.legalCompanyName.toLowerCase().includes(q) ||
+      r.country.toLowerCase().includes(q) ||
+      r.primaryIndustry.toLowerCase().includes(q) ||
+      r.corporateEmail.toLowerCase().includes(q),
+  })
+
+  // ----- Tab 4: Brand Guidelines -----
+  const gdlFilterFields = React.useMemo<
+    FilterFieldConfig<BrandGuidelineRecord>[]
+  >(
+    () => [
+      {
+        key: "status",
+        label: "Status",
+        type: "select",
+        getValue: (r) => r.status,
+        getOptions: () => [
+          { value: "Published", label: "Published" },
+          { value: "Draft", label: "Draft" },
+        ],
+        allowEmptyChecks: false,
+      },
+      {
+        key: "scope",
+        label: "Scope",
+        type: "multiselect",
+        getValue: (r) => r.scope,
+        getOptions: () => [
+          { value: "Brand assets", label: "Brand assets" },
+          { value: "Technical datasheets", label: "Technical datasheets" },
+          { value: "Compliance proof", label: "Compliance proof" },
+          { value: "Catalog naming", label: "Catalog naming" },
+        ],
+      },
+      { key: "title", label: "Title", type: "text", getValue: (r) => r.title },
+      {
+        key: "summary",
+        label: "Summary",
+        type: "text",
+        getValue: (r) => r.summary,
+      },
+      {
+        key: "version",
+        label: "Version",
+        type: "text",
+        getValue: (r) => r.version,
+      },
+      {
+        key: "updatedAt",
+        label: "Updated",
+        type: "date",
+        getValue: (r) => r.updatedAt,
+      },
+    ],
+    []
+  )
+
+  const gdlColumns = React.useMemo<TableColumnDef<BrandGuidelineRecord>[]>(
+    () => [
+      {
+        key: "guideline",
+        label: "Guideline rule",
+        header: "Guideline rule",
+        locked: true,
+        gridTemplate: "minmax(250px, 2.8fr)",
+        render: (gdl) => (
+          <div className="flex flex-col min-w-0">
+            <span className="text-sm font-medium text-foreground truncate">
+              {gdl.title}
+            </span>
+            <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+              {gdl.summary}
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: "scope",
+        label: "Scope",
+        header: "Scope",
+        gridTemplate: "minmax(140px, 1.2fr)",
+        render: (gdl) => (
+          <span className="text-xs text-muted-foreground">{gdl.scope}</span>
+        ),
+      },
+      {
+        key: "versionUpdated",
+        label: "Version & updated",
+        header: "Version & updated",
+        gridTemplate: "minmax(135px, 1.1fr)",
+        render: (gdl) => (
+          <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+            {gdl.version} · {gdl.updatedAt}
+          </span>
+        ),
+      },
+      {
+        key: "status",
+        label: "Status",
+        header: "Status",
+        gridTemplate: "minmax(95px, 0.85fr)",
+        render: (gdl) => <StatusBadge status={gdl.status} />,
+      },
+    ],
+    []
+  )
+
+  const gdlGroupingOptions = React.useMemo<
+    TableGroupingOption<BrandGuidelineRecord>[]
+  >(
+    () => [
+      { key: "status", label: "Status", getGroupValue: (r) => r.status },
+      { key: "scope", label: "Scope", getGroupValue: (r) => r.scope },
+    ],
+    []
+  )
+
+  const gdlDefaultPrefs = React.useMemo<TablePreferencesState>(
+    () => ({
+      pinnedFields: ["status", "scope"],
+      columnOrder: gdlColumns.map((c) => c.key),
+      visibleColumns: Object.fromEntries(
+        gdlColumns.map((c) => [c.key, c.defaultVisible !== false])
+      ),
+      groupBy: "none",
+    }),
+    [gdlColumns]
+  )
+
+  const gdlTable = useConfigurableTableState<BrandGuidelineRecord>({
+    tableId: "oems-brand-guidelines",
+    currentUserKey,
+    level: "simple",
+    simpleFilterKeys: [],
+    rows: guidelines,
+    fields: gdlFilterFields,
+    columns: gdlColumns,
+    groupingOptions: gdlGroupingOptions,
+    defaultPreferences: gdlDefaultPrefs,
+    searchPredicate: (g, q) =>
+      g.title.toLowerCase().includes(q) ||
+      g.scope.toLowerCase().includes(q) ||
+      g.summary.toLowerCase().includes(q),
+  })
 
   // Unconditional drill-down lookups (Rules of Hooks safe)
   const editingMfr = React.useMemo(
@@ -665,14 +1284,6 @@ export function ManufacturersClaimsView({
     )
   }
 
-  const hasMfrFilters =
-    Boolean(mfrSearch.trim()) ||
-    mfrStewardshipFilter !== "all" ||
-    mfrStatusFilter !== "all"
-
-  const hasClaimFilters =
-    Boolean(claimSearch.trim()) || claimStatusFilter !== "all"
-
   return (
     <div className="flex flex-col gap-6">
       {/* 1. Page Header */}
@@ -762,129 +1373,207 @@ export function ManufacturersClaimsView({
         {/* TAB 1: ALL MANUFACTURERS */}
         <TabsContent value="manufacturers" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
-            <TableFilterToolbar
-              search={mfrSearch}
-              onSearchChange={setMfrSearch}
+            <ConfigurableTableToolbar<ManufacturerRecord>
+              level={mfrTable.level}
+              fields={mfrFilterFields}
+              allRows={manufacturers}
+              appliedRules={mfrTable.appliedRules}
+              onApplyRules={mfrTable.handleApplyRules}
+              onUpdatePinnedRule={mfrTable.handleUpdatePinnedRule}
+              onRemoveRule={mfrTable.handleRemoveRule}
+              onClearFilters={mfrTable.handleClearFilters}
+              search={mfrTable.search}
+              onSearchChange={mfrTable.setSearch}
               searchPlaceholder="Search brand name or headquarters..."
-              shownCount={filteredManufacturers.length}
+              shownCount={mfrTable.filteredRows.length}
               totalCount={manufacturers.length}
-              hasActiveFilters={hasMfrFilters}
-              onReset={() => {
-                setMfrSearch("")
-                setMfrStewardshipFilter("all")
-                setMfrStatusFilter("all")
-              }}
-              filters={
-                <>
-                  <FilterSelect
-                    label="Stewardship"
-                    value={mfrStewardshipFilter}
-                    onValueChange={setMfrStewardshipFilter}
-                    options={[
-                      { value: "OEM Managed", label: "OEM Managed" },
-                      { value: "VezaOne Managed", label: "VezaOne Managed" },
-                    ]}
-                  />
-                  <FilterSelect
-                    label="Status"
-                    value={mfrStatusFilter}
-                    onValueChange={setMfrStatusFilter}
-                    options={[
-                      { value: "Active", label: "Active" },
-                      { value: "Draft", label: "Draft" },
-                    ]}
-                  />
-                </>
-              }
+              entitySingular="OEM"
+              entityPlural="OEMs"
+              preferences={mfrTable.preferences}
+              defaultPreferences={mfrDefaultPrefs}
+              columns={mfrColumns}
+              groupingOptions={mfrGroupingOptions}
+              onSavePreferences={mfrTable.persistPreferences}
             />
-            {filteredManufacturers.length === 0 ? (
+            {mfrTable.activeGroupingOption &&
+              mfrTable.groupedRows &&
+              mfrTable.groupedRows.length > 0 && (
+                <ConfigurableGroupStrip
+                  groupLabel={mfrTable.activeGroupingOption.label}
+                  groupCount={mfrTable.groupedRows.length}
+                  allCollapsed={mfrTable.allGroupsCollapsed}
+                  onToggleAll={mfrTable.toggleAllGroupsCollapsed}
+                  onClearGrouping={() =>
+                    mfrTable.persistPreferences({
+                      ...mfrTable.preferences,
+                      groupBy: "none",
+                    })
+                  }
+                />
+              )}
+            {mfrTable.filteredRows.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No OEMs match the selected filters
                 </p>
                 <p className="text-xs text-muted-foreground mt-1 max-w-md">
-                  Reset your search or stewardship filter, or add a new OEM profile.
+                  Clear your search or filters, or add a new OEM profile.
                 </p>
+                {mfrTable.isFiltered && (
+                  <Button
+                    variant="outline"
+                    className="mt-5"
+                    onClick={mfrTable.handleClearFilters}
+                  >
+                    Clear filters
+                  </Button>
+                )}
               </CardContent>
             ) : (
-              <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
-                  <div className="col-span-5">Brand</div>
-                  <div className="col-span-2">Total products</div>
-                  <div className="col-span-2">Stewardship</div>
-                  <div className="col-span-1">Status</div>
-                  <div className="col-span-2 text-right" />
+              <div className="overflow-x-auto">
+                <div
+                  style={mfrTable.buildGridStyle("124px")}
+                  className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  {mfrTable.visibleColumns.map((col) => (
+                    <div
+                      key={col.key}
+                      className={cn(
+                        "min-w-0 truncate",
+                        col.align === "right" && "text-right",
+                        col.headerClassName
+                      )}
+                    >
+                      {col.header}
+                    </div>
+                  ))}
+                  <div className="text-right" />
                 </div>
 
-                <div className="divide-y divide-border">
-                  {filteredManufacturers.map((mfr) => (
+                {(() => {
+                  const renderMfrRow = (mfr: ManufacturerRecord) => (
                     <div
                       key={mfr.id}
                       onClick={() => setEditingMfrId(mfr.id)}
-                      className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
+                      className="hover:bg-muted/35 transition-colors cursor-pointer"
                     >
-                      <div className="flex items-center gap-3 min-w-0 lg:col-span-5">
-                        <BrandLogoMark
-                          name={mfr.name}
-                          monogram={mfr.monogram}
-                          logoUrl={
-                            mfr.logoPreviewUrl ??
-                            resolveBrandLogoUrl(mfr.name)
-                          }
-                        />
-                        <div className="flex flex-col min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-sm font-medium text-foreground truncate">
-                              {mfr.name}
-                            </span>
-                            {mfr.featuredOnHomepage && (
-                              <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[10px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
-                                Featured
+                      <div className="flex flex-col gap-3 p-4 lg:hidden">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <BrandLogoMark
+                            name={mfr.name}
+                            monogram={mfr.monogram}
+                            logoUrl={
+                              mfr.logoPreviewUrl ??
+                              resolveBrandLogoUrl(mfr.name)
+                            }
+                          />
+                          <div className="flex flex-col min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-sm font-medium text-foreground truncate">
+                                {mfr.name}
                               </span>
-                            )}
-                          </div>
-                          <span className="text-xs text-muted-foreground truncate">
-                            {mfr.headquarters}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-2 mt-1.5 lg:hidden">
-                            <span className="text-xs text-muted-foreground tabular-nums">
-                              {mfr.totalProducts} products
+                              {mfr.featuredOnHomepage && (
+                                <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[10px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
+                                  Featured
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-xs text-muted-foreground truncate">
+                              {mfr.headquarters}
                             </span>
-                            <StewardshipBadge value={mfr.stewardship} />
-                            <StatusBadge status={mfr.status} />
+                            <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                              <span className="text-xs text-muted-foreground tabular-nums">
+                                {mfr.totalProducts} products
+                              </span>
+                              <StewardshipBadge value={mfr.stewardship} />
+                              <StatusBadge status={mfr.status} />
+                            </div>
                           </div>
                         </div>
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="w-full sm:w-auto whitespace-nowrap"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setEditingMfrId(mfr.id)
+                            }}
+                          >
+                            View details
+                          </Button>
+                        </div>
                       </div>
-
-                      <div className="hidden lg:block lg:col-span-2 text-sm text-muted-foreground tabular-nums">
-                        {mfr.totalProducts} products
-                      </div>
-
-                      <div className="hidden lg:block lg:col-span-2">
-                        <StewardshipBadge value={mfr.stewardship} />
-                      </div>
-
-                      <div className="hidden lg:block lg:col-span-1">
-                        <StatusBadge status={mfr.status} />
-                      </div>
-
-                      <div className="lg:col-span-2 flex justify-end">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="w-full sm:w-auto whitespace-nowrap"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setEditingMfrId(mfr.id)
-                          }}
-                        >
-                          View details
-                        </Button>
+                      <div
+                        style={mfrTable.buildGridStyle("124px")}
+                        className="hidden lg:grid items-center gap-3 px-4 py-3.5"
+                      >
+                        {mfrTable.visibleColumns.map((col) => (
+                          <div
+                            key={col.key}
+                            className={cn(
+                              "min-w-0",
+                              col.align === "right" && "text-right",
+                              col.className
+                            )}
+                          >
+                            {col.render(mfr)}
+                          </div>
+                        ))}
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="whitespace-nowrap"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setEditingMfrId(mfr.id)
+                            }}
+                          >
+                            View details
+                          </Button>
+                        </div>
                       </div>
                     </div>
-                  ))}
-                </div>
+                  )
+
+                  if (mfrTable.groupedRows) {
+                    return (
+                      <div className="divide-y divide-border">
+                        {mfrTable.groupedRows.map((group) => {
+                          const collapsed = Boolean(
+                            mfrTable.collapsedGroups[group.key]
+                          )
+                          return (
+                            <div key={group.key}>
+                              <ConfigurableGroupHeader
+                                label={group.label}
+                                count={group.rows.length}
+                                collapsed={collapsed}
+                                onToggle={() =>
+                                  mfrTable.toggleGroupCollapsed(group.key)
+                                }
+                              />
+                              {!collapsed && (
+                                <div className="divide-y divide-border border-t border-border/70">
+                                  {group.rows.map(renderMfrRow)}
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )
+                  }
+
+                  return (
+                    <div className="divide-y divide-border">
+                      {mfrTable.filteredRows.map(renderMfrRow)}
+                    </div>
+                  )
+                })()}
               </div>
             )}
           </Card>
@@ -893,31 +1582,29 @@ export function ManufacturersClaimsView({
         {/* TAB 2: PROFILE CLAIMS */}
         <TabsContent value="claims" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
-            <TableFilterToolbar
-              search={claimSearch}
-              onSearchChange={setClaimSearch}
+            <ConfigurableTableToolbar<BrandClaimRecord>
+              level={claimTable.level}
+              fields={claimFilterFields}
+              allRows={claims}
+              appliedRules={claimTable.appliedRules}
+              onApplyRules={claimTable.handleApplyRules}
+              onUpdatePinnedRule={claimTable.handleUpdatePinnedRule}
+              onRemoveRule={claimTable.handleRemoveRule}
+              onClearFilters={claimTable.handleClearFilters}
+              search={claimTable.search}
+              onSearchChange={claimTable.setSearch}
               searchPlaceholder="Search brand, requester, or corporate email..."
-              shownCount={filteredClaims.length}
+              shownCount={claimTable.filteredRows.length}
               totalCount={claims.length}
-              hasActiveFilters={hasClaimFilters}
-              onReset={() => {
-                setClaimSearch("")
-                setClaimStatusFilter("all")
-              }}
-              filters={
-                <FilterSelect
-                  label="Status"
-                  value={claimStatusFilter}
-                  onValueChange={setClaimStatusFilter}
-                  options={[
-                    { value: "Pending", label: "Pending" },
-                    { value: "Approved", label: "Approved" },
-                    { value: "Rejected", label: "Rejected" },
-                  ]}
-                />
-              }
+              entitySingular="claim"
+              entityPlural="claims"
+              preferences={claimTable.preferences}
+              defaultPreferences={claimDefaultPrefs}
+              columns={claimColumns}
+              groupingOptions={[]}
+              onSavePreferences={claimTable.persistPreferences}
             />
-            {filteredClaims.length === 0 ? (
+            {claimTable.filteredRows.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No brand claims match your filter
@@ -925,81 +1612,124 @@ export function ManufacturersClaimsView({
                 <p className="text-xs text-muted-foreground mt-1">
                   All submitted OEM stewardship claims will appear here for review.
                 </p>
+                {claimTable.isFiltered && (
+                  <Button
+                    variant="outline"
+                    className="mt-5"
+                    onClick={claimTable.handleClearFilters}
+                  >
+                    Clear filters
+                  </Button>
+                )}
               </CardContent>
             ) : (
-              <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
-                  <div className="col-span-3">Brand & requester</div>
-                  <div className="col-span-3">Corporate email</div>
-                  <div className="col-span-3">Submitted proof</div>
-                  <div className="col-span-1">Status</div>
-                  <div className="col-span-2 text-right" />
+              <div className="overflow-x-auto">
+                <div
+                  style={claimTable.buildGridStyle("124px")}
+                  className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  {claimTable.visibleColumns.map((col) => (
+                    <div
+                      key={col.key}
+                      className={cn(
+                        "min-w-0 truncate",
+                        col.align === "right" && "text-right",
+                        col.headerClassName
+                      )}
+                    >
+                      {col.header}
+                    </div>
+                  ))}
+                  <div className="text-right" />
                 </div>
 
-                <div className="divide-y divide-border">
-                  {filteredClaims.map((claim) => (
+                {(() => {
+                  const renderClaimRow = (claim: BrandClaimRecord) => (
                     <div
                       key={claim.id}
                       onClick={() => setReviewingClaimId(claim.id)}
-                      className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
+                      className="hover:bg-muted/35 transition-colors cursor-pointer"
                     >
-                      <div className="flex items-center gap-3 min-w-0 lg:col-span-3">
-                        <BrandLogoMark
-                          name={claim.brandName}
-                          logoUrl={resolveBrandLogoUrl(
-                            claim.brandName,
-                            manufacturers,
-                            claim.manufacturerId
-                          )}
-                        />
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-sm font-medium text-foreground truncate">
-                            {claim.brandName}
-                          </span>
-                          <span className="text-xs text-muted-foreground truncate">
-                            {claim.requesterName} · {claim.affectedSkus} SKUs
-                          </span>
-                          <div className="flex flex-wrap items-center gap-2 mt-1.5 lg:hidden">
-                            <span className="tabular-nums text-xs text-muted-foreground truncate">
-                              {claim.corporateEmail}
+                      <div className="flex flex-col gap-3 p-4 lg:hidden">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <BrandLogoMark
+                            name={claim.brandName}
+                            logoUrl={resolveBrandLogoUrl(
+                              claim.brandName,
+                              manufacturers,
+                              claim.manufacturerId
+                            )}
+                          />
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-sm font-medium text-foreground truncate">
+                              {claim.brandName}
                             </span>
-                            <StatusBadge status={claim.status} />
+                            <span className="text-xs text-muted-foreground truncate">
+                              {claim.requesterName} · {claim.affectedSkus} SKUs
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                              <span className="tabular-nums text-xs text-muted-foreground truncate">
+                                {claim.corporateEmail}
+                              </span>
+                              <StatusBadge status={claim.status} />
+                            </div>
                           </div>
                         </div>
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="w-full sm:w-auto whitespace-nowrap"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setReviewingClaimId(claim.id)
+                            }}
+                          >
+                            View details
+                          </Button>
+                        </div>
                       </div>
-
-                      <div className="hidden lg:block lg:col-span-3 tabular-nums text-xs text-muted-foreground truncate">
-                        {claim.corporateEmail}
-                      </div>
-
-                      <div className="hidden lg:flex lg:col-span-3 items-center gap-1.5 text-xs text-muted-foreground min-w-0">
-                        <FileCheck2Icon className="size-3.5 shrink-0" />
-                        <span className="truncate tabular-nums">
-                          {claim.proofFileName}
-                        </span>
-                      </div>
-
-                      <div className="hidden lg:block lg:col-span-1">
-                        <StatusBadge status={claim.status} />
-                      </div>
-
-                      <div className="lg:col-span-2 flex justify-end">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="w-full sm:w-auto whitespace-nowrap"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setReviewingClaimId(claim.id)
-                          }}
-                        >
-                          View details
-                        </Button>
+                      <div
+                        style={claimTable.buildGridStyle("124px")}
+                        className="hidden lg:grid items-center gap-3 px-4 py-3.5"
+                      >
+                        {claimTable.visibleColumns.map((col) => (
+                          <div
+                            key={col.key}
+                            className={cn(
+                              "min-w-0",
+                              col.align === "right" && "text-right",
+                              col.className
+                            )}
+                          >
+                            {col.render(claim)}
+                          </div>
+                        ))}
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="whitespace-nowrap"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setReviewingClaimId(claim.id)
+                            }}
+                          >
+                            View details
+                          </Button>
+                        </div>
                       </div>
                     </div>
-                  ))}
-                </div>
+                  )
+
+                  return (
+                    <div className="divide-y divide-border">
+                      {claimTable.filteredRows.map(renderClaimRow)}
+                    </div>
+                  )
+                })()}
               </div>
             )}
           </Card>
@@ -1008,34 +1738,29 @@ export function ManufacturersClaimsView({
         {/* TAB 3: OEM REGISTRATIONS */}
         <TabsContent value="registrations" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
-            <TableFilterToolbar
-              search={regSearch}
-              onSearchChange={setRegSearch}
+            <ConfigurableTableToolbar<BusinessRegistrationRecord>
+              level={regTable.level}
+              fields={regFilterFields}
+              allRows={registrations}
+              appliedRules={regTable.appliedRules}
+              onApplyRules={regTable.handleApplyRules}
+              onUpdatePinnedRule={regTable.handleUpdatePinnedRule}
+              onRemoveRule={regTable.handleRemoveRule}
+              onClearFilters={regTable.handleClearFilters}
+              search={regTable.search}
+              onSearchChange={regTable.setSearch}
               searchPlaceholder="Search company, country, industry, or email..."
-              shownCount={filteredRegistrations.length}
+              shownCount={regTable.filteredRows.length}
               totalCount={registrations.length}
-              hasActiveFilters={
-                Boolean(regSearch.trim()) || regStatusFilter !== "all"
-              }
-              onReset={() => {
-                setRegSearch("")
-                setRegStatusFilter("all")
-              }}
-              filters={
-                <FilterSelect
-                  label="Status"
-                  value={regStatusFilter}
-                  onValueChange={setRegStatusFilter}
-                  options={[
-                    { value: "Pending review", label: "Pending review" },
-                    { value: "Approved", label: "Approved" },
-                    { value: "Changes requested", label: "Changes requested" },
-                    { value: "Rejected", label: "Rejected" },
-                  ]}
-                />
-              }
+              entitySingular="registration"
+              entityPlural="registrations"
+              preferences={regTable.preferences}
+              defaultPreferences={regDefaultPrefs}
+              columns={regColumns}
+              groupingOptions={[]}
+              onSavePreferences={regTable.persistPreferences}
             />
-            {filteredRegistrations.length === 0 ? (
+            {regTable.filteredRows.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No OEM registrations match the selected filters
@@ -1043,91 +1768,122 @@ export function ManufacturersClaimsView({
                 <p className="text-xs text-muted-foreground mt-1 max-w-md">
                   Incoming applications from the public Register your OEM form will appear here for approval.
                 </p>
+                {regTable.isFiltered && (
+                  <Button
+                    variant="outline"
+                    className="mt-5"
+                    onClick={regTable.handleClearFilters}
+                  >
+                    Clear filters
+                  </Button>
+                )}
               </CardContent>
             ) : (
-              <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
-                  <div className="col-span-3">Company / Brand</div>
-                  <div className="col-span-2">Country & industry</div>
-                  <div className="col-span-3">Representative email</div>
-                  <div className="col-span-1">Submitted</div>
-                  <div className="col-span-1">Status</div>
-                  <div className="col-span-2 text-right" />
+              <div className="overflow-x-auto">
+                <div
+                  style={regTable.buildGridStyle("124px")}
+                  className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  {regTable.visibleColumns.map((col) => (
+                    <div
+                      key={col.key}
+                      className={cn(
+                        "min-w-0 truncate",
+                        col.align === "right" && "text-right",
+                        col.headerClassName
+                      )}
+                    >
+                      {col.header}
+                    </div>
+                  ))}
+                  <div className="text-right" />
                 </div>
 
-                <div className="divide-y divide-border">
-                  {filteredRegistrations.map((reg) => (
+                {(() => {
+                  const renderRegRow = (reg: BusinessRegistrationRecord) => (
                     <div
                       key={reg.id}
                       onClick={() => setReviewingRegId(reg.id)}
-                      className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
+                      className="hover:bg-muted/35 transition-colors cursor-pointer"
                     >
-                      <div className="flex items-center gap-3 min-w-0 lg:col-span-3">
-                        <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 tabular-nums text-xs font-semibold text-foreground">
-                          {reg.monogram}
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-sm font-medium text-foreground truncate">
-                            {reg.brandName}
-                          </span>
-                          <span className="text-xs text-muted-foreground truncate">
-                            {reg.legalCompanyName}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
-                            <span>{reg.country}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{reg.primaryIndustry}</span>
-                            <StatusBadge status={reg.status} />
+                      <div className="flex flex-col gap-3 p-4 lg:hidden">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 tabular-nums text-xs font-semibold text-foreground">
+                            {reg.monogram}
                           </div>
-                          <span className="text-xs tabular-nums text-muted-foreground truncate mt-0.5 lg:hidden">
-                            {reg.corporateEmail} · {reg.submittedAt}
-                          </span>
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-sm font-medium text-foreground truncate">
+                              {reg.brandName}
+                            </span>
+                            <span className="text-xs text-muted-foreground truncate">
+                              {reg.legalCompanyName}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground">
+                              <span>{reg.country}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{reg.primaryIndustry}</span>
+                              <StatusBadge status={reg.status} />
+                            </div>
+                            <span className="text-xs tabular-nums text-muted-foreground truncate mt-0.5">
+                              {reg.corporateEmail} · {reg.submittedAt}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="w-full sm:w-auto whitespace-nowrap"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setReviewingRegId(reg.id)
+                            }}
+                          >
+                            View details
+                          </Button>
                         </div>
                       </div>
-
-                      <div className="hidden lg:flex lg:col-span-2 flex-col min-w-0 text-xs">
-                        <span className="text-sm text-foreground truncate">
-                          {reg.country}
-                        </span>
-                        <span className="text-muted-foreground truncate">
-                          {reg.primaryIndustry}
-                        </span>
-                      </div>
-
-                      <div className="hidden lg:flex lg:col-span-3 flex-col min-w-0">
-                        <span className="tabular-nums text-[13px] font-medium text-foreground truncate">
-                          {reg.corporateEmail}
-                        </span>
-                        <span className="text-xs text-muted-foreground truncate">
-                          {reg.contactName} · {reg.jobTitle}
-                        </span>
-                      </div>
-
-                      <div className="hidden lg:block lg:col-span-1 text-xs text-muted-foreground tabular-nums">
-                        {reg.submittedAt}
-                      </div>
-
-                      <div className="hidden lg:block lg:col-span-1">
-                        <StatusBadge status={reg.status} />
-                      </div>
-
-                      <div className="lg:col-span-2 flex justify-end">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="w-full sm:w-auto whitespace-nowrap"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setReviewingRegId(reg.id)
-                          }}
-                        >
-                          View details
-                        </Button>
+                      <div
+                        style={regTable.buildGridStyle("124px")}
+                        className="hidden lg:grid items-center gap-3 px-4 py-3.5"
+                      >
+                        {regTable.visibleColumns.map((col) => (
+                          <div
+                            key={col.key}
+                            className={cn(
+                              "min-w-0",
+                              col.align === "right" && "text-right",
+                              col.className
+                            )}
+                          >
+                            {col.render(reg)}
+                          </div>
+                        ))}
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="whitespace-nowrap"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setReviewingRegId(reg.id)
+                            }}
+                          >
+                            View details
+                          </Button>
+                        </div>
                       </div>
                     </div>
-                  ))}
-                </div>
+                  )
+
+                  return (
+                    <div className="divide-y divide-border">
+                      {regTable.filteredRows.map(renderRegRow)}
+                    </div>
+                  )
+                })()}
               </div>
             )}
           </Card>
@@ -1136,86 +1892,145 @@ export function ManufacturersClaimsView({
         {/* TAB 4: BRAND GUIDELINES */}
         <TabsContent value="guidelines" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
-            <TableFilterToolbar
-              search={gdlSearch}
-              onSearchChange={setGdlSearch}
+            <ConfigurableTableToolbar<BrandGuidelineRecord>
+              level={gdlTable.level}
+              simpleFilterKeys={gdlTable.simpleFilterKeys}
+              fields={gdlFilterFields}
+              allRows={guidelines}
+              appliedRules={gdlTable.appliedRules}
+              onApplyRules={gdlTable.handleApplyRules}
+              onUpdatePinnedRule={gdlTable.handleUpdatePinnedRule}
+              onRemoveRule={gdlTable.handleRemoveRule}
+              onClearFilters={gdlTable.handleClearFilters}
+              search={gdlTable.search}
+              onSearchChange={gdlTable.setSearch}
               searchPlaceholder="Search brand guidelines..."
-              shownCount={filteredGuidelines.length}
+              shownCount={gdlTable.filteredRows.length}
               totalCount={guidelines.length}
-              hasActiveFilters={Boolean(gdlSearch.trim())}
-              onReset={() => setGdlSearch("")}
+              entitySingular="guideline"
+              entityPlural="guidelines"
+              preferences={gdlTable.preferences}
+              defaultPreferences={gdlDefaultPrefs}
+              columns={gdlColumns}
+              groupingOptions={[]}
+              onSavePreferences={gdlTable.persistPreferences}
             />
-            {filteredGuidelines.length === 0 ? (
+            {gdlTable.filteredRows.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No brand guidelines match your search
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Try another search term or reset filters to see all guidelines.
+                  Try another search term or clear filters to see all guidelines.
                 </p>
+                {gdlTable.isFiltered && (
+                  <Button
+                    variant="outline"
+                    className="mt-5"
+                    onClick={gdlTable.handleClearFilters}
+                  >
+                    Clear filters
+                  </Button>
+                )}
               </CardContent>
             ) : (
-              <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
-                  <div className="col-span-5">Guideline rule</div>
-                  <div className="col-span-2">Scope</div>
-                  <div className="col-span-2">Version & updated</div>
-                  <div className="col-span-1">Status</div>
-                  <div className="col-span-2 text-right" />
-                </div>
-
-                <div className="divide-y divide-border">
-                  {filteredGuidelines.map((gdl) => (
+              <div className="overflow-x-auto">
                 <div
-                  key={gdl.id}
-                  onClick={() => setEditingGuidelineId(gdl.id)}
-                  className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
+                  style={gdlTable.buildGridStyle("124px")}
+                  className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
                 >
-                  <div className="flex flex-col min-w-0 lg:col-span-5">
-                    <span className="text-sm font-medium text-foreground">
-                      {gdl.title}
-                    </span>
-                    <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
-                      {gdl.summary}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground lg:hidden">
-                      <span>{gdl.scope}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{gdl.version}</span>
-                      <StatusBadge status={gdl.status} />
-                    </div>
-                  </div>
-
-                  <div className="hidden lg:block lg:col-span-2 text-xs text-muted-foreground">
-                    {gdl.scope}
-                  </div>
-
-                  <div className="hidden lg:block lg:col-span-2 text-xs text-muted-foreground tabular-nums">
-                    <span className="tabular-nums">{gdl.version}</span> ·{" "}
-                    {gdl.updatedAt}
-                  </div>
-
-                  <div className="hidden lg:block lg:col-span-1">
-                    <StatusBadge status={gdl.status} />
-                  </div>
-
-                  <div className="lg:col-span-2 flex justify-end">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-full sm:w-auto whitespace-nowrap"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setEditingGuidelineId(gdl.id)
-                      }}
+                  {gdlTable.visibleColumns.map((col) => (
+                    <div
+                      key={col.key}
+                      className={cn(
+                        "min-w-0 truncate",
+                        col.align === "right" && "text-right",
+                        col.headerClassName
+                      )}
                     >
-                      View details
-                    </Button>
-                  </div>
-                </div>
+                      {col.header}
+                    </div>
                   ))}
+                  <div className="text-right" />
                 </div>
+
+                {(() => {
+                  const renderGdlRow = (gdl: BrandGuidelineRecord) => (
+                    <div
+                      key={gdl.id}
+                      onClick={() => setEditingGuidelineId(gdl.id)}
+                      className="hover:bg-muted/35 transition-colors cursor-pointer"
+                    >
+                      <div className="flex flex-col gap-3 p-4 lg:hidden">
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-sm font-medium text-foreground">
+                            {gdl.title}
+                          </span>
+                          <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                            {gdl.summary}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground">
+                            <span>{gdl.scope}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">{gdl.version}</span>
+                            <StatusBadge status={gdl.status} />
+                          </div>
+                        </div>
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="w-full sm:w-auto whitespace-nowrap"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setEditingGuidelineId(gdl.id)
+                            }}
+                          >
+                            View details
+                          </Button>
+                        </div>
+                      </div>
+                      <div
+                        style={gdlTable.buildGridStyle("124px")}
+                        className="hidden lg:grid items-center gap-3 px-4 py-3.5"
+                      >
+                        {gdlTable.visibleColumns.map((col) => (
+                          <div
+                            key={col.key}
+                            className={cn(
+                              "min-w-0",
+                              col.align === "right" && "text-right",
+                              col.className
+                            )}
+                          >
+                            {col.render(gdl)}
+                          </div>
+                        ))}
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="whitespace-nowrap"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setEditingGuidelineId(gdl.id)
+                            }}
+                          >
+                            View details
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  )
+
+                  return (
+                    <div className="divide-y divide-border">
+                      {gdlTable.filteredRows.map(renderGdlRow)}
+                    </div>
+                  )
+                })()}
               </div>
             )}
           </Card>

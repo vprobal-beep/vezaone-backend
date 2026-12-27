@@ -7,12 +7,12 @@ import {
   ExternalLinkIcon,
   PencilIcon,
   PlusIcon,
-  StarIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { cn } from "@/lib/utils"
 import {
   TabCount,
   Tabs,
@@ -37,7 +37,6 @@ import {
   INITIAL_SPEC_TEMPLATES,
   type ProductSpecHolder,
   type SpecAttributeDefinition,
-  type SpecDefinitionStatus,
   type SpecTemplate,
 } from "@/src/vezaone/spec-data"
 import {
@@ -57,9 +56,18 @@ import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
 import { TabDescription } from "@/src/vezaone/TabDescription"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
 import {
-  FilterSelect,
-  TableFilterToolbar,
-} from "@/src/vezaone/TableFilterToolbar"
+  DEFAULT_TABLE_USER_KEY,
+  type FilterFieldConfig,
+  type TableColumnDef,
+  type TableGroupingOption,
+  type TablePreferencesState,
+} from "@/src/vezaone/configurable-table"
+import {
+  ConfigurableGroupHeader,
+  ConfigurableGroupStrip,
+  ConfigurableTableToolbar,
+} from "@/src/vezaone/ConfigurableTableToolbar"
+import { useConfigurableTableState } from "@/src/vezaone/useConfigurableTable"
 
 type TaxonomyTab = "categories" | "industries" | "specifications"
 type SpecificationsSubView = "templates" | "attributes"
@@ -83,6 +91,7 @@ interface TaxonomyViewProps {
   initialTab?: TaxonomyTab | null
   initialTemplateId?: string | null
   onClearInitialNavigation?: () => void
+  currentUserKey?: string
 }
 
 export function TaxonomyView({
@@ -100,6 +109,7 @@ export function TaxonomyView({
   initialTab,
   initialTemplateId,
   onClearInitialNavigation,
+  currentUserKey = DEFAULT_TABLE_USER_KEY,
 }: TaxonomyViewProps = {}) {
   const [activeTab, setActiveTab] = React.useState<TaxonomyTab>(
     initialTemplateId ? "specifications" : (initialTab ?? "categories")
@@ -164,23 +174,6 @@ export function TaxonomyView({
     string[]
   >(["CAT-01"])
 
-  // Tab 1: Categories filters
-  const [catSearch, setCatSearch] = React.useState("")
-  const [catStatusFilter, setCatStatusFilter] = React.useState<string>("all")
-  const [catFeaturedOnly, setCatFeaturedOnly] = React.useState(false)
-
-  // Tab 2: Industries filters
-  const [indSearch, setIndSearch] = React.useState("")
-  const [indStatusFilter, setIndStatusFilter] = React.useState<string>("all")
-
-  // Tab 3: Specifications -> Templates filters
-  const [tplSearch, setTplSearch] = React.useState("")
-  const [tplCategoryFilter, setTplCategoryFilter] =
-    React.useState<string>("all")
-  const [tplSubcategoryFilter, setTplSubcategoryFilter] =
-    React.useState<string>("all")
-  const [tplStatusFilter, setTplStatusFilter] = React.useState<string>("all")
-
   // Create dialogs
   const [createCategoryOpen, setCreateCategoryOpen] = React.useState(false)
   const [createIndustryOpen, setCreateIndustryOpen] = React.useState(false)
@@ -240,92 +233,731 @@ export function TaxonomyView({
     },
   ]
 
-  // Subcategory filter options scoped to selected category
-  const tplSubcategoryOptions = React.useMemo(() => {
-    const sourceCats =
-      tplCategoryFilter === "all"
-        ? categories
-        : categories.filter((c) => c.id === tplCategoryFilter)
-    return sourceCats.flatMap((c) =>
-      c.subcategories.map((s) => ({
-        value: s.id,
-        label: tplCategoryFilter === "all" ? `${c.name} › ${s.name}` : s.name,
-      }))
-    )
-  }, [categories, tplCategoryFilter])
+  // ----- Tab 1: Categories (tree CSS grid) -----
+  type CategoryRow = TaxonomyCategory & {
+    subcategoryCount: number
+    subcategoryNames: string[]
+    assignedCount: number
+    coveragePct: number
+  }
 
-  // Filtered lists
-  const filteredCategories = React.useMemo(() => {
-    const q = catSearch.trim().toLowerCase()
-    return categories.filter((cat) => {
-      if (catStatusFilter !== "all" && cat.status !== catStatusFilter)
-        return false
-      if (catFeaturedOnly && !cat.featured) return false
-      if (!q) return true
-      const matchParent =
-        cat.name.toLowerCase().includes(q) ||
-        cat.slug.toLowerCase().includes(q)
-      const matchChild = cat.subcategories.some((sub) =>
-        sub.name.toLowerCase().includes(q)
-      )
-      return matchParent || matchChild
-    })
-  }, [categories, catSearch, catStatusFilter, catFeaturedOnly])
-
-  const filteredIndustries = React.useMemo(() => {
-    const q = indSearch.trim().toLowerCase()
-    return industries.filter((ind) => {
-      if (indStatusFilter !== "all" && ind.status !== indStatusFilter)
-        return false
-      if (!q) return true
-      return (
-        ind.name.toLowerCase().includes(q) ||
-        ind.summary.toLowerCase().includes(q)
-      )
-    })
-  }, [industries, indSearch, indStatusFilter])
-
-  const filteredTemplates = React.useMemo(() => {
-    const q = tplSearch.trim().toLowerCase()
-    return templates.filter((tpl) => {
-      if (
-        tplStatusFilter !== "all" &&
-        tpl.status !== (tplStatusFilter as SpecDefinitionStatus)
-      ) {
-        return false
-      }
-      const assignments = getTemplateAssignments(tpl.id, categories)
-      if (tplCategoryFilter !== "all") {
-        const matchesPrimary = tpl.categoryId === tplCategoryFilter
-        const matchesAssigned = assignments.some(
-          (a) => a.categoryId === tplCategoryFilter
-        )
-        if (!matchesPrimary && !matchesAssigned) return false
-      }
-      if (tplSubcategoryFilter !== "all") {
-        if (!assignments.some((a) => a.subcategoryId === tplSubcategoryFilter)) {
-          return false
+  const categoryRows = React.useMemo<CategoryRow[]>(
+    () =>
+      categories.map((cat) => {
+        const subCount = cat.subcategories.length
+        const assignedCount = cat.subcategories.filter((s) =>
+          Boolean(s.specTemplateId)
+        ).length
+        return {
+          ...cat,
+          subcategoryCount: subCount,
+          subcategoryNames: cat.subcategories.map((s) => s.name),
+          assignedCount,
+          coveragePct:
+            subCount > 0 ? Math.round((assignedCount / subCount) * 100) : 0,
         }
+      }),
+    [categories]
+  )
+
+  const categoryFilterFields = React.useMemo<FilterFieldConfig<CategoryRow>[]>(
+    () => [
+      {
+        key: "status",
+        label: "Status",
+        type: "select",
+        getValue: (r) => r.status,
+        getOptions: () => [
+          { value: "Active", label: "Active" },
+          { value: "Draft", label: "Draft" },
+        ],
+        allowEmptyChecks: false,
+      },
+      {
+        key: "featured",
+        label: "Featured",
+        type: "boolean",
+        getValue: (r) => r.featured,
+      },
+      {
+        key: "name",
+        label: "Category name",
+        type: "text",
+        getValue: (r) => r.name,
+      },
+      {
+        key: "slug",
+        label: "Slug",
+        type: "text",
+        getValue: (r) => r.slug,
+      },
+      {
+        key: "subcategoryNames",
+        label: "Subcategory",
+        type: "multiselect",
+        getValue: (r) => r.subcategoryNames,
+        getOptions: (rows) =>
+          Array.from(new Set(rows.flatMap((r) => r.subcategoryNames)))
+            .sort()
+            .map((v) => ({ value: v, label: v })),
+      },
+      {
+        key: "subcategoryCount",
+        label: "Subcategories count",
+        type: "number",
+        getValue: (r) => r.subcategoryCount,
+      },
+      {
+        key: "coveragePct",
+        label: "Spec coverage (%)",
+        type: "number",
+        getValue: (r) => r.coveragePct,
+      },
+      {
+        key: "linkedProducts",
+        label: "Linked products",
+        type: "number",
+        getValue: (r) => r.linkedProducts,
+      },
+      {
+        key: "updatedAt",
+        label: "Updated",
+        type: "date",
+        getValue: (r) => r.updatedAt,
+      },
+    ],
+    []
+  )
+
+  const categoryColumns = React.useMemo<TableColumnDef<CategoryRow>[]>(
+    () => [
+      {
+        key: "category",
+        label: "Category",
+        header: "Category",
+        locked: true,
+        gridTemplate: "minmax(250px, 2.8fr)",
+        render: (cat) => {
+          const isExpanded = expandedCategoryIds.includes(cat.id)
+          return (
+            <div className="flex items-center gap-3 min-w-0">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  toggleExpandCategory(cat.id)
+                }}
+                aria-expanded={isExpanded}
+                aria-label={`${isExpanded ? "Collapse" : "Expand"} ${cat.name} subcategories`}
+              >
+                {isExpanded ? (
+                  <ChevronDownIcon className="size-4" />
+                ) : (
+                  <ChevronRightIcon className="size-4" />
+                )}
+              </Button>
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-[#d6e4f7] bg-[#f4f8fe]">
+                <CategoryIcon iconKey={cat.iconKey} className="size-5" />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      toggleExpandCategory(cat.id)
+                    }}
+                    className="text-left text-sm font-medium text-foreground hover:underline cursor-pointer truncate"
+                  >
+                    {cat.name}
+                  </button>
+                  {cat.featured && (
+                    <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[11px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
+                      Featured
+                    </span>
+                  )}
+                </div>
+                <span className="text-xs text-muted-foreground truncate">
+                  /{cat.slug} · {cat.subcategories.length} subcategories
+                </span>
+              </div>
+            </div>
+          )
+        },
+      },
+      {
+        key: "specCoverage",
+        label: "Spec coverage",
+        header: "Spec coverage",
+        gridTemplate: "minmax(120px, 1.1fr)",
+        render: (cat) => (
+          <span
+            className={cn(
+              "text-xs tabular-nums",
+              cat.assignedCount === 0
+                ? "text-amber-700"
+                : cat.assignedCount < cat.subcategories.length
+                  ? "text-foreground"
+                  : "text-emerald-700"
+            )}
+          >
+            {cat.assignedCount}/{cat.subcategories.length} templated
+          </span>
+        ),
+      },
+      {
+        key: "linkedProducts",
+        label: "Linked products",
+        header: "Linked products",
+        gridTemplate: "minmax(115px, 1fr)",
+        render: (cat) => (
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {cat.linkedProducts} products
+          </span>
+        ),
+      },
+      {
+        key: "status",
+        label: "Status",
+        header: "Status",
+        gridTemplate: "minmax(88px, 0.8fr)",
+        render: (cat) => <StatusPill status={cat.status} />,
+      },
+      {
+        key: "updatedAt",
+        label: "Updated",
+        header: "Updated",
+        defaultVisible: false,
+        gridTemplate: "minmax(100px, 0.9fr)",
+        render: (cat) => (
+          <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+            {cat.updatedAt}
+          </span>
+        ),
+      },
+    ],
+    [expandedCategoryIds]
+  )
+
+  const categoryGroupingOptions = React.useMemo<
+    TableGroupingOption<CategoryRow>[]
+  >(
+    () => [
+      { key: "status", label: "Status", getGroupValue: (r) => r.status },
+      {
+        key: "featured",
+        label: "Featured",
+        getGroupValue: (r) => (r.featured ? "Featured" : "Not featured"),
+      },
+    ],
+    []
+  )
+
+  const categoryDefaultPrefs = React.useMemo<TablePreferencesState>(
+    () => ({
+      pinnedFields: ["status", "featured"],
+      columnOrder: categoryColumns.map((c) => c.key),
+      visibleColumns: Object.fromEntries(
+        categoryColumns.map((c) => [c.key, c.defaultVisible !== false])
+      ),
+      groupBy: "none",
+    }),
+    [categoryColumns]
+  )
+
+  const categoryTable = useConfigurableTableState<CategoryRow>({
+    tableId: "taxonomy-categories",
+    currentUserKey,
+    level: "simple",
+    simpleFilterKeys: ["status"],
+    rows: categoryRows,
+    fields: categoryFilterFields,
+    columns: categoryColumns,
+    groupingOptions: categoryGroupingOptions,
+    defaultPreferences: categoryDefaultPrefs,
+    searchPredicate: (cat, q) =>
+      cat.name.toLowerCase().includes(q) ||
+      cat.slug.toLowerCase().includes(q) ||
+      cat.subcategories.some((sub) => sub.name.toLowerCase().includes(q)),
+  })
+
+  // Auto-expand categories when a search query or subcategory filter rule matches a child.
+  const activeSubcategoryFilterValues = React.useMemo(() => {
+    const vals = new Set<string>()
+    for (const r of categoryTable.appliedRules) {
+      if (r.fieldKey !== "subcategoryNames") continue
+      if (Array.isArray(r.value)) {
+        r.value.forEach((v) => vals.add(v.toLowerCase()))
+      } else if (typeof r.value === "string" && r.value.trim()) {
+        vals.add(r.value.trim().toLowerCase())
       }
-      if (!q) return true
-      const catName =
-        categories.find((c) => c.id === tpl.categoryId)?.name ?? ""
-      return (
-        tpl.name.toLowerCase().includes(q) ||
-        tpl.description.toLowerCase().includes(q) ||
-        catName.toLowerCase().includes(q) ||
-        assignments.some((a) => a.label.toLowerCase().includes(q)) ||
-        tpl.suggestedStandardCodes.some((c) => c.toLowerCase().includes(q))
-      )
-    })
-  }, [
-    templates,
-    categories,
-    tplSearch,
-    tplCategoryFilter,
-    tplSubcategoryFilter,
-    tplStatusFilter,
-  ])
+    }
+    return vals
+  }, [categoryTable.appliedRules])
+
+  // ----- Tab 2: Industries -----
+  type IndustryRow = TaxonomyIndustry & { mappedCategoryCount: number }
+
+  const industryRows = React.useMemo<IndustryRow[]>(
+    () =>
+      industries.map((ind) => ({
+        ...ind,
+        mappedCategoryCount: ind.mappedCategoryIds.length,
+      })),
+    [industries]
+  )
+
+  const industryFilterFields = React.useMemo<FilterFieldConfig<IndustryRow>[]>(
+    () => [
+      {
+        key: "status",
+        label: "Status",
+        type: "select",
+        getValue: (r) => r.status,
+        getOptions: () => [
+          { value: "Active", label: "Active" },
+          { value: "Draft", label: "Draft" },
+        ],
+        allowEmptyChecks: false,
+      },
+      {
+        key: "name",
+        label: "Industry name",
+        type: "text",
+        getValue: (r) => r.name,
+      },
+      {
+        key: "summary",
+        label: "Summary",
+        type: "text",
+        getValue: (r) => r.summary,
+      },
+      {
+        key: "mappedCategoryCount",
+        label: "Mapped categories",
+        type: "number",
+        getValue: (r) => r.mappedCategoryCount,
+      },
+      {
+        key: "linkedProducts",
+        label: "Linked products",
+        type: "number",
+        getValue: (r) => r.linkedProducts,
+      },
+      {
+        key: "updatedAt",
+        label: "Updated",
+        type: "date",
+        getValue: (r) => r.updatedAt,
+      },
+    ],
+    []
+  )
+
+  const industryColumns = React.useMemo<TableColumnDef<IndustryRow>[]>(
+    () => [
+      {
+        key: "industry",
+        label: "Industry",
+        header: "Industry",
+        locked: true,
+        gridTemplate: "minmax(250px, 2.8fr)",
+        render: (ind) => (
+          <div className="flex flex-col min-w-0">
+            <span className="text-sm font-medium text-foreground truncate">
+              {ind.name}
+            </span>
+            <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+              {ind.summary}
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: "mappedCategories",
+        label: "Mapped categories",
+        header: "Mapped categories",
+        gridTemplate: "minmax(130px, 1.1fr)",
+        render: (ind) => (
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {ind.mappedCategoryCount} categories
+          </span>
+        ),
+      },
+      {
+        key: "linkedProducts",
+        label: "Linked products",
+        header: "Linked products",
+        gridTemplate: "minmax(120px, 1fr)",
+        render: (ind) => (
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {ind.linkedProducts} products
+          </span>
+        ),
+      },
+      {
+        key: "status",
+        label: "Status",
+        header: "Status",
+        gridTemplate: "minmax(88px, 0.8fr)",
+        render: (ind) => <StatusPill status={ind.status} />,
+      },
+      {
+        key: "updatedAt",
+        label: "Updated",
+        header: "Updated",
+        defaultVisible: false,
+        gridTemplate: "minmax(100px, 0.9fr)",
+        render: (ind) => (
+          <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+            {ind.updatedAt}
+          </span>
+        ),
+      },
+    ],
+    []
+  )
+
+  const industryGroupingOptions = React.useMemo<
+    TableGroupingOption<IndustryRow>[]
+  >(
+    () => [
+      { key: "status", label: "Status", getGroupValue: (r) => r.status },
+    ],
+    []
+  )
+
+  const industryDefaultPrefs = React.useMemo<TablePreferencesState>(
+    () => ({
+      pinnedFields: ["status"],
+      columnOrder: industryColumns.map((c) => c.key),
+      visibleColumns: Object.fromEntries(
+        industryColumns.map((c) => [c.key, c.defaultVisible !== false])
+      ),
+      groupBy: "none",
+    }),
+    [industryColumns]
+  )
+
+  const industryTable = useConfigurableTableState<IndustryRow>({
+    tableId: "taxonomy-industries",
+    currentUserKey,
+    level: "simple",
+    simpleFilterKeys: ["status"],
+    rows: industryRows,
+    fields: industryFilterFields,
+    columns: industryColumns,
+    groupingOptions: industryGroupingOptions,
+    defaultPreferences: industryDefaultPrefs,
+    searchPredicate: (ind, q) =>
+      ind.name.toLowerCase().includes(q) ||
+      ind.summary.toLowerCase().includes(q),
+  })
+
+  // ----- Tab 3: Specification Templates (HTML table) -----
+  type TemplateRow = SpecTemplate & {
+    primaryCategoryName: string
+    assignmentCategoryIds: string[]
+    assignmentSubcategoryIds: string[]
+    assignmentLabels: string[]
+    assignments: ReturnType<typeof getTemplateAssignments>
+    attributeCount: number
+    requiredCount: number
+    productCount: number
+  }
+
+  const templateRows = React.useMemo<TemplateRow[]>(
+    () =>
+      templates.map((tpl) => {
+        const assignments = getTemplateAssignments(tpl.id, categories)
+        const catIds = Array.from(
+          new Set([
+            tpl.categoryId,
+            ...assignments.map((a) => a.categoryId),
+          ])
+        )
+        const primaryCat =
+          categories.find((c) => c.id === tpl.categoryId)?.name ?? "Uncategorized"
+        return {
+          ...tpl,
+          primaryCategoryName: primaryCat,
+          assignmentCategoryIds: catIds,
+          assignmentSubcategoryIds: Array.from(
+            new Set(assignments.map((a) => a.subcategoryId))
+          ),
+          assignmentLabels: assignments.map((a) => a.label),
+          assignments,
+          attributeCount: tpl.attributes.length,
+          requiredCount: tpl.attributes.filter((a) => a.required).length,
+          productCount: getTemplateProductCount(
+            tpl.id,
+            templates,
+            categories,
+            products
+          ),
+        }
+      }),
+    [templates, categories, products]
+  )
+
+  const templateFilterFields = React.useMemo<FilterFieldConfig<TemplateRow>[]>(
+    () => [
+      {
+        key: "category",
+        label: "Category",
+        type: "multiselect",
+        getValue: (r) => r.assignmentCategoryIds,
+        getOptions: () =>
+          categories.map((c) => ({ value: c.id, label: c.name })),
+        formatValue: (id) =>
+          categories.find((c) => c.id === id)?.name ?? id,
+      },
+      {
+        key: "subcategory",
+        label: "Subcategory",
+        type: "multiselect",
+        getValue: (r) => r.assignmentSubcategoryIds,
+        getOptions: () =>
+          categories.flatMap((c) =>
+            c.subcategories.map((s) => ({
+              value: s.id,
+              label: `${c.name} › ${s.name}`,
+            }))
+          ),
+        formatValue: (id) => {
+          for (const c of categories) {
+            const sub = c.subcategories.find((s) => s.id === id)
+            if (sub) return `${c.name} › ${sub.name}`
+          }
+          return id
+        },
+      },
+      {
+        key: "status",
+        label: "Status",
+        type: "select",
+        getValue: (r) => r.status,
+        getOptions: () => [
+          { value: "Active", label: "Active" },
+          { value: "Draft", label: "Draft" },
+          { value: "Archived", label: "Archived" },
+        ],
+        allowEmptyChecks: false,
+      },
+      {
+        key: "name",
+        label: "Template name",
+        type: "text",
+        getValue: (r) => r.name,
+      },
+      {
+        key: "id",
+        label: "Template ID",
+        type: "text",
+        getValue: (r) => r.id,
+      },
+      {
+        key: "standards",
+        label: "Standards",
+        type: "multiselect",
+        getValue: (r) => r.suggestedStandardCodes,
+        getOptions: (rows) =>
+          Array.from(new Set(rows.flatMap((r) => r.suggestedStandardCodes)))
+            .sort()
+            .map((code) => ({ value: code, label: code })),
+      },
+      {
+        key: "attributeCount",
+        label: "Attributes",
+        type: "number",
+        getValue: (r) => r.attributeCount,
+      },
+      {
+        key: "requiredCount",
+        label: "Required attributes",
+        type: "number",
+        getValue: (r) => r.requiredCount,
+      },
+      {
+        key: "productCount",
+        label: "Products",
+        type: "number",
+        getValue: (r) => r.productCount,
+      },
+      {
+        key: "updatedAt",
+        label: "Updated",
+        type: "date",
+        getValue: (r) => r.updatedAt,
+      },
+    ],
+    [categories]
+  )
+
+  const templateColumns = React.useMemo<TableColumnDef<TemplateRow>[]>(
+    () => [
+      {
+        key: "name",
+        label: "Template Name",
+        header: "Template Name",
+        locked: true,
+        render: (tpl) => (
+          <div className="flex flex-col min-w-0">
+            <span className="font-medium text-foreground">{tpl.name}</span>
+            <span className="text-[11px] text-muted-foreground tabular-nums">
+              {tpl.id}
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: "assignments",
+        label: "Assigned Subcategories / Product Types",
+        header: "Assigned Subcategories / Product Types",
+        render: (tpl) => {
+          const visibleAssignments = tpl.assignments.slice(0, 2)
+          const hiddenCount = tpl.assignments.length - visibleAssignments.length
+          if (tpl.assignments.length === 0) {
+            return (
+              <span className="text-xs text-muted-foreground">Unassigned</span>
+            )
+          }
+          return (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {visibleAssignments.map((ref) => (
+                <span
+                  key={`${ref.kind}-${ref.subcategoryId}-${ref.productTypeId ?? "sub"}`}
+                  className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[11px] leading-none text-foreground whitespace-nowrap"
+                >
+                  {ref.label}
+                </span>
+              ))}
+              {hiddenCount > 0 && (
+                <span className="inline-flex items-center rounded border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[11px] font-medium leading-none text-[#0754ca] whitespace-nowrap">
+                  +{hiddenCount} more
+                </span>
+              )}
+            </div>
+          )
+        },
+      },
+      {
+        key: "attributes",
+        label: "Attributes",
+        header: "Attributes",
+        align: "right",
+        headerClassName: "w-20",
+        render: (tpl) => (
+          <span className="text-xs tabular-nums text-foreground">
+            {tpl.attributeCount}
+          </span>
+        ),
+      },
+      {
+        key: "required",
+        label: "Required",
+        header: "Required",
+        align: "right",
+        headerClassName: "w-20",
+        render: (tpl) => (
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {tpl.requiredCount}
+          </span>
+        ),
+      },
+      {
+        key: "products",
+        label: "Products",
+        header: "Products",
+        align: "right",
+        headerClassName: "w-20",
+        render: (tpl) =>
+          tpl.productCount > 0 && onViewTemplateProducts ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onViewTemplateProducts(tpl.id)
+              }}
+              className="text-xs tabular-nums text-[var(--text-link)] font-medium hover:underline cursor-pointer"
+              title="View associated products in Product Catalog"
+            >
+              {tpl.productCount}
+            </button>
+          ) : (
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {tpl.productCount}
+            </span>
+          ),
+      },
+      {
+        key: "status",
+        label: "Status",
+        header: "Status",
+        headerClassName: "w-24",
+        render: (tpl) => <StatusIndicator status={tpl.status} />,
+      },
+      {
+        key: "updated",
+        label: "Updated",
+        header: "Updated",
+        headerClassName: "w-28",
+        render: (tpl) => (
+          <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+            {tpl.updatedAt}
+          </span>
+        ),
+      },
+    ],
+    [onViewTemplateProducts]
+  )
+
+  const templateGroupingOptions = React.useMemo<
+    TableGroupingOption<TemplateRow>[]
+  >(
+    () => [
+      { key: "status", label: "Status", getGroupValue: (r) => r.status },
+      {
+        key: "category",
+        label: "Category",
+        getGroupValue: (r) => r.primaryCategoryName,
+      },
+    ],
+    []
+  )
+
+  const templateDefaultPrefs = React.useMemo<TablePreferencesState>(
+    () => ({
+      pinnedFields: ["category", "subcategory", "status"],
+      columnOrder: templateColumns.map((c) => c.key),
+      visibleColumns: Object.fromEntries(
+        templateColumns.map((c) => [c.key, c.defaultVisible !== false])
+      ),
+      groupBy: "none",
+    }),
+    [templateColumns]
+  )
+
+  const templateTable = useConfigurableTableState<TemplateRow>({
+    tableId: "taxonomy-spec-templates",
+    currentUserKey,
+    level: "advanced",
+    rows: templateRows,
+    fields: templateFilterFields,
+    columns: templateColumns,
+    groupingOptions: templateGroupingOptions,
+    defaultPreferences: templateDefaultPrefs,
+    searchPredicate: (tpl, q) =>
+      tpl.name.toLowerCase().includes(q) ||
+      tpl.id.toLowerCase().includes(q) ||
+      tpl.description.toLowerCase().includes(q) ||
+      tpl.primaryCategoryName.toLowerCase().includes(q) ||
+      tpl.assignmentLabels.some((lbl) => lbl.toLowerCase().includes(q)) ||
+      tpl.suggestedStandardCodes.some((c) => c.toLowerCase().includes(q)),
+  })
 
   const newTemplateFields: FieldConfig[] = React.useMemo(
     () => [
@@ -629,16 +1261,6 @@ export function TaxonomyView({
     )
   }
 
-  const hasCategoryFilters =
-    Boolean(catSearch.trim()) || catStatusFilter !== "all" || catFeaturedOnly
-  const hasIndustryFilters =
-    Boolean(indSearch.trim()) || indStatusFilter !== "all"
-  const hasTemplateFilters =
-    Boolean(tplSearch.trim()) ||
-    tplCategoryFilter !== "all" ||
-    tplSubcategoryFilter !== "all" ||
-    tplStatusFilter !== "all"
-
   return (
     <div className="flex flex-col gap-6">
       {/* 1. Page Header */}
@@ -705,71 +1327,45 @@ export function TaxonomyView({
         {/* ================= TAB 1: CATEGORIES ================= */}
         <TabsContent value="categories" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
-            <TableFilterToolbar
-              search={catSearch}
-              onSearchChange={setCatSearch}
+            <ConfigurableTableToolbar<CategoryRow>
+              level={categoryTable.level}
+              simpleFilterKeys={categoryTable.simpleFilterKeys}
+              fields={categoryFilterFields}
+              allRows={categoryRows}
+              appliedRules={categoryTable.appliedRules}
+              onApplyRules={categoryTable.handleApplyRules}
+              onUpdatePinnedRule={categoryTable.handleUpdatePinnedRule}
+              onRemoveRule={categoryTable.handleRemoveRule}
+              onClearFilters={categoryTable.handleClearFilters}
+              search={categoryTable.search}
+              onSearchChange={categoryTable.setSearch}
               searchPlaceholder="Search by category or subcategory name..."
-              shownCount={filteredCategories.length}
-              totalCount={categories.length}
-              hasActiveFilters={hasCategoryFilters}
-              onReset={() => {
-                setCatSearch("")
-                setCatStatusFilter("all")
-                setCatFeaturedOnly(false)
-              }}
-              filters={
-                <>
-                  <FilterSelect
-                    label="Status"
-                    value={catStatusFilter}
-                    onValueChange={setCatStatusFilter}
-                    options={[
-                      { value: "Active", label: "Active" },
-                      { value: "Draft", label: "Draft" },
-                    ]}
-                  />
-
-                  <button
-                    type="button"
-                    onClick={() => setCatFeaturedOnly((prev) => !prev)}
-                    aria-pressed={catFeaturedOnly}
-                    className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-[var(--radius-field)] border px-3 text-xs font-medium leading-normal whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                      catFeaturedOnly
-                        ? "border-blue-200 bg-blue-50/70 text-blue-700 hover:border-blue-300"
-                        : "border-[var(--border-field)] bg-white text-[var(--text-primary)] hover:border-[#b5cde8]"
-                    }`}
-                  >
-                    <StarIcon
-                      className={`size-3.5 ${
-                        catFeaturedOnly
-                          ? "fill-current text-blue-600"
-                          : "text-slate-400"
-                      }`}
-                    />
-                    <span>Featured on homepage</span>
-                  </button>
-                </>
-              }
+              shownCount={categoryTable.filteredRows.length}
+              totalCount={categoryRows.length}
+              entitySingular="category"
+              entityPlural="categories"
+              preferences={categoryTable.preferences}
+              defaultPreferences={categoryDefaultPrefs}
+              columns={categoryColumns}
+              groupingOptions={[]}
+              onSavePreferences={categoryTable.persistPreferences}
             />
-            {filteredCategories.length === 0 ? (
+
+            {categoryTable.filteredRows.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No categories match the current filter
                 </p>
                 <p className="text-xs text-muted-foreground mt-1 max-w-md">
-                  Clear your search query, status filter, or homepage toggle—or add a new product category.
+                  Clear your search query or filters—or add a new product category.
                 </p>
                 <div className="flex items-center gap-3 mt-5">
-                  {hasCategoryFilters && (
+                  {categoryTable.isFiltered && (
                     <Button
                       variant="outline"
-                      onClick={() => {
-                        setCatSearch("")
-                        setCatStatusFilter("all")
-                        setCatFeaturedOnly(false)
-                      }}
+                      onClick={categoryTable.handleClearFilters}
                     >
-                      Reset filters
+                      Clear filters
                     </Button>
                   )}
                   <Button onClick={() => setCreateCategoryOpen(true)}>
@@ -778,38 +1374,56 @@ export function TaxonomyView({
                 </div>
               </CardContent>
             ) : (
-              <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
-                  <div className="col-span-5 pl-10">Category</div>
-                  <div className="col-span-2">Spec coverage</div>
-                  <div className="col-span-2">Linked products</div>
-                  <div className="col-span-1">Status</div>
-                  <div className="col-span-2 text-right" />
+              <div className="overflow-x-auto">
+                <div
+                  style={categoryTable.buildGridStyle("124px")}
+                  className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  {categoryTable.visibleColumns.map((col) => (
+                    <div
+                      key={col.key}
+                      className={cn(
+                        "min-w-0 truncate",
+                        col.key === "category" && "pl-10",
+                        col.align === "right" && "text-right",
+                        col.headerClassName
+                      )}
+                    >
+                      {col.header}
+                    </div>
+                  ))}
+                  <div className="text-right" />
                 </div>
 
-                <div className="divide-y divide-border">
-                  {filteredCategories.map((cat) => {
-                    const q = catSearch.trim().toLowerCase()
+                {(() => {
+                  const renderCategoryTreeRow = (cat: CategoryRow) => {
+                    const q = categoryTable.search.trim().toLowerCase()
                     const childMatchesSearch =
                       Boolean(q) &&
                       cat.subcategories.some((s) =>
                         s.name.toLowerCase().includes(q)
                       )
+                    const childMatchesFilter =
+                      activeSubcategoryFilterValues.size > 0 &&
+                      cat.subcategories.some((s) =>
+                        activeSubcategoryFilterValues.has(s.name.toLowerCase())
+                      )
                     const isExpanded =
-                      expandedCategoryIds.includes(cat.id) || childMatchesSearch
-                    const assignedCount = cat.subcategories.filter((s) =>
-                      Boolean(s.specTemplateId)
-                    ).length
+                      expandedCategoryIds.includes(cat.id) ||
+                      childMatchesSearch ||
+                      childMatchesFilter
+                    const catGridStyle = categoryTable.buildGridStyle("124px")
 
                     return (
                       <div key={cat.id}>
-                        <div className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors">
-                          <div className="flex items-start lg:items-center gap-3 lg:col-span-5 min-w-0">
+                        {/* Mobile stacked card */}
+                        <div className="flex flex-col gap-3 p-4 lg:hidden hover:bg-muted/35 transition-colors">
+                          <div className="flex items-start gap-3 min-w-0">
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="size-7 shrink-0 text-muted-foreground hover:text-foreground mt-0.5 lg:mt-0"
+                              className="size-7 shrink-0 text-muted-foreground hover:text-foreground mt-0.5"
                               onClick={() => toggleExpandCategory(cat.id)}
                               aria-expanded={isExpanded}
                               aria-label={`${isExpanded ? "Collapse" : "Expand"} ${cat.name} subcategories`}
@@ -849,34 +1463,46 @@ export function TaxonomyView({
                             </div>
                           </div>
 
-                          <div className="hidden lg:block lg:col-span-2 text-xs tabular-nums">
-                            <span
-                              className={
-                                assignedCount === 0
-                                  ? "text-amber-700"
-                                  : assignedCount < cat.subcategories.length
-                                    ? "text-foreground"
-                                    : "text-emerald-700"
-                              }
-                            >
-                              {assignedCount}/{cat.subcategories.length} templated
-                            </span>
-                          </div>
-
-                          <div className="hidden lg:block lg:col-span-2 text-sm text-muted-foreground tabular-nums">
-                            {cat.linkedProducts} products
-                          </div>
-
-                          <div className="hidden lg:block lg:col-span-1">
-                            <StatusPill status={cat.status} />
-                          </div>
-
-                          <div className="lg:col-span-2 flex justify-end pl-10 lg:pl-0">
+                          <div className="flex justify-end pl-10">
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
                               className="w-full sm:w-auto whitespace-nowrap"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setFocusSubcategoryId(null)
+                                setEditingCategoryId(cat.id)
+                              }}
+                            >
+                              View details
+                            </Button>
+                          </div>
+                        </div>
+
+                        {/* Desktop dynamic CSS grid */}
+                        <div
+                          style={catGridStyle}
+                          className="hidden lg:grid items-center gap-3 px-4 py-3.5 hover:bg-muted/35 transition-colors"
+                        >
+                          {categoryTable.visibleColumns.map((col) => (
+                            <div
+                              key={col.key}
+                              className={cn(
+                                "min-w-0",
+                                col.align === "right" && "text-right",
+                                col.className
+                              )}
+                            >
+                              {col.render(cat)}
+                            </div>
+                          ))}
+                          <div className="flex justify-end">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="whitespace-nowrap"
                               onClick={(e) => {
                                 e.stopPropagation()
                                 setFocusSubcategoryId(null)
@@ -899,10 +1525,19 @@ export function TaxonomyView({
                                 const subTpl = sub.specTemplateId
                                   ? templateMap.get(sub.specTemplateId) ?? null
                                   : null
+                                const isChildMatch =
+                                  (Boolean(q) &&
+                                    sub.name.toLowerCase().includes(q)) ||
+                                  activeSubcategoryFilterValues.has(
+                                    sub.name.toLowerCase()
+                                  )
                                 return (
                                   <div
                                     key={sub.id}
-                                    className="flex flex-col gap-2 px-4 py-2.5 pl-12 sm:pl-16 sm:flex-row sm:items-center sm:justify-between"
+                                    className={cn(
+                                      "flex flex-col gap-2 px-4 py-2.5 pl-12 sm:pl-16 sm:flex-row sm:items-center sm:justify-between",
+                                      isChildMatch && "bg-blue-50/45"
+                                    )}
                                   >
                                     <div className="flex flex-col min-w-0">
                                       <div className="flex flex-wrap items-center gap-2">
@@ -929,7 +1564,8 @@ export function TaxonomyView({
                                       </div>
                                       <span className="text-[11px] tabular-nums text-muted-foreground truncate">
                                         /{cat.slug}/{sub.slug}
-                                        {sub.productTypes && sub.productTypes.length > 0
+                                        {sub.productTypes &&
+                                        sub.productTypes.length > 0
                                           ? ` · ${sub.productTypes.length} product types`
                                           : ""}
                                       </span>
@@ -962,8 +1598,14 @@ export function TaxonomyView({
                         )}
                       </div>
                     )
-                  })}
-                </div>
+                  }
+
+                  return (
+                    <div className="divide-y divide-border">
+                      {categoryTable.filteredRows.map(renderCategoryTreeRow)}
+                    </div>
+                  )
+                })()}
               </div>
             )}
           </Card>
@@ -972,47 +1614,45 @@ export function TaxonomyView({
         {/* ================= TAB 2: INDUSTRIES ================= */}
         <TabsContent value="industries" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
-            <TableFilterToolbar
-              search={indSearch}
-              onSearchChange={setIndSearch}
+            <ConfigurableTableToolbar<IndustryRow>
+              level={industryTable.level}
+              simpleFilterKeys={industryTable.simpleFilterKeys}
+              fields={industryFilterFields}
+              allRows={industryRows}
+              appliedRules={industryTable.appliedRules}
+              onApplyRules={industryTable.handleApplyRules}
+              onUpdatePinnedRule={industryTable.handleUpdatePinnedRule}
+              onRemoveRule={industryTable.handleRemoveRule}
+              onClearFilters={industryTable.handleClearFilters}
+              search={industryTable.search}
+              onSearchChange={industryTable.setSearch}
               searchPlaceholder="Search industries..."
-              shownCount={filteredIndustries.length}
-              totalCount={industries.length}
-              hasActiveFilters={hasIndustryFilters}
-              onReset={() => {
-                setIndSearch("")
-                setIndStatusFilter("all")
-              }}
-              filters={
-                <FilterSelect
-                  label="Status"
-                  value={indStatusFilter}
-                  onValueChange={setIndStatusFilter}
-                  options={[
-                    { value: "Active", label: "Active" },
-                    { value: "Draft", label: "Draft" },
-                  ]}
-                />
-              }
+              shownCount={industryTable.filteredRows.length}
+              totalCount={industryRows.length}
+              entitySingular="industry"
+              entityPlural="industries"
+              preferences={industryTable.preferences}
+              defaultPreferences={industryDefaultPrefs}
+              columns={industryColumns}
+              groupingOptions={[]}
+              onSavePreferences={industryTable.persistPreferences}
             />
-            {filteredIndustries.length === 0 ? (
+
+            {industryTable.filteredRows.length === 0 ? (
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                 <p className="font-heading text-base font-medium">
                   No industries match the current filter
                 </p>
                 <p className="text-xs text-muted-foreground mt-1 max-w-md">
-                  Clear your search query or status filter—or add a new industry profile.
+                  Clear your search query or filters—or add a new industry profile.
                 </p>
                 <div className="flex items-center gap-3 mt-5">
-                  {hasIndustryFilters && (
+                  {industryTable.isFiltered && (
                     <Button
                       variant="outline"
-                      onClick={() => {
-                        setIndSearch("")
-                        setIndStatusFilter("all")
-                      }}
+                      onClick={industryTable.handleClearFilters}
                     >
-                      Reset filters
+                      Clear filters
                     </Button>
                   )}
                   <Button onClick={() => setCreateIndustryOpen(true)}>
@@ -1021,56 +1661,97 @@ export function TaxonomyView({
                 </div>
               </CardContent>
             ) : (
-              <div>
-                <div className="hidden lg:grid lg:grid-cols-12 items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
-                  <div className="col-span-5">Industry</div>
-                  <div className="col-span-2">Mapped categories</div>
-                  <div className="col-span-2">Linked products</div>
-                  <div className="col-span-1">Status</div>
-                  <div className="col-span-2 text-right" />
+              <div className="overflow-x-auto">
+                <div
+                  style={industryTable.buildGridStyle("124px")}
+                  className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  {industryTable.visibleColumns.map((col) => (
+                    <div
+                      key={col.key}
+                      className={cn(
+                        "min-w-0 truncate",
+                        col.align === "right" && "text-right",
+                        col.headerClassName
+                      )}
+                    >
+                      {col.header}
+                    </div>
+                  ))}
+                  <div className="text-right" />
                 </div>
 
-                <div className="divide-y divide-border">
-                  {filteredIndustries.map((ind) => (
+                {(() => {
+                  const renderIndustryRow = (ind: IndustryRow) => (
                     <div
                       key={ind.id}
                       onClick={() => setEditingIndustryId(ind.id)}
-                      className="flex flex-col gap-3 p-4 lg:grid lg:grid-cols-12 lg:items-center lg:gap-3 hover:bg-muted/35 transition-colors cursor-pointer"
+                      className="hover:bg-muted/35 transition-colors cursor-pointer"
                     >
-                      <div className="flex flex-col min-w-0 lg:col-span-5">
-                        <span className="text-sm font-medium text-foreground">
-                          {ind.name}
-                        </span>
-                        <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
-                          {ind.summary}
-                        </span>
+                      <div className="flex flex-col gap-3 p-4 lg:hidden">
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-sm font-medium text-foreground">
+                            {ind.name}
+                          </span>
+                          <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                            {ind.summary}
+                          </span>
+                        </div>
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="w-full sm:w-auto whitespace-nowrap"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setEditingIndustryId(ind.id)
+                            }}
+                          >
+                            View details
+                          </Button>
+                        </div>
                       </div>
-                      <div className="hidden lg:block lg:col-span-2 text-sm text-muted-foreground tabular-nums">
-                        {ind.mappedCategoryIds.length} categories
-                      </div>
-                      <div className="hidden lg:block lg:col-span-2 text-sm text-muted-foreground tabular-nums">
-                        {ind.linkedProducts} products
-                      </div>
-                      <div className="hidden lg:block lg:col-span-1">
-                        <StatusPill status={ind.status} />
-                      </div>
-                      <div className="lg:col-span-2 flex justify-end">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="w-full sm:w-auto whitespace-nowrap"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setEditingIndustryId(ind.id)
-                          }}
-                        >
-                          View details
-                        </Button>
+                      <div
+                        style={industryTable.buildGridStyle("124px")}
+                        className="hidden lg:grid items-center gap-3 px-4 py-3.5"
+                      >
+                        {industryTable.visibleColumns.map((col) => (
+                          <div
+                            key={col.key}
+                            className={cn(
+                              "min-w-0",
+                              col.align === "right" && "text-right",
+                              col.className
+                            )}
+                          >
+                            {col.render(ind)}
+                          </div>
+                        ))}
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="whitespace-nowrap"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setEditingIndustryId(ind.id)
+                            }}
+                          >
+                            View details
+                          </Button>
+                        </div>
                       </div>
                     </div>
-                  ))}
-                </div>
+                  )
+
+                  return (
+                    <div className="divide-y divide-border">
+                      {industryTable.filteredRows.map(renderIndustryRow)}
+                    </div>
+                  )
+                })()}
               </div>
             )}
           </Card>
@@ -1098,54 +1779,47 @@ export function TaxonomyView({
 
           {specsSubView === "templates" ? (
             <Card className="overflow-hidden py-0 gap-0">
-              <TableFilterToolbar
-                search={tplSearch}
-                onSearchChange={setTplSearch}
+              <ConfigurableTableToolbar<TemplateRow>
+                level={templateTable.level}
+                fields={templateFilterFields}
+                allRows={templateRows}
+                appliedRules={templateTable.appliedRules}
+                onApplyRules={templateTable.handleApplyRules}
+                onUpdatePinnedRule={templateTable.handleUpdatePinnedRule}
+                onRemoveRule={templateTable.handleRemoveRule}
+                onClearFilters={templateTable.handleClearFilters}
+                search={templateTable.search}
+                onSearchChange={templateTable.setSearch}
                 searchPlaceholder="Search template, subcategory, or standard..."
-                shownCount={filteredTemplates.length}
-                totalCount={templates.length}
-                hasActiveFilters={hasTemplateFilters}
-                onReset={() => {
-                  setTplSearch("")
-                  setTplCategoryFilter("all")
-                  setTplSubcategoryFilter("all")
-                  setTplStatusFilter("all")
-                }}
-                filters={
-                  <>
-                    <FilterSelect
-                      label="Category"
-                      value={tplCategoryFilter}
-                      onValueChange={(v) => {
-                        setTplCategoryFilter(v)
-                        setTplSubcategoryFilter("all")
-                      }}
-                      options={categories.map((c) => ({
-                        value: c.id,
-                        label: c.name,
-                      }))}
-                    />
-                    <FilterSelect
-                      label="Subcategory"
-                      value={tplSubcategoryFilter}
-                      onValueChange={setTplSubcategoryFilter}
-                      options={tplSubcategoryOptions}
-                    />
-                    <FilterSelect
-                      label="Status"
-                      value={tplStatusFilter}
-                      onValueChange={setTplStatusFilter}
-                      options={[
-                        { value: "Active", label: "Active" },
-                        { value: "Draft", label: "Draft" },
-                        { value: "Archived", label: "Archived" },
-                      ]}
-                    />
-                  </>
-                }
+                shownCount={templateTable.filteredRows.length}
+                totalCount={templateRows.length}
+                entitySingular="template"
+                entityPlural="templates"
+                preferences={templateTable.preferences}
+                defaultPreferences={templateDefaultPrefs}
+                columns={templateColumns}
+                groupingOptions={templateGroupingOptions}
+                onSavePreferences={templateTable.persistPreferences}
               />
 
-              {filteredTemplates.length === 0 ? (
+              {templateTable.activeGroupingOption &&
+                templateTable.groupedRows &&
+                templateTable.groupedRows.length > 0 && (
+                  <ConfigurableGroupStrip
+                    groupLabel={templateTable.activeGroupingOption.label}
+                    groupCount={templateTable.groupedRows.length}
+                    allCollapsed={templateTable.allGroupsCollapsed}
+                    onToggleAll={templateTable.toggleAllGroupsCollapsed}
+                    onClearGrouping={() =>
+                      templateTable.persistPreferences({
+                        ...templateTable.preferences,
+                        groupBy: "none",
+                      })
+                    }
+                  />
+                )}
+
+              {templateTable.filteredRows.length === 0 ? (
                 <CardContent className="flex flex-col items-center justify-center py-14 text-center">
                   <p className="font-heading text-base font-medium">
                     No specification templates match the current filter
@@ -1154,17 +1828,12 @@ export function TaxonomyView({
                     Clear your search or filters, or create a new template to assign to a subcategory or product type.
                   </p>
                   <div className="flex items-center gap-3 mt-5">
-                    {hasTemplateFilters && (
+                    {templateTable.isFiltered && (
                       <Button
                         variant="outline"
-                        onClick={() => {
-                          setTplSearch("")
-                          setTplCategoryFilter("all")
-                          setTplSubcategoryFilter("all")
-                          setTplStatusFilter("all")
-                        }}
+                        onClick={templateTable.handleClearFilters}
                       >
-                        Reset filters
+                        Clear filters
                       </Button>
                     )}
                     <Button onClick={() => setCreateTemplateOpen(true)}>
@@ -1174,110 +1843,45 @@ export function TaxonomyView({
                 </CardContent>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[920px] text-left text-sm border-collapse">
+                  <table className="w-full min-w-[760px] text-left text-sm border-collapse">
                     <thead>
                       <tr className="border-b bg-[var(--surface-tint)]/80 text-xs font-semibold text-[var(--text-secondary)]">
-                        <th className="px-4 py-2.5">Template Name</th>
-                        <th className="px-3 py-2.5">Assigned Subcategories / Product Types</th>
-                        <th className="w-20 px-3 py-2.5 text-right">Attributes</th>
-                        <th className="w-20 px-3 py-2.5 text-right">Required</th>
-                        <th className="w-20 px-3 py-2.5 text-right">Products</th>
-                        <th className="w-24 px-3 py-2.5">Status</th>
-                        <th className="w-28 px-3 py-2.5">Updated</th>
+                        {templateTable.visibleColumns.map((col, idx) => (
+                          <th
+                            key={col.key}
+                            className={cn(
+                              idx === 0 ? "px-4 py-2.5" : "px-3 py-2.5",
+                              col.align === "right" && "text-right",
+                              col.headerClassName
+                            )}
+                          >
+                            {col.header}
+                          </th>
+                        ))}
                         <th className="w-36 px-4 py-2.5 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border bg-white">
-                      {filteredTemplates.map((tpl) => {
-                        const assignments = getTemplateAssignments(
-                          tpl.id,
-                          categories
-                        )
-                        const visibleAssignments = assignments.slice(0, 2)
-                        const hiddenCount =
-                          assignments.length - visibleAssignments.length
-                        const reqCount = tpl.attributes.filter(
-                          (a) => a.required
-                        ).length
-                        const prodCount = getTemplateProductCount(
-                          tpl.id,
-                          templates,
-                          categories,
-                          products
-                        )
-
-                        return (
+                      {(() => {
+                        const renderTemplateTr = (tpl: TemplateRow) => (
                           <tr
                             key={tpl.id}
                             onClick={() => setEditingTemplateId(tpl.id)}
                             className="hover:bg-muted/35 transition-colors cursor-pointer"
                           >
-                            <td className="px-4 py-3 align-top">
-                              <div className="flex flex-col min-w-0">
-                                <span className="font-medium text-foreground">
-                                  {tpl.name}
-                                </span>
-                                <span className="text-[11px] text-muted-foreground tabular-nums">
-                                  {tpl.id}
-                                </span>
-                              </div>
-                            </td>
-
-                            <td className="px-3 py-3 align-top">
-                              {assignments.length === 0 ? (
-                                <span className="text-xs text-muted-foreground">
-                                  Unassigned
-                                </span>
-                              ) : (
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  {visibleAssignments.map((ref) => (
-                                    <span
-                                      key={`${ref.kind}-${ref.subcategoryId}-${ref.productTypeId ?? "sub"}`}
-                                      className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[11px] leading-none text-foreground whitespace-nowrap"
-                                    >
-                                      {ref.label}
-                                    </span>
-                                  ))}
-                                  {hiddenCount > 0 && (
-                                    <span className="inline-flex items-center rounded border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[11px] font-medium leading-none text-[#0754ca] whitespace-nowrap">
-                                      +{hiddenCount} more
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                            </td>
-
-                            <td className="px-3 py-3 align-top text-right text-xs tabular-nums text-foreground">
-                              {tpl.attributes.length}
-                            </td>
-                            <td className="px-3 py-3 align-top text-right text-xs tabular-nums text-muted-foreground">
-                              {reqCount}
-                            </td>
-                            <td className="px-3 py-3 align-top text-right text-xs tabular-nums">
-                              {prodCount > 0 && onViewTemplateProducts ? (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    onViewTemplateProducts(tpl.id)
-                                  }}
-                                  className="text-[var(--text-link)] font-medium hover:underline cursor-pointer"
-                                  title="View associated products in Product Catalog"
-                                >
-                                  {prodCount}
-                                </button>
-                              ) : (
-                                <span className="text-muted-foreground">
-                                  {prodCount}
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-3 py-3 align-top">
-                              <StatusIndicator status={tpl.status} />
-                            </td>
-                            <td className="px-3 py-3 align-top text-xs text-muted-foreground tabular-nums whitespace-nowrap">
-                              {tpl.updatedAt}
-                            </td>
+                            {templateTable.visibleColumns.map((col, idx) => (
+                              <td
+                                key={col.key}
+                                className={cn(
+                                  idx === 0 ? "px-4 py-3" : "px-3 py-3",
+                                  "align-top",
+                                  col.align === "right" && "text-right",
+                                  col.className
+                                )}
+                              >
+                                {col.render(tpl)}
+                              </td>
+                            ))}
                             <td className="px-4 py-3 align-top">
                               <div className="flex items-center justify-end gap-1">
                                 <Button
@@ -1324,7 +1928,7 @@ export function TaxonomyView({
                                     <ArchiveIcon className="size-3.5" />
                                   </Button>
                                 )}
-                                {prodCount > 0 && onViewTemplateProducts && (
+                                {tpl.productCount > 0 && onViewTemplateProducts && (
                                   <Button
                                     type="button"
                                     variant="ghost"
@@ -1344,7 +1948,42 @@ export function TaxonomyView({
                             </td>
                           </tr>
                         )
-                      })}
+
+                        if (templateTable.groupedRows) {
+                          return templateTable.groupedRows.map((group) => {
+                            const collapsed = Boolean(
+                              templateTable.collapsedGroups[group.key]
+                            )
+                            return (
+                              <React.Fragment key={group.key}>
+                                <tr>
+                                  <td
+                                    colSpan={
+                                      templateTable.visibleColumns.length + 1
+                                    }
+                                    className="p-0"
+                                  >
+                                    <ConfigurableGroupHeader
+                                      label={group.label}
+                                      count={group.rows.length}
+                                      collapsed={collapsed}
+                                      onToggle={() =>
+                                        templateTable.toggleGroupCollapsed(
+                                          group.key
+                                        )
+                                      }
+                                    />
+                                  </td>
+                                </tr>
+                                {!collapsed &&
+                                  group.rows.map(renderTemplateTr)}
+                              </React.Fragment>
+                            )
+                          })
+                        }
+
+                        return templateTable.filteredRows.map(renderTemplateTr)
+                      })()}
                     </tbody>
                   </table>
                 </div>
@@ -1360,6 +1999,7 @@ export function TaxonomyView({
               onDeleteAttribute={handleDeleteAttribute}
               createOpen={createAttributeOpen}
               onCreateOpenChange={setCreateAttributeOpen}
+              currentUserKey={currentUserKey}
             />
           )}
         </TabsContent>
