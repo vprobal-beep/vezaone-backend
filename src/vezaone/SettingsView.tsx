@@ -25,6 +25,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { ENABLE_API_FEATURE } from "@/src/vezaone/feature-flags"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
 
 export interface PlatformSettingsState {
@@ -322,7 +323,9 @@ export function SettingsView({
               <p className="text-xs text-destructive">{recipientError}</p>
             ) : (
               <p className="text-xs text-[var(--text-muted)]">
-                Notified immediately when an ERP sync or bulk export fails.
+                {ENABLE_API_FEATURE
+                  ? "Notified immediately when an ERP sync or bulk export fails."
+                  : "Notified immediately when a critical catalog or review alert occurs."}
               </p>
             )}
           </div>
@@ -476,7 +479,9 @@ export function SettingsView({
                   Catalog freeze
                 </Label>
                 <p className="text-xs text-[var(--text-muted)]">
-                  Temporarily lock OEM partner edits to products, specs, and documents during taxonomy or ERP migrations.
+                  {ENABLE_API_FEATURE
+                    ? "Temporarily lock OEM partner edits to products, specs, and documents during taxonomy or ERP migrations."
+                    : "Temporarily lock OEM partner edits to products, specs, and documents during taxonomy or catalog migrations."}
                 </p>
               </div>
               <Switch

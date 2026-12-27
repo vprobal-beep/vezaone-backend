@@ -17,6 +17,7 @@ import {
 } from "@/src/vezaone/CreateProductDialog"
 import { ProductDetailEditor } from "@/src/vezaone/ProductDetailEditor"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { ENABLE_API_FEATURE } from "@/src/vezaone/feature-flags"
 import { TabDescription } from "@/src/vezaone/TabDescription"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
 import { FilterSelect } from "@/src/vezaone/TableFilterToolbar"
@@ -433,7 +434,9 @@ export function CatalogSpecsView({
             </h1>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Master product and SKU registry driven by shared specification templates across discovery, comparison, configurators, and API feeds.
+            {ENABLE_API_FEATURE
+              ? "Master product and SKU registry driven by shared specification templates across discovery, comparison, configurators, and API feeds."
+              : "Master product and SKU registry driven by shared specification templates across discovery, comparison, and configurators."}
           </p>
         </div>
       </div>

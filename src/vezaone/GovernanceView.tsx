@@ -73,6 +73,7 @@ import {
   type VerificationStandardRecord,
 } from "@/src/vezaone/governance-data"
 import { ConfirmRemoveContent } from "@/src/vezaone/ConfirmRemoveDialog"
+import { ENABLE_API_FEATURE } from "@/src/vezaone/feature-flags"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
 import { TabDescription } from "@/src/vezaone/TabDescription"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
@@ -97,7 +98,9 @@ const MODULE_LABELS: {
   { key: "taxonomy", label: "Taxonomy" },
   { key: "manufacturers", label: "OEMs" },
   { key: "documents", label: "Documents & Training" },
-  { key: "enterprise", label: "API Management" },
+  ...(ENABLE_API_FEATURE
+    ? [{ key: "enterprise" as const, label: "API Management" }]
+    : []),
   { key: "governance", label: "Users & Roles" },
 ]
 
@@ -186,19 +189,38 @@ export function GovernanceView({
   const [users, setUsers] = React.useState<GovernanceUserRecord[]>(
     INITIAL_GOVERNANCE_USERS
   )
-  const [roles, setRoles] = React.useState<RolePermissionRecord[]>(
-    INITIAL_ROLE_PERMISSIONS
+  const [roles, setRoles] = React.useState<RolePermissionRecord[]>(() =>
+    ENABLE_API_FEATURE
+      ? INITIAL_ROLE_PERMISSIONS
+      : INITIAL_ROLE_PERMISSIONS.map((r) =>
+          r.id === "ROLE-01"
+            ? {
+                ...r,
+                description:
+                  "Full administrative authority across catalog governance, OEM stewardship transfers, and system settings.",
+              }
+            : r
+        )
   )
-  const [auditEvents, setAuditEvents] =
-    React.useState<AuditEventRecord[]>(INITIAL_AUDIT_EVENTS)
+  const [auditEvents, setAuditEvents] = React.useState<AuditEventRecord[]>(() =>
+    ENABLE_API_FEATURE
+      ? INITIAL_AUDIT_EVENTS
+      : INITIAL_AUDIT_EVENTS.filter((e) => e.category !== "API")
+  )
   const [indicators, setIndicators] = React.useState<SystemIndicatorRecord[]>(
-    INITIAL_SYSTEM_INDICATORS
+    () =>
+      ENABLE_API_FEATURE
+        ? INITIAL_SYSTEM_INDICATORS
+        : INITIAL_SYSTEM_INDICATORS.filter((i) => i.id !== "SYS-02")
   )
   const [standards, setStandards] = React.useState<
     VerificationStandardRecord[]
   >(INITIAL_VERIFICATION_STANDARDS)
-  const [legalLinks, setLegalLinks] =
-    React.useState<LegalDocLinkRecord[]>(INITIAL_LEGAL_LINKS)
+  const [legalLinks, setLegalLinks] = React.useState<LegalDocLinkRecord[]>(() =>
+    ENABLE_API_FEATURE
+      ? INITIAL_LEGAL_LINKS
+      : INITIAL_LEGAL_LINKS.filter((l) => l.id !== "LNK-01")
+  )
 
   // Drill-down IDs
   const [editingUserId, setEditingUserId] = React.useState<string | null>(null)
@@ -325,7 +347,9 @@ export function GovernanceView({
       id: "gov-audit",
       label: "Audit events (24h)",
       value: 126 + auditDelta,
-      helper: "Lifecycle, stewardship & API changes",
+      helper: ENABLE_API_FEATURE
+        ? "Lifecycle, stewardship & API changes"
+        : "Lifecycle & stewardship changes",
     },
     {
       id: "gov-status",
@@ -891,7 +915,9 @@ export function GovernanceView({
                   options={[
                     { value: "Lifecycle", label: "Lifecycle" },
                     { value: "Stewardship", label: "Stewardship" },
-                    { value: "API", label: "API" },
+                    ...(ENABLE_API_FEATURE
+                      ? [{ value: "API", label: "API" }]
+                      : []),
                     { value: "Governance", label: "Governance" },
                   ]}
                 />
@@ -1133,7 +1159,9 @@ export function GovernanceView({
                 Documentation & legal links
               </CardTitle>
               <CardDescription>
-                Public help center, API reference, and legal policy URLs linked in the VezaOne footer and OEM portal.
+                {ENABLE_API_FEATURE
+                  ? "Public help center, API reference, and legal policy URLs linked in the VezaOne footer and OEM portal."
+                  : "Public help center and legal policy URLs linked in the VezaOne footer and OEM portal."}
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">

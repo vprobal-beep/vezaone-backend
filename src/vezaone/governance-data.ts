@@ -240,6 +240,38 @@ export const INITIAL_AUDIT_EVENTS: AuditEventRecord[] = [
     },
   },
   {
+    id: "AUD-907",
+    timestamp: "Today, 09:10",
+    actor: "Elena Vance",
+    actorRole: "Superadmin",
+    category: "Stewardship",
+    action: "Requested verification documents for claim",
+    target: "Scott Safety (MFR-007)",
+    summary:
+      "Requested updated domain authorization letter for claim CLM-104 before completing brand transfer.",
+    metadata: {
+      claimId: "CLM-104",
+      requester: "Hannah Abbott",
+      status: "Pending review",
+    },
+  },
+  {
+    id: "AUD-908",
+    timestamp: "Today, 08:50",
+    actor: "Elena Vance",
+    actorRole: "Superadmin",
+    category: "Governance",
+    action: "Updated role permissions for Content Editor",
+    target: "Role: Content Editor (ROLE-02)",
+    summary:
+      "Granted taxonomy template assignment permissions for subcategory specification management.",
+    metadata: {
+      module: "Taxonomy",
+      previousAccess: "Read only",
+      newAccess: "Edit only",
+    },
+  },
+  {
     id: "AUD-903",
     timestamp: "Today, 08:30",
     actor: "Elena Vance",

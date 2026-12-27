@@ -120,6 +120,7 @@ import {
 } from "@/src/vezaone/ConfirmRemoveDialog"
 import { ConfiguratorBuilder } from "@/src/vezaone/ConfiguratorBuilder"
 import { DynamicSpecForm } from "@/src/vezaone/DynamicSpecForm"
+import { ENABLE_API_FEATURE } from "@/src/vezaone/feature-flags"
 import { KeyValueList, KeyValueRow } from "@/src/vezaone/KeyValueRow"
 import { SecondarySegmentedControl } from "@/src/vezaone/SecondarySegmentedControl"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
@@ -1376,7 +1377,9 @@ export function ProductDetailEditor({
           {/* TAB 2: SPECIFICATIONS (Dynamic Template-Driven) */}
           <TabsContent value="specs" className="mt-2 flex flex-col gap-6">
             <TabDescription className="-mb-2">
-              Single source of truth for technical values used across Key Specifications Summary, Product Comparison, search filters, and API responses.
+              {ENABLE_API_FEATURE
+                ? "Single source of truth for technical values used across Key Specifications Summary, Product Comparison, search filters, and API responses."
+                : "Single source of truth for technical values used across Key Specifications Summary, Product Comparison, and search filters."}
             </TabDescription>
 
             {/* Resolved Template Header Banner */}

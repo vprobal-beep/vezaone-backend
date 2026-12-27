@@ -79,6 +79,7 @@ import {
   type BusinessAccountRecord,
   type BusinessRegistrationRecord,
 } from "@/src/vezaone/enterprise-data"
+import { ENABLE_API_FEATURE } from "@/src/vezaone/feature-flags"
 import { INITIAL_AUDIT_EVENTS } from "@/src/vezaone/governance-data"
 import {
   INITIAL_MANUFACTURERS,
@@ -334,36 +335,60 @@ export function DashboardView({
   )
   const degradedAccounts = React.useMemo(
     () =>
-      businessAccounts.filter((a) => a.procurementSyncStatus === "Degraded"),
+      ENABLE_API_FEATURE
+        ? businessAccounts.filter((a) => a.procurementSyncStatus === "Degraded")
+        : [],
     [businessAccounts]
   )
   const degradedApiKeysCount = React.useMemo(
     () =>
-      INITIAL_API_KEYS.filter(
-        (k) => k.status === "Active" && k.syncHealth === "Degraded"
-      ).length,
+      ENABLE_API_FEATURE
+        ? INITIAL_API_KEYS.filter(
+            (k) => k.status === "Active" && k.syncHealth === "Degraded"
+          ).length
+        : 0,
     []
   )
   const failedExports = React.useMemo(
-    () => bulkExports.filter((exp) => exp.status === "Failed"),
+    () =>
+      ENABLE_API_FEATURE
+        ? bulkExports.filter((exp) => exp.status === "Failed")
+        : [],
     [bulkExports]
   )
   const recentAuditEvents = React.useMemo(
     () =>
-      INITIAL_AUDIT_EVENTS.filter((evt) =>
-        evt.timestamp.toLowerCase().startsWith("today")
-      ),
+      INITIAL_AUDIT_EVENTS.filter(
+        (evt) =>
+          evt.timestamp.toLowerCase().startsWith("today") &&
+          (ENABLE_API_FEATURE || evt.category !== "API")
+      ).slice(0, 4),
     []
   )
+  const groupedRecentAuditEvents = React.useMemo(() => {
+    const groups: {
+      category: (typeof recentAuditEvents)[number]["category"]
+      events: typeof recentAuditEvents
+    }[] = []
+    for (const evt of recentAuditEvents) {
+      const existing = groups.find((g) => g.category === evt.category)
+      if (existing) {
+        existing.events.push(evt)
+      } else {
+        groups.push({ category: evt.category, events: [evt] })
+      }
+    }
+    return groups
+  }, [recentAuditEvents])
 
   const platformHealthStatus = React.useMemo(() => {
     const reasons: string[] = []
-    if (degradedAccounts.length > 0) {
+    if (ENABLE_API_FEATURE && degradedAccounts.length > 0) {
       reasons.push(
         `${degradedAccounts.length} ERP sync${degradedAccounts.length === 1 ? "" : "s"} failing`
       )
     }
-    if (failedExports.length > 0) {
+    if (ENABLE_API_FEATURE && failedExports.length > 0) {
       reasons.push(
         `${failedExports.length} bulk export${failedExports.length === 1 ? "" : "s"} failed`
       )
@@ -379,7 +404,10 @@ export function DashboardView({
       )
     }
 
-    if (degradedAccounts.length > 0 || failedExports.length > 0) {
+    if (
+      ENABLE_API_FEATURE &&
+      (degradedAccounts.length > 0 || failedExports.length > 0)
+    ) {
       return {
         tier: "degraded" as const,
         label: "Degraded",
@@ -396,8 +424,9 @@ export function DashboardView({
     return {
       tier: "healthy" as const,
       label: "All healthy",
-      tooltip:
-        "All healthy: Catalog datasheets, ERP syncs, and bulk exports are operational.",
+      tooltip: ENABLE_API_FEATURE
+        ? "All healthy: Catalog datasheets, ERP syncs, and bulk exports are operational."
+        : "All healthy: Catalog datasheets and documentation are operational.",
     }
   }, [
     degradedAccounts.length,
@@ -1205,28 +1234,46 @@ export function DashboardView({
             </div>
 
             <p className="mt-1.5 text-xs text-muted-foreground tabular-nums truncate">
-              <span
-                className={
-                  degradedAccounts.length > 0
-                    ? "font-medium text-rose-700"
-                    : "text-muted-foreground"
-                }
-              >
-                {degradedAccounts.length} ERP sync
-                {degradedAccounts.length === 1 ? "" : "s"}
-              </span>
-              <span className="mx-1.5 text-muted-foreground/50">·</span>
-              <span
-                className={
-                  failedExports.length > 0
-                    ? "font-medium text-rose-700"
-                    : "text-muted-foreground"
-                }
-              >
-                {failedExports.length} failed export
-                {failedExports.length === 1 ? "" : "s"}
-              </span>
-              <span className="mx-1.5 text-muted-foreground/50">·</span>
+              {ENABLE_API_FEATURE ? (
+                <>
+                  <span
+                    className={
+                      degradedAccounts.length > 0
+                        ? "font-medium text-rose-700"
+                        : "text-muted-foreground"
+                    }
+                  >
+                    {degradedAccounts.length} ERP sync
+                    {degradedAccounts.length === 1 ? "" : "s"}
+                  </span>
+                  <span className="mx-1.5 text-muted-foreground/50">·</span>
+                  <span
+                    className={
+                      failedExports.length > 0
+                        ? "font-medium text-rose-700"
+                        : "text-muted-foreground"
+                    }
+                  >
+                    {failedExports.length} failed export
+                    {failedExports.length === 1 ? "" : "s"}
+                  </span>
+                  <span className="mx-1.5 text-muted-foreground/50">·</span>
+                </>
+              ) : (
+                <>
+                  <span
+                    className={
+                      docsNeedingReviewCount > 0
+                        ? "font-medium text-amber-700"
+                        : "text-muted-foreground"
+                    }
+                  >
+                    {docsNeedingReviewCount} doc
+                    {docsNeedingReviewCount === 1 ? "" : "s"} awaiting review
+                  </span>
+                  <span className="mx-1.5 text-muted-foreground/50">·</span>
+                </>
+              )}
               <span
                 className={
                   productsMissingDatasheet.length > 0
@@ -1240,7 +1287,15 @@ export function DashboardView({
             </p>
           </div>
 
-          <ChevronRightIcon className="size-4 text-rose-400 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:text-rose-700" />
+          <ChevronRightIcon
+            className={`size-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${
+              platformHealthStatus.tier === "degraded"
+                ? "text-rose-400 group-hover:text-rose-700"
+                : platformHealthStatus.tier === "attention"
+                  ? "text-amber-500 group-hover:text-amber-700"
+                  : "text-emerald-500 group-hover:text-emerald-700"
+            }`}
+          />
         </div>
       </Card>
     )
@@ -1266,7 +1321,9 @@ export function DashboardView({
               {renderPlatformHealthStatusPill("left")}
             </div>
             <SheetDescription className="text-xs text-muted-foreground">
-              Live catalog documentation, ERP syncs, and export status.
+              {ENABLE_API_FEATURE
+                ? "Live catalog documentation, ERP syncs, and export status."
+                : "Live catalog documentation and compliance review status."}
             </SheetDescription>
           </SheetHeader>
 
@@ -1307,77 +1364,81 @@ export function DashboardView({
               </div>
             </div>
 
-            {/* Signal 2: Degraded ERP syncs */}
-            <div className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-white flex flex-col">
-              <div className="p-4 flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <AlertTriangleIcon className="size-4 text-destructive shrink-0 mt-0.5" />
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground">
-                      Degraded ERP syncs
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-1.5 break-words">
-                      {degradedAccounts.length > 0
-                        ? `${degradedAccounts[0].organization} · ${degradedAccounts[0].erpConnector}`
-                        : "All enterprise connectors healthy"}
-                      {degradedApiKeysCount > 0 &&
-                        ` (${degradedApiKeysCount} API key${degradedApiKeysCount === 1 ? "" : "s"})`}
-                    </p>
+            {ENABLE_API_FEATURE && (
+              <>
+                {/* Signal 2: Degraded ERP syncs */}
+                <div className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-white flex flex-col">
+                  <div className="p-4 flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <AlertTriangleIcon className="size-4 text-destructive shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-foreground">
+                          Degraded ERP syncs
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-1.5 break-words">
+                          {degradedAccounts.length > 0
+                            ? `${degradedAccounts[0].organization} · ${degradedAccounts[0].erpConnector}`
+                            : "All enterprise connectors healthy"}
+                          {degradedApiKeysCount > 0 &&
+                            ` (${degradedApiKeysCount} API key${degradedApiKeysCount === 1 ? "" : "s"})`}
+                        </p>
+                      </div>
+                    </div>
+                    <TabCount
+                      count={degradedAccounts.length}
+                      active={degradedAccounts.length === 0}
+                      className={
+                        degradedAccounts.length > 0
+                          ? "border-rose-200 bg-rose-50 font-medium text-rose-800"
+                          : undefined
+                      }
+                    />
+                  </div>
+                  <div className="border-t border-border/70 bg-[var(--surface-tint)]/35 px-4 py-2.5 flex items-center justify-end">
+                    <ViewAllLink
+                      label="Inspect API & sync"
+                      onClick={() => navigateFromDrawer(onNavigateEnterpriseSync)}
+                    />
                   </div>
                 </div>
-                <TabCount
-                  count={degradedAccounts.length}
-                  active={degradedAccounts.length === 0}
-                  className={
-                    degradedAccounts.length > 0
-                      ? "border-rose-200 bg-rose-50 font-medium text-rose-800"
-                      : undefined
-                  }
-                />
-              </div>
-              <div className="border-t border-border/70 bg-[var(--surface-tint)]/35 px-4 py-2.5 flex items-center justify-end">
-                <ViewAllLink
-                  label="Inspect API & sync"
-                  onClick={() => navigateFromDrawer(onNavigateEnterpriseSync)}
-                />
-              </div>
-            </div>
 
-            {/* Signal 3: Failed bulk exports */}
-            <div className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-white flex flex-col">
-              <div className="p-4 flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <FileX2Icon className="size-4 text-rose-600 shrink-0 mt-0.5" />
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground">
-                      Failed bulk exports
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-1.5 break-words">
-                      {failedExports.length > 0
-                        ? `${failedExports[0].name} · ${failedExports[0].lastRunAt}`
-                        : "All scheduled bulk exports completed"}
-                    </p>
+                {/* Signal 3: Failed bulk exports */}
+                <div className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-white flex flex-col">
+                  <div className="p-4 flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <FileX2Icon className="size-4 text-rose-600 shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-foreground">
+                          Failed bulk exports
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-1.5 break-words">
+                          {failedExports.length > 0
+                            ? `${failedExports[0].name} · ${failedExports[0].lastRunAt}`
+                            : "All scheduled bulk exports completed"}
+                        </p>
+                      </div>
+                    </div>
+                    <TabCount
+                      count={failedExports.length}
+                      active={failedExports.length === 0}
+                      className={
+                        failedExports.length > 0
+                          ? "border-rose-200 bg-rose-50 font-medium text-rose-800"
+                          : undefined
+                      }
+                    />
+                  </div>
+                  <div className="border-t border-border/70 bg-[var(--surface-tint)]/35 px-4 py-2.5 flex items-center justify-end">
+                    <ViewAllLink
+                      label="Inspect exports"
+                      onClick={() =>
+                        navigateFromDrawer(onNavigateEnterpriseExports)
+                      }
+                    />
                   </div>
                 </div>
-                <TabCount
-                  count={failedExports.length}
-                  active={failedExports.length === 0}
-                  className={
-                    failedExports.length > 0
-                      ? "border-rose-200 bg-rose-50 font-medium text-rose-800"
-                      : undefined
-                  }
-                />
-              </div>
-              <div className="border-t border-border/70 bg-[var(--surface-tint)]/35 px-4 py-2.5 flex items-center justify-end">
-                <ViewAllLink
-                  label="Inspect exports"
-                  onClick={() =>
-                    navigateFromDrawer(onNavigateEnterpriseExports)
-                  }
-                />
-              </div>
-            </div>
+              </>
+            )}
           </div>
         </SheetContent>
       </Sheet>
@@ -1402,33 +1463,46 @@ export function DashboardView({
         </div>
 
         <div className="flex-1 overflow-y-auto divide-y divide-border">
-          {recentAuditEvents.length === 0 ? (
+          {groupedRecentAuditEvents.length === 0 ? (
             <div className="px-4 py-6 text-center text-xs text-muted-foreground">
               No audit activity recorded today.
             </div>
           ) : (
-            recentAuditEvents.map((evt) => (
-              <button
-                key={evt.id}
-                type="button"
-                onClick={onNavigateAuditLog}
-                className="w-full text-left px-4 py-3 flex flex-col gap-0.5 hover:bg-[var(--surface-tint)]/75 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center justify-between gap-2">
+            groupedRecentAuditEvents.map((group) => (
+              <div key={group.category} className="flex flex-col">
+                <div className="px-4 pt-3 pb-1.5 flex items-center justify-between gap-2 bg-[var(--surface-tint)]/35">
                   <span className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--blue)] truncate">
-                    {evt.category}
+                    {group.category}
                   </span>
-                  <span className="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap shrink-0">
-                    {evt.timestamp}
-                  </span>
+                  {group.events.length > 1 && (
+                    <span className="text-[10px] font-medium text-muted-foreground tabular-nums shrink-0">
+                      {group.events.length}
+                    </span>
+                  )}
                 </div>
-                <p className="text-[13px] font-medium text-foreground truncate">
-                  {evt.action}
-                </p>
-                <p className="text-[11px] text-muted-foreground truncate">
-                  {evt.actor} · {evt.target}
-                </p>
-              </button>
+                <div className="divide-y divide-border/60">
+                  {group.events.map((evt) => (
+                    <button
+                      key={evt.id}
+                      type="button"
+                      onClick={onNavigateAuditLog}
+                      className="w-full text-left px-4 py-2.5 flex flex-col gap-0.5 hover:bg-[var(--surface-tint)]/75 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-[13px] font-medium text-foreground truncate min-w-0">
+                          {evt.action}
+                        </p>
+                        <span className="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap shrink-0">
+                          {evt.timestamp}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        {evt.actor} · {evt.target}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
             ))
           )}
         </div>

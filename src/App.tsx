@@ -54,6 +54,7 @@ import {
   type BusinessAccountRecord,
   type BusinessRegistrationRecord,
 } from "@/src/vezaone/enterprise-data"
+import { ENABLE_API_FEATURE } from "@/src/vezaone/feature-flags"
 import { GlobalAdminSearch } from "@/src/vezaone/GlobalAdminSearch"
 import {
   GovernanceView,
@@ -130,14 +131,18 @@ const INITIAL_ALERTS: HeaderAlert[] = [
     targetSection: "documents",
     unread: true,
   },
-  {
-    id: "al-3",
-    title: "Procurement sync retry needed",
-    detail: "3M ERP delta export failed (attempt 3).",
-    time: "2h ago",
-    targetSection: "enterprise",
-    unread: false,
-  },
+  ...(ENABLE_API_FEATURE
+    ? [
+        {
+          id: "al-3",
+          title: "Procurement sync retry needed",
+          detail: "3M ERP delta export failed (attempt 3).",
+          time: "2h ago",
+          targetSection: "enterprise" as BackendSectionId,
+          unread: false,
+        },
+      ]
+    : []),
 ]
 
 const NAV_ITEMS: NavItemConfig[] = [
@@ -171,12 +176,16 @@ const NAV_ITEMS: NavItemConfig[] = [
     group: "Platform Data",
     icon: FileTextIcon,
   },
-  {
-    id: "enterprise",
-    label: "API Management",
-    group: "Operations",
-    icon: KeyRoundIcon,
-  },
+  ...(ENABLE_API_FEATURE
+    ? [
+        {
+          id: "enterprise",
+          label: "API Management",
+          group: "Operations",
+          icon: KeyRoundIcon,
+        },
+      ]
+    : []),
   {
     id: "governance",
     label: "Users & Roles",
@@ -326,11 +335,13 @@ export default function App() {
   }, [])
 
   const handleNavigateEnterpriseSync = React.useCallback(() => {
+    if (!ENABLE_API_FEATURE) return
     setJumpEnterpriseTab("api-keys")
     setActiveSection("enterprise")
   }, [])
 
   const handleNavigateEnterpriseExports = React.useCallback(() => {
+    if (!ENABLE_API_FEATURE) return
     setJumpEnterpriseTab("exports")
     setActiveSection("enterprise")
   }, [])
@@ -655,7 +666,7 @@ export default function App() {
           onClearInitialTab={clearJumpDocumentsTab}
           onOpenProduct={handleOpenProduct}
         />
-      ) : activeSection === "enterprise" ? (
+      ) : ENABLE_API_FEATURE && activeSection === "enterprise" ? (
         <EnterpriseApiView
           accounts={businessAccounts}
           setAccounts={setBusinessAccounts}
