@@ -207,12 +207,13 @@ export function WireframeShell({
                       V
                       <span className="absolute right-1 bottom-1 size-1.5 rounded-full bg-[var(--yellow)]" />
                     </div>
-                    {/* Full VezaOne wordmark (white Veza + yellow One) + subtle Admin pill when expanded */}
+                    {/* Full VezaOne logo + subtle Admin pill when expanded */}
                     <div className="flex flex-1 items-center justify-between gap-2 min-w-0 group-data-[collapsible=icon]:hidden">
-                      <span className="inline-flex items-baseline font-heading text-[1.2rem] font-bold tracking-tight leading-none select-none">
-                        <span className="text-white">Veza</span>
-                        <span className="text-[var(--yellow)]">One</span>
-                      </span>
+                      <img
+                        src="/assets/aistudio/vezaone-logo_bd0da85c.png"
+                        alt="VezaOne"
+                        className="h-[22px] w-auto object-contain select-none shrink-0"
+                      />
                       <span className="inline-flex shrink-0 items-center rounded-[var(--radius-small)] border border-white/25 bg-white/15 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-white">
                         Admin
                       </span>
@@ -322,10 +323,11 @@ export function WireframeShell({
                 }}
                 className="inline-flex md:hidden items-center gap-1.5 mr-1 shrink-0 cursor-pointer"
               >
-                <span className="font-heading text-base font-bold tracking-tight leading-none">
-                  <span className="text-white">Veza</span>
-                  <span className="text-[var(--yellow)]">One</span>
-                </span>
+                <img
+                  src="/assets/aistudio/vezaone-logo_bd0da85c.png"
+                  alt="VezaOne"
+                  className="h-5 w-auto object-contain select-none shrink-0"
+                />
               </button>
             </div>
 
