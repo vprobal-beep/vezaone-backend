@@ -556,7 +556,7 @@ export function SpecTemplateDetailEditor({
                                   onCheckedChange={() =>
                                     toggleSubcategoryAssignment(sub.id)
                                   }
-                                  className="mt-0.5"
+                                  className="mt-0.5 shrink-0"
                                 />
                                 <div className="flex flex-col min-w-0">
                                   <span className="font-medium text-foreground truncate">
@@ -584,14 +584,14 @@ export function SpecTemplateDetailEditor({
                                 return (
                                   <label
                                     key={pt.id}
-                                    className="flex items-start gap-2 rounded border border-dashed border-border px-2.5 py-2 pl-5 text-xs hover:bg-muted/30 cursor-pointer"
+                                    className="flex items-start gap-2 rounded border border-dashed border-border px-2.5 py-2 text-xs hover:bg-muted/30 cursor-pointer"
                                   >
                                     <Checkbox
                                       checked={ptChecked}
                                       onCheckedChange={() =>
                                         toggleProductTypeAssignment(pt.id)
                                       }
-                                      className="mt-0.5"
+                                      className="mt-0.5 shrink-0"
                                     />
                                     <div className="flex flex-col min-w-0">
                                       <span className="text-foreground truncate">
@@ -977,15 +977,15 @@ export function SpecTemplateDetailEditor({
 
       {/* Searchable Attribute Library Picker Dialog */}
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
-        <DialogContent className="sm:max-w-[540px]">
-          <DialogHeader>
+        <DialogContent className="sm:max-w-[540px] overflow-hidden">
+          <DialogHeader className="shrink-0">
             <DialogTitle>Add attribute from library</DialogTitle>
             <DialogDescription>
               Reuse an existing attribute definition to keep labels, units, and filters standardized across templates.
             </DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-3 pt-1">
-            <div className="relative">
+          <div className="flex flex-1 min-h-0 flex-col gap-3 pt-1">
+            <div className="relative shrink-0">
               <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={pickerSearch}
@@ -995,7 +995,7 @@ export function SpecTemplateDetailEditor({
               />
             </div>
 
-            <div className="max-h-80 overflow-y-auto rounded-md border divide-y divide-border bg-white">
+            <div className="flex-1 min-h-0 overflow-y-auto rounded-md border divide-y divide-border bg-white">
               {pickerCandidates.length === 0 ? (
                 <div className="py-10 text-center text-xs text-muted-foreground">
                   No matching attributes found. Create a new attribute instead.
