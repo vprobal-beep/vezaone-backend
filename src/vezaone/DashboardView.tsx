@@ -90,6 +90,7 @@ import { CategoryIcon } from "@/src/vezaone/CategoryIcon"
 import type { TaxonomyCategory } from "@/src/vezaone/taxonomy-data"
 import { ConfirmRemoveDialog } from "@/src/vezaone/ConfirmRemoveDialog"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { TabDescription } from "@/src/vezaone/TabDescription"
 
 const MAX_FEATURED_SLOTS = 5
 const LAYOUT_STORAGE_KEY = "vezaone_admin_dashboard_layout_v2"
@@ -426,7 +427,7 @@ export function DashboardView({
     },
     {
       id: "dash-pending-claims",
-      label: "Pending OEM claims",
+      label: "Pending profile claims",
       value: pendingClaims.length,
       helper: `${pendingRegistrations.length} OEM registration${pendingRegistrations.length === 1 ? "" : "s"} pending`,
       onClick: () => focusAttentionTab("claims"),
@@ -535,7 +536,7 @@ export function DashboardView({
                   value="claims"
                   className="whitespace-nowrap shrink-0"
                 >
-                  <span>OEM claims</span>
+                  <span>Profile claims</span>
                   <TabCount count={pendingClaims.length} />
                 </TabsTrigger>
                 <TabsTrigger
@@ -555,12 +556,22 @@ export function DashboardView({
               </TabsList>
             </div>
 
-            {/* Tab 1: OEM claims */}
+            <TabDescription
+              className={`${rowPadding} py-2 border-b border-[#F3E8BC]/70 bg-[#FFFDF2]`}
+            >
+              {attentionTab === "registrations"
+                ? "New manufacturer applications awaiting review."
+                : attentionTab === "lifecycle"
+                  ? "Products waiting in review or active editing."
+                  : "Brand ownership requests awaiting verification."}
+            </TabDescription>
+
+            {/* Tab 1: Profile claims */}
             <TabsContent value="claims" className="mt-0 flex-1 flex flex-col">
               {pendingClaims.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center py-10 px-4 text-center">
                   <CheckCircle2Icon className="size-5 text-muted-foreground mb-2" />
-                  <p className="text-sm font-medium">No pending OEM claims</p>
+                  <p className="text-sm font-medium">No pending profile claims</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
                     All submitted brand stewardship claims have been reviewed.
                   </p>
@@ -742,10 +753,10 @@ export function DashboardView({
               <span className="text-xs text-muted-foreground tabular-nums">
                 {attentionTab === "claims"
                   ? pendingClaims.length === 0
-                    ? "No pending OEM claims"
+                    ? "No pending profile claims"
                     : visibleClaims.length < pendingClaims.length
-                      ? `Showing top ${visibleClaims.length} of ${pendingClaims.length} pending OEM claims`
-                      : `Showing all ${pendingClaims.length} pending OEM ${pendingClaims.length === 1 ? "claim" : "claims"}`
+                      ? `Showing top ${visibleClaims.length} of ${pendingClaims.length} pending profile claims`
+                      : `Showing all ${pendingClaims.length} pending profile ${pendingClaims.length === 1 ? "claim" : "claims"}`
                   : attentionTab === "registrations"
                     ? pendingRegistrations.length === 0
                       ? "No pending OEM registrations"
@@ -942,12 +953,13 @@ export function DashboardView({
                       <Button
                         type="button"
                         variant="ghost"
-                        size="sm"
-                        className="text-destructive hover:text-destructive whitespace-nowrap"
+                        size="icon-sm"
+                        className="text-destructive hover:text-destructive hover:bg-destructive/10 shrink-0"
+                        aria-label={`Remove ${product.name} from featured products`}
+                        title="Remove"
                         onClick={() => setPendingRemoveFeatured(product)}
                       >
                         <Trash2Icon className="size-3.5" />
-                        Remove
                       </Button>
                     </div>
                   </div>
@@ -1149,7 +1161,10 @@ export function DashboardView({
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <StatusIndicator status={platformHealthStatus.label} />
+          <StatusIndicator
+            status={platformHealthStatus.label}
+            variant="tinted"
+          />
         </TooltipTrigger>
         <TooltipContent side={side} className="max-w-xs text-xs">
           {platformHealthStatus.tooltip}
@@ -1159,6 +1174,13 @@ export function DashboardView({
   }
 
   function renderPlatformHealthCard() {
+    const cardToneClass =
+      platformHealthStatus.tier === "degraded"
+        ? "border-[#F6CDD1] bg-[#FFF5F5] hover:border-[#EDB2B8] hover:bg-[#FFECEE] focus-visible:ring-rose-500/25"
+        : platformHealthStatus.tier === "attention"
+          ? "border-amber-200 bg-amber-50/60 hover:border-amber-300 hover:bg-amber-50 focus-visible:ring-amber-500/25"
+          : "border-emerald-200 bg-emerald-50/55 hover:border-emerald-300 hover:bg-emerald-50 focus-visible:ring-emerald-500/25"
+
     return (
       <Card
         role="button"
@@ -1171,7 +1193,7 @@ export function DashboardView({
           }
         }}
         aria-label="Open platform health details"
-        className="group py-0 gap-0 overflow-hidden min-w-0 border-[#F6CDD1] bg-[#FFF5F5] cursor-pointer transition-colors hover:border-[#EDB2B8] hover:bg-[#FFECEE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/25"
+        className={`group py-0 gap-0 overflow-hidden min-w-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 ${cardToneClass}`}
       >
         <div className="px-4 py-3.5 flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -1448,7 +1470,7 @@ export function DashboardView({
               <Button
                 type="button"
                 variant="outline"
-                className="gap-2 border-[var(--border-field)] bg-white text-[var(--text-primary)] hover:bg-[var(--surface-tint)] whitespace-nowrap shrink-0"
+                className="gap-2 border-[var(--border-field)] bg-white text-[var(--text-primary)] hover:bg-[var(--surface-tint)] hover:border-[#b5cde8] aria-expanded:bg-white aria-expanded:border-[var(--blue)] aria-expanded:text-[var(--text-primary)] aria-expanded:ring-3 aria-expanded:ring-[var(--blue)]/15 whitespace-nowrap shrink-0 [&[aria-expanded=true]_[data-slot=layout-chevron]]:rotate-180"
               >
                 <ActiveLayoutIcon className="size-3.5 text-[var(--blue)]" />
                 <span className="text-xs leading-none font-normal text-muted-foreground">
@@ -1457,50 +1479,57 @@ export function DashboardView({
                 <span className="text-xs leading-none font-semibold text-foreground">
                   {activeLayoutOption.shortLabel}
                 </span>
-                <ChevronDownIcon className="size-3.5 text-muted-foreground" />
+                <ChevronDownIcon
+                  data-slot="layout-chevron"
+                  className="size-3.5 text-muted-foreground transition-transform duration-150"
+                />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72 p-1.5">
-              <DropdownMenuLabel className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
+            <DropdownMenuContent align="end" sideOffset={6} className="w-72 p-1.5">
+              <DropdownMenuLabel className="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
                 Dashboard arrangement
               </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {DASHBOARD_LAYOUT_OPTIONS.map((option) => {
-                const Icon = option.icon
-                const isActive = layout === option.id
-                return (
-                  <DropdownMenuItem
-                    key={option.id}
-                    onSelect={() => setLayout(option.id)}
-                    className={`flex items-start gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 cursor-pointer ${
-                      isActive ? "bg-[var(--surface-tint)]" : ""
-                    }`}
-                  >
-                    <Icon
-                      className={`size-4 shrink-0 mt-0.5 ${
-                        isActive ? "text-[var(--blue)]" : "text-muted-foreground"
+              <DropdownMenuSeparator className="mx-1 my-1" />
+              <div className="flex flex-col gap-0.5">
+                {DASHBOARD_LAYOUT_OPTIONS.map((option) => {
+                  const Icon = option.icon
+                  const isActive = layout === option.id
+                  return (
+                    <DropdownMenuItem
+                      key={option.id}
+                      onSelect={() => setLayout(option.id)}
+                      className={`flex items-start gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 cursor-pointer transition-colors ${
+                        isActive
+                          ? "bg-[var(--surface-tint)] focus:bg-[var(--surface-tint)]"
+                          : "focus:bg-[var(--surface-hover)]"
                       }`}
-                    />
-                    <div className="flex flex-col min-w-0 flex-1">
-                      <span
-                        className={`text-xs font-semibold leading-tight ${
-                          isActive
-                            ? "text-[var(--blue)]"
-                            : "text-[var(--text-primary)]"
+                    >
+                      <Icon
+                        className={`size-4 shrink-0 mt-0.5 ${
+                          isActive ? "text-[var(--blue)]" : "text-muted-foreground"
                         }`}
-                      >
-                        {option.label}
-                      </span>
-                      <span className="text-[11px] text-muted-foreground leading-snug mt-0.5">
-                        {option.description}
-                      </span>
-                    </div>
-                    {isActive && (
-                      <CheckIcon className="size-3.5 text-[var(--blue)] shrink-0 mt-0.5" />
-                    )}
-                  </DropdownMenuItem>
-                )
-              })}
+                      />
+                      <div className="flex flex-col min-w-0 flex-1">
+                        <span
+                          className={`text-xs font-semibold leading-tight ${
+                            isActive
+                              ? "text-[var(--blue)]"
+                              : "text-[var(--text-primary)]"
+                          }`}
+                        >
+                          {option.label}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground leading-snug mt-0.5">
+                          {option.description}
+                        </span>
+                      </div>
+                      {isActive && (
+                        <CheckIcon className="size-3.5 text-[var(--blue)] shrink-0 mt-0.5" />
+                      )}
+                    </DropdownMenuItem>
+                  )
+                })}
+              </div>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -1559,6 +1588,12 @@ export function DashboardView({
               <TabCount count={featuredProducts.length} />
             </TabsTrigger>
           </TabsList>
+
+          <TabDescription className="-mt-2">
+            {workspaceView === "merchandising"
+              ? "Curate featured products and promotional shelves on the storefront."
+              : "System health metrics and pending items requiring admin review."}
+          </TabDescription>
 
           <TabsContent value="operations" className="mt-0 flex flex-col gap-5">
             {renderPlatformHealthCard()}

@@ -339,7 +339,7 @@ export function SettingsView({
                 Daily review digest
               </Label>
               <p className="text-xs text-[var(--text-muted)]">
-                Send a daily summary of pending OEM claims, OEM registrations, and documents needing review.
+                Send a daily summary of pending profile claims, OEM registrations, and documents needing review.
               </p>
             </div>
             <Switch
@@ -372,7 +372,7 @@ export function SettingsView({
               required
             />
             <p className="text-xs text-[var(--text-muted)]">
-              Displayed on OEM claim, registration, and document approval or rejection notices.
+              Displayed on profile claim, registration, and document approval or rejection notices.
             </p>
           </div>
         </CardContent>

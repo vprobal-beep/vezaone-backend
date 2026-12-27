@@ -61,7 +61,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "modal-slide-right fixed inset-y-0 right-0 left-auto top-0 z-50 flex h-dvh max-h-dvh! w-full max-w-full flex-col gap-5 overflow-y-auto rounded-none border-l border-[var(--border-subtle)] bg-[var(--surface)] p-6 text-sm text-[var(--text-primary)] shadow-[-12px_0_32px_rgb(8_27_73_/_12%)] outline-none sm:max-w-lg [&>form]:flex [&>form]:flex-1 [&>form]:flex-col",
+          "modal-slide-right fixed inset-y-0 right-0 left-auto top-0 z-50 flex h-dvh max-h-dvh! w-full max-w-full flex-col gap-5 overflow-y-auto rounded-none border-l border-[var(--border-subtle)] bg-[var(--surface)] px-6 pt-6 pb-0 text-sm text-[var(--text-primary)] shadow-[-12px_0_32px_rgb(8_27_73_/_12%)] outline-none sm:max-w-lg [&>form]:flex [&>form]:flex-1 [&>form]:flex-col",
           className
         )}
         {...props}
@@ -106,7 +106,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "mt-auto -mx-6 -mb-6 sticky bottom-0 flex flex-col-reverse gap-2 border-t border-[var(--border-subtle)] bg-[var(--surface-tint)]/95 backdrop-blur-xs px-6 py-4! sm:flex-row sm:justify-end",
+        "sticky bottom-0 z-20 mt-auto -mx-6 shrink-0 flex flex-col-reverse gap-2 border-t border-[var(--border-subtle)] bg-muted px-6 py-4! sm:flex-row sm:justify-end",
         className
       )}
       {...props}

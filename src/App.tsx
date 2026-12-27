@@ -70,6 +70,12 @@ import {
   type ManufacturerRecord,
 } from "@/src/vezaone/manufacturers-data"
 import {
+  INITIAL_SPEC_ATTRIBUTES,
+  INITIAL_SPEC_TEMPLATES,
+  type SpecAttributeDefinition,
+  type SpecTemplate,
+} from "@/src/vezaone/spec-data"
+import {
   INITIAL_TAXONOMY_CATEGORIES,
   INITIAL_TAXONOMY_INDUSTRIES,
   type TaxonomyCategory,
@@ -143,7 +149,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     id: "catalog",
-    label: "Catalog & Specs",
+    label: "Product Catalog",
     group: "Platform Data",
     icon: PackageIcon,
   },
@@ -203,6 +209,12 @@ export default function App() {
   const [industries, setIndustries] = React.useState<TaxonomyIndustry[]>(
     INITIAL_TAXONOMY_INDUSTRIES
   )
+  const [templates, setTemplates] = React.useState<SpecTemplate[]>(
+    INITIAL_SPEC_TEMPLATES
+  )
+  const [attributes, setAttributes] = React.useState<SpecAttributeDefinition[]>(
+    INITIAL_SPEC_ATTRIBUTES
+  )
   const [trainingLinks, setTrainingLinks] = React.useState<
     TrainingLinkRecord[]
   >(INITIAL_TRAINING_LINKS)
@@ -230,6 +242,12 @@ export default function App() {
 
   // Cross-module drill-down jump targets
   const [jumpProductId, setJumpProductId] = React.useState<string | null>(null)
+  const [jumpCatalogTemplateId, setJumpCatalogTemplateId] = React.useState<
+    string | null
+  >(null)
+  const [jumpTaxonomyTemplateId, setJumpTaxonomyTemplateId] = React.useState<
+    string | null
+  >(null)
   const [jumpManufacturerId, setJumpManufacturerId] = React.useState<
     string | null
   >(null)
@@ -245,6 +263,30 @@ export default function App() {
     React.useState<EnterpriseTab | null>(null)
   const [jumpGovernanceTab, setJumpGovernanceTab] =
     React.useState<GovernanceTab | null>(null)
+
+  const handleSaveAttribute = React.useCallback(
+    (attr: SpecAttributeDefinition, isNew: boolean) => {
+      setAttributes((prev) =>
+        isNew
+          ? [attr, ...prev]
+          : prev.map((a) => (a.id === attr.id ? attr : a))
+      )
+    },
+    []
+  )
+
+  const handleViewTemplateProducts = React.useCallback((templateId: string) => {
+    setJumpCatalogTemplateId(templateId)
+    setActiveSection("catalog")
+  }, [])
+
+  const handleOpenTemplateFromCatalog = React.useCallback(
+    (templateId: string) => {
+      setJumpTaxonomyTemplateId(templateId)
+      setActiveSection("taxonomy")
+    },
+    []
+  )
 
   const handleOpenProduct = React.useCallback((productId: string) => {
     setJumpProductId(productId)
@@ -299,6 +341,14 @@ export default function App() {
   }, [])
 
   const clearJumpProduct = React.useCallback(() => setJumpProductId(null), [])
+  const clearJumpCatalogTemplate = React.useCallback(
+    () => setJumpCatalogTemplateId(null),
+    []
+  )
+  const clearJumpTaxonomyTemplate = React.useCallback(
+    () => setJumpTaxonomyTemplateId(null),
+    []
+  )
   const clearJumpManufacturer = React.useCallback(
     () => setJumpManufacturerId(null),
     []
@@ -548,10 +598,17 @@ export default function App() {
         <CatalogSpecsView
           products={products}
           setProducts={setProducts}
+          categories={categories}
+          templates={templates}
+          attributes={attributes}
+          onSaveAttribute={handleSaveAttribute}
+          onOpenTemplate={handleOpenTemplateFromCatalog}
           trainingLinks={trainingLinks}
           setTrainingLinks={setTrainingLinks}
           initialEditingProductId={jumpProductId}
           onClearInitialEditingProductId={clearJumpProduct}
+          initialTemplateFilterId={jumpCatalogTemplateId}
+          onClearInitialTemplateFilterId={clearJumpCatalogTemplate}
           onManageTrainingLinks={handleNavigateTrainingLinks}
         />
       ) : activeSection === "taxonomy" ? (
@@ -560,6 +617,14 @@ export default function App() {
           setCategories={setCategories}
           industries={industries}
           setIndustries={setIndustries}
+          templates={templates}
+          setTemplates={setTemplates}
+          attributes={attributes}
+          setAttributes={setAttributes}
+          products={products}
+          onViewTemplateProducts={handleViewTemplateProducts}
+          initialTemplateId={jumpTaxonomyTemplateId}
+          onClearInitialNavigation={clearJumpTaxonomyTemplate}
         />
       ) : activeSection === "manufacturers" ? (
         <ManufacturersClaimsView

@@ -1,9 +1,14 @@
-import type { FieldConfig } from "@/src/wireframe"
 import {
   createDefaultConfiguratorForCategory,
   createX5000HelmetConfigurator,
   type ConfiguratorSchema,
 } from "@/src/vezaone/configurator-schema"
+import type {
+  AdditionalSpecEntry,
+  ProductComplianceRecord,
+  SpecAttributeValue,
+  SummaryRef,
+} from "@/src/vezaone/spec-data"
 
 export type StewardshipType = "OEM Managed" | "VezaOne Managed"
 export type ProductLifecycleStatus =
@@ -35,21 +40,6 @@ export function formatLifecycleLabel(status: ProductLifecycleStatus): string {
     VEZAONE_LIFECYCLE_OPTIONS.find((opt) => opt.value === status)?.label ??
     status
   )
-}
-
-export interface SpecEntry {
-  id: string
-  label: string
-  value: string
-}
-
-export interface SpecGroup {
-  group:
-    | "Materials & Construction"
-    | "Dimensions & Fit"
-    | "Protection & Performance"
-    | "Standards & Compliance"
-  items: SpecEntry[]
 }
 
 export interface SparePartLink {
@@ -100,18 +90,31 @@ export interface VezaOneProduct extends Record<string, unknown> {
   manufacturer: string
   name: string
   model: string
+  categoryId: string
   category: string
+  subcategoryId: string
+  subcategory: string
+  productTypeId?: string
   productType: string
+  countryOfOrigin?: string
   industries: string[]
+  /** Derived certification families synced from complianceStandards for quick catalog filtering */
   standards: string[]
+  complianceStandards: ProductComplianceRecord[]
   stewardship: StewardshipType
   lifecycle: ProductLifecycleStatus
   featured: boolean
   updatedAt: string
   summary: string
   keyFeatures: string[]
-  keySpecs: SpecEntry[]
-  specGroups: SpecGroup[]
+  /** Single authoritative source of structured specification values, keyed by stable attributeId */
+  specValues: Record<string, SpecAttributeValue>
+  /** Curated, reorderable list of universal or attribute keys rendered in Key Specifications Summary */
+  summaryRefs: SummaryRef[]
+  /** Unstandardized product-specific notes excluded from comparison and search filters by default */
+  additionalSpecs: AdditionalSpecEntry[]
+  /** Optional variant-level attribute overrides for configurator selections */
+  variantSpecOverrides?: Record<string, Record<string, SpecAttributeValue>>
   configurator: ConfiguratorSchema
   spareParts: SparePartLink[]
   compatibleProducts: CompatibleProductLink[]
@@ -123,7 +126,7 @@ export interface VezaOneProduct extends Record<string, unknown> {
 
 export const VEZAONE_CATEGORIES = [
   "Head Protection",
-  "Eye Protection",
+  "Eye & Face Protection",
   "Hearing Protection",
   "Respiratory Protection",
   "Hand Protection",
@@ -167,22 +170,49 @@ export const VEZAONE_MANUFACTURERS = [
   "BW Technologies",
   "JSP",
   "Scott Safety",
+  "Amerex",
+  "FireShield",
 ] as const
 
-export const VEZAONE_STANDARDS = ["ANSI", "EN", "NIOSH", "CSA"] as const
+export const VEZAONE_STANDARDS = [
+  "ANSI",
+  "EN",
+  "NIOSH",
+  "CSA",
+  "OSHA",
+  "ISO",
+  "NFPA",
+] as const
+
+export function syncStandardsSummary(
+  records: ProductComplianceRecord[]
+): string[] {
+  const families = new Set<string>()
+  for (const rec of records) {
+    if (rec.status === "Verified" || rec.status === "Pending") {
+      families.add(rec.family)
+    }
+  }
+  return Array.from(families)
+}
 
 export function createDefaultProductDetail(
   category: string,
   productType: string,
-  standards: string[]
+  complianceRecords: ProductComplianceRecord[] = [],
+  specValues: Record<string, SpecAttributeValue> = {},
+  summaryRefs?: SummaryRef[]
 ): Pick<
   VezaOneProduct,
   | "featured"
   | "industries"
   | "summary"
   | "keyFeatures"
-  | "keySpecs"
-  | "specGroups"
+  | "standards"
+  | "complianceStandards"
+  | "specValues"
+  | "summaryRefs"
+  | "additionalSpecs"
   | "configurator"
   | "spareParts"
   | "compatibleProducts"
@@ -191,59 +221,28 @@ export function createDefaultProductDetail(
   | "applications"
   | "trainingCourses"
 > {
+  const resolvedSummaryRefs: SummaryRef[] =
+    summaryRefs ?? [
+      { id: "sr-1", kind: "universal", key: "productType" },
+      { id: "sr-2", kind: "universal", key: "model" },
+      { id: "sr-3", kind: "universal", key: "standards" },
+    ]
   return {
     featured: false,
     industries: ["Manufacturing", "Construction"],
     summary: `Industrial ${productType.toLowerCase()} engineered for workplace compliance and durability in ${category.toLowerCase()}.`,
     keyFeatures: [
       `Engineered for ${category.toLowerCase()} applications`,
-      standards.length > 0
-        ? `${standards.join(" / ")} certified protection`
+      complianceRecords.length > 0
+        ? `Assessed against ${complianceRecords.map((r) => r.code).join(" / ")}`
         : "OEM-tested industrial construction",
       "Ergonomic fit for extended shift wear",
     ],
-    keySpecs: [
-      { id: "ks-1", label: "Product Type", value: productType },
-      { id: "ks-2", label: "Material", value: "High-impact polymer" },
-      {
-        id: "ks-3",
-        label: "Standards",
-        value: standards.length > 0 ? standards.join(", ") : "Pending",
-      },
-      { id: "ks-4", label: "Size", value: "Standard / Adjustable" },
-    ],
-    specGroups: [
-      {
-        group: "Materials & Construction",
-        items: [
-          { id: "mc-1", label: "Primary material", value: "High-impact polymer" },
-          { id: "mc-2", label: "Adjustment system", value: "Ergonomic fit" },
-        ],
-      },
-      {
-        group: "Dimensions & Fit",
-        items: [
-          { id: "df-1", label: "Available sizes", value: "Standard / Adjustable" },
-        ],
-      },
-      {
-        group: "Protection & Performance",
-        items: [
-          { id: "pp-1", label: "Operating temperature", value: "−20°C to +50°C" },
-        ],
-      },
-      {
-        group: "Standards & Compliance",
-        items: [
-          {
-            id: "sc-1",
-            label: "Primary standard",
-            value: standards.length > 0 ? standards.join(", ") : "Pending entry",
-          },
-          { id: "sc-2", label: "Quality management", value: "ISO 9001" },
-        ],
-      },
-    ],
+    standards: syncStandardsSummary(complianceRecords),
+    complianceStandards: complianceRecords,
+    specValues,
+    summaryRefs: resolvedSummaryRefs,
+    additionalSpecs: [],
     configurator: createDefaultConfiguratorForCategory(category),
     spareParts: [],
     compatibleProducts: [],
@@ -273,10 +272,33 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     manufacturer: "3M",
     name: "SecureFit™ Safety Helmet",
     model: "X5000",
+    categoryId: "CAT-01",
     category: "Head Protection",
+    subcategoryId: "sub-1-1",
+    subcategory: "Safety Helmets",
+    productTypeId: "pt-helmet-vented",
     productType: "Vented Helmet",
+    countryOfOrigin: "United States",
     industries: ["Construction", "Manufacturing", "Infrastructure", "Utilities"],
     standards: ["ANSI", "EN"],
+    complianceStandards: [
+      {
+        id: "cmp-x5-1",
+        family: "ANSI",
+        code: "ANSI Z89.1-2014",
+        status: "Verified",
+        referenceCode: "Cert #ANSI-X5-2026",
+        linkedDocumentId: "doc-3",
+      },
+      {
+        id: "cmp-x5-2",
+        family: "EN",
+        code: "EN 397:2012+A1:2012",
+        status: "Verified",
+        referenceCode: "CE-2797-X5000",
+        linkedDocumentId: "doc-4",
+      },
+    ],
     stewardship: "OEM Managed",
     lifecycle: "Active",
     featured: true,
@@ -289,62 +311,30 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
       "Multiple size options",
       "ANSI / EN certified",
     ],
-    keySpecs: [
-      { id: "x5-ks1", label: "Product Type", value: "Safety Helmet" },
-      { id: "x5-ks2", label: "Model", value: "X5000" },
-      { id: "x5-ks3", label: "Material", value: "ABS" },
-      { id: "x5-ks4", label: "Suspension", value: "4-point" },
-      { id: "x5-ks5", label: "Size", value: "Adjustable (53–63 cm)" },
-      { id: "x5-ks6", label: "Weight", value: "370 g" },
-      { id: "x5-ks7", label: "Ventilation", value: "Yes" },
-      { id: "x5-ks8", label: "Standards", value: "ANSI Z89.1, EN 397" },
-      { id: "x5-ks9", label: "Country of Origin", value: "USA" },
+    specValues: {
+      "attr-shell-material": "abs",
+      "attr-suspension-points": "4-point",
+      "attr-head-size-range": { min: 53, max: 63 },
+      "attr-weight": 0.37,
+      "attr-ventilation": true,
+      "attr-electrical-rating": "class-c",
+      "attr-chin-strap": true,
+    },
+    summaryRefs: [
+      { id: "sr-x5-1", kind: "universal", key: "productType" },
+      { id: "sr-x5-2", kind: "universal", key: "model" },
+      { id: "sr-x5-3", kind: "attribute", key: "attr-shell-material" },
+      { id: "sr-x5-4", kind: "attribute", key: "attr-suspension-points" },
+      { id: "sr-x5-5", kind: "attribute", key: "attr-head-size-range" },
+      { id: "sr-x5-6", kind: "attribute", key: "attr-weight" },
+      { id: "sr-x5-7", kind: "attribute", key: "attr-ventilation" },
+      { id: "sr-x5-8", kind: "universal", key: "standards" },
+      { id: "sr-x5-9", kind: "universal", key: "countryOfOrigin" },
     ],
-    specGroups: [
-      {
-        group: "Materials & Construction",
-        items: [
-          { id: "x5-m1", label: "Shell material", value: "High-impact ABS" },
-          { id: "x5-m2", label: "Suspension material", value: "Polyester webbing" },
-          { id: "x5-m3", label: "Sweatband material", value: "Moisture-wicking foam" },
-          { id: "x5-m4", label: "Suspension points", value: "4-point" },
-          { id: "x5-m5", label: "Adjustment system", value: "Ratchet" },
-          { id: "x5-m6", label: "Chin strap attachment", value: "4-point compatible" },
-        ],
-      },
-      {
-        group: "Dimensions & Fit",
-        items: [
-          { id: "x5-d1", label: "Weight", value: "370 g" },
-          { id: "x5-d2", label: "Head size range", value: "53–63 cm" },
-          { id: "x5-d3", label: "Available sizes", value: "S, M, L, XL" },
-          { id: "x5-d4", label: "Shell profile", value: "Low profile" },
-          { id: "x5-d5", label: "Peak style", value: "Short peak" },
-          { id: "x5-d6", label: "Fit adjustment", value: "One-handed ratchet" },
-        ],
-      },
-      {
-        group: "Protection & Performance",
-        items: [
-          { id: "x5-p1", label: "Impact protection", value: "Type I" },
-          { id: "x5-p2", label: "Electrical class", value: "Class C" },
-          { id: "x5-p3", label: "Ventilation", value: "Integrated vents" },
-          { id: "x5-p4", label: "Lateral deformation", value: "LD compliant" },
-          { id: "x5-p5", label: "Molten metal resistance", value: "MM compliant" },
-          { id: "x5-p6", label: "Operating temperature", value: "−30°C to +50°C" },
-        ],
-      },
-      {
-        group: "Standards & Compliance",
-        items: [
-          { id: "x5-s1", label: "ANSI standard", value: "ANSI Z89.1-2014" },
-          { id: "x5-s2", label: "European standard", value: "EN 397:2012+A1:2012" },
-          { id: "x5-s3", label: "CE marking", value: "Yes" },
-          { id: "x5-s4", label: "Quality management", value: "ISO 9001" },
-          { id: "x5-s5", label: "Country of origin", value: "United States" },
-          { id: "x5-s6", label: "Declaration", value: "EU conformity available" },
-        ],
-      },
+    additionalSpecs: [
+      { id: "add-x5-1", label: "Sweatband material", value: "Moisture-wicking foam" },
+      { id: "add-x5-2", label: "Peak style", value: "Short peak" },
+      { id: "add-x5-3", label: "Pressure diffusion", value: "UVicator sensor included" },
     ],
     configurator: createX5000HelmetConfigurator(),
     spareParts: [
@@ -403,14 +393,14 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         manufacturer: "3M",
         model: "V9A",
         name: "Integrated Safety Glasses, Amber",
-        category: "Eye Protection",
+        category: "Eye & Face Protection",
       },
       {
         id: "cp-2",
         manufacturer: "3M",
         model: "V9G",
         name: "Integrated Safety Glasses, Grey",
-        category: "Eye Protection",
+        category: "Eye & Face Protection",
       },
       {
         id: "cp-3",
@@ -559,13 +549,35 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     manufacturer: "Honeywell",
     name: "North Safety Helmet",
     model: "A79R",
+    categoryId: "CAT-01",
     category: "Head Protection",
-    productType: "Safety Helmet",
-    standards: ["ANSI"],
+    subcategoryId: "sub-1-1",
+    subcategory: "Safety Helmets",
+    productTypeId: "pt-helmet-std",
+    productType: "Standard Helmet",
+    countryOfOrigin: "USA",
     stewardship: "VezaOne Managed",
     lifecycle: "In Review",
     updatedAt: "Nov 22, 2026",
-    ...createDefaultProductDetail("Head Protection", "Safety Helmet", ["ANSI"]),
+    ...createDefaultProductDetail(
+      "Head Protection",
+      "Standard Helmet",
+      [{ id: "cmp-2-1", family: "ANSI", code: "ANSI Z89.1", status: "Pending" }],
+      {
+        "attr-shell-material": "hdpe",
+        "attr-suspension-points": "4-point",
+        "attr-weight": 0.41,
+        "attr-ventilation": false,
+        "attr-electrical-rating": "class-e",
+        "attr-head-size-range": { min: 52, max: 62 },
+      },
+      [
+        { id: "sr-2-1", kind: "attribute", key: "attr-shell-material" },
+        { id: "sr-2-2", kind: "attribute", key: "attr-suspension-points" },
+        { id: "sr-2-3", kind: "attribute", key: "attr-weight" },
+        { id: "sr-2-4", kind: "attribute", key: "attr-electrical-rating" },
+      ]
+    ),
   },
   {
     id: "PRD-003",
@@ -573,16 +585,38 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     manufacturer: "MSA",
     name: "V-Gard Safety Helmet",
     model: "VG1",
+    categoryId: "CAT-01",
     category: "Head Protection",
-    productType: "Safety Helmet",
-    standards: ["ANSI", "EN"],
+    subcategoryId: "sub-1-1",
+    subcategory: "Safety Helmets",
+    productTypeId: "pt-helmet-std",
+    productType: "Standard Helmet",
+    countryOfOrigin: "USA",
     stewardship: "OEM Managed",
     lifecycle: "Active",
     updatedAt: "Nov 21, 2026",
-    ...createDefaultProductDetail("Head Protection", "Safety Helmet", [
-      "ANSI",
-      "EN",
-    ]),
+    ...createDefaultProductDetail(
+      "Head Protection",
+      "Standard Helmet",
+      [
+        { id: "cmp-3-1", family: "ANSI", code: "ANSI Z89.1", status: "Verified" },
+        { id: "cmp-3-2", family: "EN", code: "EN 397", status: "Verified" },
+      ],
+      {
+        "attr-shell-material": "hdpe",
+        "attr-suspension-points": "4-point",
+        "attr-weight": 0.39,
+        "attr-ventilation": false,
+        "attr-electrical-rating": "class-e",
+        "attr-head-size-range": { min: 53, max: 64 },
+      },
+      [
+        { id: "sr-3-1", kind: "attribute", key: "attr-shell-material" },
+        { id: "sr-3-2", kind: "attribute", key: "attr-weight" },
+        { id: "sr-3-3", kind: "attribute", key: "attr-electrical-rating" },
+        { id: "sr-3-4", kind: "universal", key: "standards" },
+      ]
+    ),
     featured: true,
   },
   {
@@ -591,13 +625,34 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     manufacturer: "uvex",
     name: "Pheos Safety Helmet",
     model: "9772",
+    categoryId: "CAT-01",
     category: "Head Protection",
+    subcategoryId: "sub-1-1",
+    subcategory: "Safety Helmets",
+    productTypeId: "pt-helmet-vented",
     productType: "Vented Helmet",
-    standards: ["EN"],
+    countryOfOrigin: "Germany",
     stewardship: "VezaOne Managed",
     lifecycle: "Approved",
     updatedAt: "Nov 20, 2026",
-    ...createDefaultProductDetail("Head Protection", "Vented Helmet", ["EN"]),
+    ...createDefaultProductDetail(
+      "Head Protection",
+      "Vented Helmet",
+      [{ id: "cmp-4-1", family: "EN", code: "EN 397", status: "Verified" }],
+      {
+        "attr-shell-material": "hdpe",
+        "attr-suspension-points": "6-point",
+        "attr-weight": 0.42,
+        "attr-ventilation": true,
+        "attr-electrical-rating": "class-c",
+        "attr-head-size-range": { min: 51, max: 61 },
+      },
+      [
+        { id: "sr-4-1", kind: "attribute", key: "attr-shell-material" },
+        { id: "sr-4-2", kind: "attribute", key: "attr-weight" },
+        { id: "sr-4-3", kind: "attribute", key: "attr-ventilation" },
+      ]
+    ),
   },
   {
     id: "PRD-005",
@@ -605,13 +660,30 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     manufacturer: "Ansell",
     name: "PureFlo Safety Helmet",
     model: "PF200",
+    categoryId: "CAT-01",
     category: "Head Protection",
-    productType: "Safety Helmet",
-    standards: [],
+    subcategoryId: "sub-1-1",
+    subcategory: "Safety Helmets",
+    productTypeId: "pt-helmet-std",
+    productType: "Standard Helmet",
     stewardship: "OEM Managed",
     lifecycle: "Draft",
     updatedAt: "Nov 19, 2026",
-    ...createDefaultProductDetail("Head Protection", "Safety Helmet", []),
+    // Intentionally missing required Weight & Suspension Points so draft saving vs publish blocking is visible
+    ...createDefaultProductDetail(
+      "Head Protection",
+      "Standard Helmet",
+      [],
+      {
+        "attr-shell-material": "abs",
+        "attr-ventilation": true,
+      },
+      [
+        { id: "sr-5-1", kind: "attribute", key: "attr-shell-material" },
+        { id: "sr-5-2", kind: "attribute", key: "attr-weight" },
+        { id: "sr-5-3", kind: "attribute", key: "attr-suspension-points" },
+      ]
+    ),
   },
   {
     id: "PRD-006",
@@ -619,16 +691,31 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     manufacturer: "Honeywell",
     name: "Howard Full Brim Helmet",
     model: "L3B",
+    categoryId: "CAT-01",
     category: "Head Protection",
+    subcategoryId: "sub-1-1",
+    subcategory: "Safety Helmets",
+    productTypeId: "pt-helmet-fullbrim",
     productType: "Full Brim Helmet",
-    standards: ["ANSI", "CSA"],
+    countryOfOrigin: "USA",
     stewardship: "VezaOne Managed",
     lifecycle: "Active",
     updatedAt: "Nov 18, 2026",
-    ...createDefaultProductDetail("Head Protection", "Full Brim Helmet", [
-      "ANSI",
-      "CSA",
-    ]),
+    ...createDefaultProductDetail(
+      "Head Protection",
+      "Full Brim Helmet",
+      [
+        { id: "cmp-6-1", family: "ANSI", code: "ANSI Z89.1", status: "Verified" },
+        { id: "cmp-6-2", family: "CSA", code: "CSA Z94.1", status: "Verified" },
+      ],
+      {
+        "attr-shell-material": "fiberglass",
+        "attr-suspension-points": "6-point",
+        "attr-weight": 0.45,
+        "attr-ventilation": false,
+        "attr-electrical-rating": "class-e",
+      }
+    ),
   },
   {
     id: "PRD-007",
@@ -636,13 +723,21 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     manufacturer: "3M",
     name: "H-700 Safety Helmet",
     model: "H-700",
+    categoryId: "CAT-01",
     category: "Head Protection",
-    productType: "Safety Helmet",
-    standards: [],
+    subcategoryId: "sub-1-1",
+    subcategory: "Safety Helmets",
+    productTypeId: "pt-helmet-std",
+    productType: "Standard Helmet",
     stewardship: "OEM Managed",
     lifecycle: "Deprecated",
     updatedAt: "Nov 17, 2026",
-    ...createDefaultProductDetail("Head Protection", "Safety Helmet", []),
+    ...createDefaultProductDetail("Head Protection", "Standard Helmet", [], {
+      "attr-shell-material": "hdpe",
+      "attr-suspension-points": "4-point",
+      "attr-weight": 0.36,
+      "attr-ventilation": false,
+    }),
   },
   {
     id: "PRD-008",
@@ -650,16 +745,30 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     manufacturer: "MSA",
     name: "V-Gard 500 Safety Helmet",
     model: "VG500",
+    categoryId: "CAT-01",
     category: "Head Protection",
+    subcategoryId: "sub-1-1",
+    subcategory: "Safety Helmets",
+    productTypeId: "pt-helmet-vented",
     productType: "Vented Helmet",
-    standards: ["ANSI", "EN"],
     stewardship: "OEM Managed",
     lifecycle: "Active",
     updatedAt: "Nov 16, 2026",
-    ...createDefaultProductDetail("Head Protection", "Vented Helmet", [
-      "ANSI",
-      "EN",
-    ]),
+    ...createDefaultProductDetail(
+      "Head Protection",
+      "Vented Helmet",
+      [
+        { id: "cmp-8-1", family: "ANSI", code: "ANSI Z89.1", status: "Verified" },
+        { id: "cmp-8-2", family: "EN", code: "EN 397", status: "Verified" },
+      ],
+      {
+        "attr-shell-material": "abs",
+        "attr-suspension-points": "6-point",
+        "attr-weight": 0.38,
+        "attr-ventilation": true,
+        "attr-electrical-rating": "class-c",
+      }
+    ),
   },
   {
     id: "PRD-009",
@@ -667,13 +776,31 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     manufacturer: "uvex",
     name: "Pheos Safety Glasses",
     model: "9192",
-    category: "Eye Protection",
+    categoryId: "CAT-02",
+    category: "Eye & Face Protection",
+    subcategoryId: "sub-2-1",
+    subcategory: "Safety Glasses",
     productType: "Safety Glasses",
-    standards: ["EN"],
+    countryOfOrigin: "Germany",
     stewardship: "VezaOne Managed",
     lifecycle: "Active",
     updatedAt: "Nov 15, 2026",
-    ...createDefaultProductDetail("Eye Protection", "Safety Glasses", ["EN"]),
+    ...createDefaultProductDetail(
+      "Eye & Face Protection",
+      "Safety Glasses",
+      [{ id: "cmp-9-1", family: "EN", code: "EN 166", status: "Verified" }],
+      {
+        "attr-lens-material": "polycarbonate",
+        "attr-lens-tint": "clear",
+        "attr-anti-fog": true,
+      },
+      [
+        { id: "sr-9-1", kind: "attribute", key: "attr-lens-material" },
+        { id: "sr-9-2", kind: "attribute", key: "attr-lens-tint" },
+        { id: "sr-9-3", kind: "attribute", key: "attr-anti-fog" },
+        { id: "sr-9-4", kind: "universal", key: "standards" },
+      ]
+    ),
     featured: true,
   },
   {
@@ -682,15 +809,29 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     manufacturer: "MSA",
     name: "Advantage® Respirator",
     model: "420",
+    categoryId: "CAT-03",
     category: "Respiratory Protection",
-    productType: "Respirator",
-    standards: ["NIOSH"],
+    subcategoryId: "sub-3-1",
+    subcategory: "Half-Mask Respirators",
+    productType: "Half-Mask Respirator",
     stewardship: "OEM Managed",
     lifecycle: "In Progress",
     updatedAt: "Nov 14, 2026",
-    ...createDefaultProductDetail("Respiratory Protection", "Respirator", [
-      "NIOSH",
-    ]),
+    ...createDefaultProductDetail(
+      "Respiratory Protection",
+      "Half-Mask Respirator",
+      [{ id: "cmp-10-1", family: "NIOSH", code: "NIOSH 42 CFR 84", status: "Pending" }],
+      {
+        "attr-filter-class": "p100",
+        "attr-apf": 10,
+        "attr-weight": 0.14,
+      },
+      [
+        { id: "sr-10-1", kind: "attribute", key: "attr-filter-class" },
+        { id: "sr-10-2", kind: "attribute", key: "attr-apf" },
+        { id: "sr-10-3", kind: "attribute", key: "attr-weight" },
+      ]
+    ),
   },
   {
     id: "PRD-011",
@@ -698,13 +839,32 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     manufacturer: "Honeywell",
     name: "Titan™ Fall Arrest Harness",
     model: "T4500",
+    categoryId: "CAT-05",
     category: "Fall Protection",
-    productType: "Harness",
-    standards: ["ANSI"],
+    subcategoryId: "sub-5-1",
+    subcategory: "Full-Body Harnesses",
+    productType: "Full-Body Harness",
     stewardship: "VezaOne Managed",
     lifecycle: "Rejected",
     updatedAt: "Nov 12, 2026",
-    ...createDefaultProductDetail("Fall Protection", "Harness", ["ANSI"]),
+    ...createDefaultProductDetail(
+      "Fall Protection",
+      "Full-Body Harness",
+      [{ id: "cmp-11-1", family: "ANSI", code: "ANSI Z359.11", status: "Expired" }],
+      {
+        "attr-max-user-weight": 140,
+        "attr-dring-config": "dorsal-only",
+        "attr-webbing-material": "polyester",
+        "attr-buckle-style": "tongue-buckle",
+        "attr-weight": 1.65,
+      },
+      [
+        { id: "sr-11-1", kind: "attribute", key: "attr-max-user-weight" },
+        { id: "sr-11-2", kind: "attribute", key: "attr-dring-config" },
+        { id: "sr-11-3", kind: "attribute", key: "attr-webbing-material" },
+        { id: "sr-11-4", kind: "attribute", key: "attr-weight" },
+      ]
+    ),
   },
   {
     id: "PRD-012",
@@ -712,71 +872,243 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     manufacturer: "Ansell",
     name: "NoiseBlock™ Earmuff",
     model: "H200",
+    categoryId: "CAT-06",
     category: "Hearing Protection",
+    subcategoryId: "sub-6-2",
+    subcategory: "Earmuffs",
     productType: "Earmuff",
-    standards: ["EN"],
     stewardship: "OEM Managed",
     lifecycle: "Obsolete",
     updatedAt: "Nov 10, 2026",
-    ...createDefaultProductDetail("Hearing Protection", "Earmuff", ["EN"]),
+    ...createDefaultProductDetail(
+      "Hearing Protection",
+      "Earmuff",
+      [{ id: "cmp-12-1", family: "EN", code: "EN 352", status: "Verified" }],
+      {
+        "attr-nrr": 27,
+        "attr-snr": 31,
+        "attr-weight": 0.23,
+      },
+      [
+        { id: "sr-12-1", kind: "attribute", key: "attr-nrr" },
+        { id: "sr-12-2", kind: "attribute", key: "attr-snr" },
+        { id: "sr-12-3", kind: "attribute", key: "attr-weight" },
+      ]
+    ),
   },
-]
-
-export const NEW_PRODUCT_FIELDS: FieldConfig[] = [
+  // Multi-category showcase products matching required templates
   {
-    name: "manufacturer",
-    label: "OEM",
-    type: "select",
-    required: true,
-    options: VEZAONE_MANUFACTURERS.map((m) => ({ label: m, value: m })),
+    id: "PRD-013",
+    sku: "AMX-B456-09",
+    manufacturer: "Amerex",
+    name: "ABC Dry Chemical Extinguisher",
+    model: "B456",
+    categoryId: "CAT-09",
+    category: "Fire Safety",
+    subcategoryId: "sub-9-1",
+    subcategory: "Fire Extinguishers",
+    productTypeId: "pt-ext-portable",
+    productType: "Portable Extinguisher",
+    countryOfOrigin: "USA",
+    stewardship: "OEM Managed",
+    lifecycle: "Active",
+    updatedAt: "13 Dec 2026",
+    ...createDefaultProductDetail(
+      "Fire Safety",
+      "Portable Extinguisher",
+      [
+        { id: "cmp-13-1", family: "NFPA", code: "NFPA 10", status: "Verified" },
+        { id: "cmp-13-2", family: "OSHA", code: "OSHA 1910.157", status: "Verified" },
+      ],
+      {
+        "attr-extinguishing-agent": "abc-dry-chemical",
+        "attr-agent-capacity": 9.1,
+        "attr-fire-class-rating": ["class-a", "class-b", "class-c"],
+        "attr-discharge-duration": 22,
+        "attr-operating-pressure": 13.4,
+        "attr-weight": 13.6,
+      },
+      [
+        { id: "sr-13-1", kind: "attribute", key: "attr-extinguishing-agent" },
+        { id: "sr-13-2", kind: "attribute", key: "attr-agent-capacity" },
+        { id: "sr-13-3", kind: "attribute", key: "attr-fire-class-rating" },
+        { id: "sr-13-4", kind: "attribute", key: "attr-discharge-duration" },
+        { id: "sr-13-5", kind: "attribute", key: "attr-weight" },
+      ]
+    ),
   },
   {
-    name: "name",
-    label: "Product Name",
-    type: "text",
-    placeholder: "e.g., SecureFit™ Safety Helmet",
-    required: true,
+    id: "PRD-014",
+    sku: "FSH-FB120",
+    manufacturer: "FireShield",
+    name: "Woven Fiberglass Fire Blanket",
+    model: "FB-120",
+    categoryId: "CAT-09",
+    category: "Fire Safety",
+    subcategoryId: "sub-9-2",
+    subcategory: "Fire Blankets",
+    productType: "Fire Blanket",
+    countryOfOrigin: "United Kingdom",
+    stewardship: "VezaOne Managed",
+    lifecycle: "Active",
+    updatedAt: "13 Dec 2026",
+    ...createDefaultProductDetail(
+      "Fire Safety",
+      "Fire Blanket",
+      [{ id: "cmp-14-1", family: "EN", code: "EN 1869:2019", status: "Verified" }],
+      {
+        "attr-primary-material": "Silicone-coated woven fiberglass",
+        "attr-length": 1.8,
+        "attr-width": 1.2,
+        "attr-packaging-type": "rigid-wall-case",
+      },
+      [
+        { id: "sr-14-1", kind: "attribute", key: "attr-primary-material" },
+        { id: "sr-14-2", kind: "attribute", key: "attr-length" },
+        { id: "sr-14-3", kind: "attribute", key: "attr-width" },
+        { id: "sr-14-4", kind: "attribute", key: "attr-packaging-type" },
+      ]
+    ),
   },
   {
-    name: "model",
-    label: "Model",
-    type: "text",
-    placeholder: "e.g., X5000",
-    required: true,
+    id: "PRD-015",
+    sku: "BW-MCXL-XWHM",
+    manufacturer: "BW Technologies",
+    name: "GasAlertMicroClip XL 4-Gas Detector",
+    model: "MCXL-XWHM",
+    categoryId: "CAT-17",
+    category: "Industrial Hygiene",
+    subcategoryId: "sub-17-1",
+    subcategory: "Multi-Gas Detectors",
+    productType: "Multi-Gas Detector",
+    countryOfOrigin: "Canada",
+    stewardship: "OEM Managed",
+    lifecycle: "Active",
+    updatedAt: "14 Dec 2026",
+    ...createDefaultProductDetail(
+      "Industrial Hygiene",
+      "Multi-Gas Detector",
+      [
+        { id: "cmp-15-1", family: "CSA", code: "CSA Class I Div 1", status: "Verified" },
+        { id: "cmp-15-2", family: "EN", code: "ATEX Zone 0", status: "Verified" },
+      ],
+      {
+        "attr-sensor-type": "electrochemical",
+        "attr-detected-gases": ["o2", "lel", "co", "h2s"],
+        "attr-battery-runtime": 18,
+        "attr-ingress-protection": "ip68",
+        "attr-weight": 0.19,
+      },
+      [
+        { id: "sr-15-1", kind: "attribute", key: "attr-detected-gases" },
+        { id: "sr-15-2", kind: "attribute", key: "attr-battery-runtime" },
+        { id: "sr-15-3", kind: "attribute", key: "attr-ingress-protection" },
+        { id: "sr-15-4", kind: "attribute", key: "attr-weight" },
+      ]
+    ),
   },
   {
-    name: "sku",
-    label: "Part Number / SKU",
-    type: "text",
-    placeholder: "e.g., 70071684532",
-    required: true,
+    id: "PRD-016",
+    sku: "MSA-CAL-10045035",
+    manufacturer: "MSA",
+    name: "4-Gas Calibration Cylinder",
+    model: "RP-58L",
+    categoryId: "CAT-17",
+    category: "Industrial Hygiene",
+    subcategoryId: "sub-17-3",
+    subcategory: "Calibration Gases",
+    productType: "Calibration Gas",
+    countryOfOrigin: "USA",
+    stewardship: "VezaOne Managed",
+    lifecycle: "Active",
+    updatedAt: "14 Dec 2026",
+    ...createDefaultProductDetail(
+      "Industrial Hygiene",
+      "Calibration Gas",
+      [{ id: "cmp-16-1", family: "ISO", code: "ISO 6142", status: "Verified" }],
+      {
+        "attr-gas-composition": "CO, H2S, CH4 (Methane), O2 balanced in Nitrogen (N2)",
+        "attr-concentration": "60 ppm CO / 20 ppm H2S / 1.45% CH4 / 15% O2",
+        "attr-cylinder-capacity": 58,
+        "attr-expiration-date": "2028-06-30",
+      },
+      [
+        { id: "sr-16-1", kind: "attribute", key: "attr-concentration" },
+        { id: "sr-16-2", kind: "attribute", key: "attr-cylinder-capacity" },
+        { id: "sr-16-3", kind: "attribute", key: "attr-expiration-date" },
+      ]
+    ),
   },
   {
-    name: "category",
-    label: "Category",
-    type: "select",
-    options: VEZAONE_CATEGORIES.map((c) => ({ label: c, value: c })),
+    id: "PRD-017",
+    sku: "ANS-HF11541-09",
+    manufacturer: "Ansell",
+    name: "HyFlex® Cut-Resistant Glove",
+    model: "11-541",
+    categoryId: "CAT-04",
+    category: "Hand Protection",
+    subcategoryId: "sub-4-1",
+    subcategory: "Cut-Resistant Gloves",
+    productType: "Cut-Resistant Glove",
+    countryOfOrigin: "Sri Lanka",
+    stewardship: "OEM Managed",
+    lifecycle: "Active",
+    updatedAt: "12 Dec 2026",
+    ...createDefaultProductDetail(
+      "Hand Protection",
+      "Cut-Resistant Glove",
+      [
+        { id: "cmp-17-1", family: "ANSI", code: "ANSI/ISEA 105", status: "Verified" },
+        { id: "cmp-17-2", family: "EN", code: "EN 388", status: "Verified" },
+      ],
+      {
+        "attr-glove-material": "hppe",
+        "attr-coating-material": "nitrile-foam",
+        "attr-cut-resistance": "a4",
+        "attr-cuff-style": "knit-wrist",
+        "attr-thickness": 1.15,
+        "attr-touchscreen": true,
+      },
+      [
+        { id: "sr-17-1", kind: "attribute", key: "attr-glove-material" },
+        { id: "sr-17-2", kind: "attribute", key: "attr-coating-material" },
+        { id: "sr-17-3", kind: "attribute", key: "attr-cut-resistance" },
+        { id: "sr-17-4", kind: "attribute", key: "attr-cuff-style" },
+      ]
+    ),
   },
   {
-    name: "productType",
-    label: "Product Type",
-    type: "text",
-    placeholder: "e.g., Vented Helmet",
-    required: true,
-  },
-  {
-    name: "stewardship",
-    label: "Stewardship",
-    type: "select",
-    options: [
-      { label: "VezaOne Managed", value: "VezaOne Managed" },
-      { label: "OEM Managed", value: "OEM Managed" },
-    ],
-  },
-  {
-    name: "lifecycle",
-    label: "Lifecycle (Internal)",
-    type: "select",
-    options: VEZAONE_LIFECYCLE_OPTIONS,
+    id: "PRD-018",
+    sku: "HON-MFLC-6FT",
+    manufacturer: "Honeywell",
+    name: "Miller Shock-Absorbing Lanyard",
+    model: "MF-100",
+    categoryId: "CAT-05",
+    category: "Fall Protection",
+    subcategoryId: "sub-5-2",
+    subcategory: "Lanyards",
+    productTypeId: "pt-lanyard-shock",
+    productType: "Energy-Absorbing Lanyard",
+    countryOfOrigin: "USA",
+    stewardship: "VezaOne Managed",
+    lifecycle: "Active",
+    updatedAt: "12 Dec 2026",
+    ...createDefaultProductDetail(
+      "Fall Protection",
+      "Energy-Absorbing Lanyard",
+      [{ id: "cmp-18-1", family: "ANSI", code: "ANSI Z359.13", status: "Verified" }],
+      {
+        "attr-length": 1.83,
+        "attr-connector-type": "snap-hook",
+        "attr-primary-material": "Polyester tubular webbing",
+        "attr-energy-absorber": true,
+      },
+      [
+        { id: "sr-18-1", kind: "attribute", key: "attr-length" },
+        { id: "sr-18-2", kind: "attribute", key: "attr-connector-type" },
+        { id: "sr-18-3", kind: "attribute", key: "attr-primary-material" },
+        { id: "sr-18-4", kind: "attribute", key: "attr-energy-absorber" },
+      ]
+    ),
   },
 ]

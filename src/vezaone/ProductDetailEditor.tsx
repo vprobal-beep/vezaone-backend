@@ -2,7 +2,10 @@ import * as React from "react"
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
+  ArrowDownIcon,
   ArrowRightIcon,
+  ArrowUpIcon,
+  ArrowUpRightIcon,
   CheckCircle2Icon,
   ExternalLinkIcon,
   FileTextIcon,
@@ -68,15 +71,13 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import {
   formatLifecycleLabel,
-  VEZAONE_CATEGORIES,
+  syncStandardsSummary,
   VEZAONE_INDUSTRIES,
   VEZAONE_LIFECYCLE_OPTIONS,
   VEZAONE_MANUFACTURERS,
-  VEZAONE_STANDARDS,
   type ProductDocumentLink,
   type ProductLifecycleStatus,
   type ProductPhoto,
-  type SpecGroup,
   type StewardshipType,
   type VezaOneProduct,
 } from "@/src/vezaone/catalog-data"
@@ -88,13 +89,41 @@ import {
   type TrainingLinkStatus,
 } from "@/src/vezaone/documents-data"
 import {
+  CERTIFICATION_STANDARDS,
+  diffClassificationChange,
+  formatSpecValue,
+  hasSpecValue,
+  INITIAL_SPEC_ATTRIBUTES,
+  INITIAL_SPEC_TEMPLATES,
+  resolveEffectiveTemplate,
+  UNIVERSAL_SUMMARY_FIELDS,
+  validateNumericBounds,
+  validateRequiredSpecs,
+  type AdditionalSpecEntry,
+  type CertificationStandard,
+  type ComplianceVerificationStatus,
+  type ProductComplianceRecord,
+  type SpecAttributeDefinition,
+  type SpecAttributeValue,
+  type SpecTemplate,
+  type SummaryRef,
+  type UniversalSummaryFieldKey,
+} from "@/src/vezaone/spec-data"
+import {
+  INITIAL_TAXONOMY_CATEGORIES,
+  type TaxonomyCategory,
+} from "@/src/vezaone/taxonomy-data"
+import { AttributeDrawer } from "@/src/vezaone/AttributeDrawer"
+import {
   ConfirmRemoveContent,
   ConfirmRemoveDialog,
 } from "@/src/vezaone/ConfirmRemoveDialog"
 import { ConfiguratorBuilder } from "@/src/vezaone/ConfiguratorBuilder"
+import { DynamicSpecForm } from "@/src/vezaone/DynamicSpecForm"
 import { KeyValueList, KeyValueRow } from "@/src/vezaone/KeyValueRow"
 import { SecondarySegmentedControl } from "@/src/vezaone/SecondarySegmentedControl"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { TabDescription } from "@/src/vezaone/TabDescription"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
 
 type MediaSectionTab = "photos" | "documents" | "applications" | "training"
@@ -102,6 +131,11 @@ type MediaSectionTab = "photos" | "documents" | "applications" | "training"
 interface ProductDetailEditorProps {
   product: VezaOneProduct
   allProducts: VezaOneProduct[]
+  categories?: TaxonomyCategory[]
+  templates?: SpecTemplate[]
+  attributes?: SpecAttributeDefinition[]
+  onSaveAttribute?: (attr: SpecAttributeDefinition, isNew: boolean) => void
+  onOpenTemplate?: (templateId: string) => void
   trainingLinks?: TrainingLinkRecord[]
   onBack: () => void
   onSave: (updated: VezaOneProduct) => void
@@ -110,9 +144,16 @@ interface ProductDetailEditorProps {
   onAddTrainingLink?: (link: TrainingLinkRecord) => void
 }
 
+const PUBLISH_STATUSES = new Set<ProductLifecycleStatus>(["Active", "Approved"])
+
 export function ProductDetailEditor({
   product,
   allProducts,
+  categories = INITIAL_TAXONOMY_CATEGORIES,
+  templates = INITIAL_SPEC_TEMPLATES,
+  attributes = INITIAL_SPEC_ATTRIBUTES,
+  onSaveAttribute,
+  onOpenTemplate,
   trainingLinks = INITIAL_TRAINING_LINKS,
   onBack,
   onSave,
@@ -123,6 +164,29 @@ export function ProductDetailEditor({
   const [draft, setDraft] = React.useState<VezaOneProduct>(product)
   const [mediaSection, setMediaSection] =
     React.useState<MediaSectionTab>("photos")
+  const [showRequiredErrors, setShowRequiredErrors] = React.useState(false)
+
+  // Classification-change warning modal
+  const [pendingClassification, setPendingClassification] = React.useState<{
+    categoryId: string
+    category: string
+    subcategoryId: string
+    subcategory: string
+    productTypeId?: string
+    productType: string
+  } | null>(null)
+
+  // Summary highlight picker
+  const [addSummaryKey, setAddSummaryKey] = React.useState<string>("")
+
+  // Additional spec entry + Promote to Attribute Library
+  const [promotingAdditional, setPromotingAdditional] =
+    React.useState<AdditionalSpecEntry | null>(null)
+
+  // Quick-add compliance record
+  const [newComplianceFamily, setNewComplianceFamily] =
+    React.useState<CertificationStandard>("ANSI")
+  const [newComplianceCode, setNewComplianceCode] = React.useState("")
 
   // Quick-add input states
   const [newFeature, setNewFeature] = React.useState("")
@@ -142,6 +206,9 @@ export function ProductDetailEditor({
   React.useEffect(() => {
     setDraft(product)
     setMediaSection("photos")
+    setShowRequiredErrors(false)
+    setPendingClassification(null)
+    setPromotingAdditional(null)
     setAddSparePartOpen(false)
     setAddPhotoOpen(false)
     setAddDocOpen(false)
@@ -149,6 +216,82 @@ export function ProductDetailEditor({
     setAddApplicationOpen(false)
     setPendingRemoval(null)
   }, [product])
+
+  const attrMap = React.useMemo(
+    () => new Map(attributes.map((a) => [a.id, a])),
+    [attributes]
+  )
+
+  const selectedCategory = React.useMemo(
+    () => categories.find((c) => c.id === draft.categoryId) ?? null,
+    [categories, draft.categoryId]
+  )
+  const selectedSubcategory = React.useMemo(
+    () =>
+      selectedCategory?.subcategories.find(
+        (s) => s.id === draft.subcategoryId
+      ) ?? null,
+    [selectedCategory, draft.subcategoryId]
+  )
+  const availableProductTypes = selectedSubcategory?.productTypes ?? []
+
+  const resolvedTemplateInfo = React.useMemo(
+    () =>
+      resolveEffectiveTemplate(templates, categories, {
+        categoryId: draft.categoryId,
+        subcategoryId: draft.subcategoryId,
+        productTypeId: draft.productTypeId,
+      }),
+    [templates, categories, draft.categoryId, draft.subcategoryId, draft.productTypeId]
+  )
+  const activeTemplate = resolvedTemplateInfo.template
+
+  const missingRequired = React.useMemo(
+    () => validateRequiredSpecs(draft.specValues, activeTemplate, attributes),
+    [draft.specValues, activeTemplate, attributes]
+  )
+
+  // Values stored in draft.specValues that do NOT belong to the current template (preserved on classification change!)
+  const preservedAttributes = React.useMemo(() => {
+    const activeIds = new Set(
+      (activeTemplate?.attributes ?? []).map((e) => e.attributeId)
+    )
+    return Object.entries(draft.specValues)
+      .filter(([attrId, val]) => {
+        if (activeIds.has(attrId)) return false
+        return hasSpecValue(attrMap.get(attrId), val)
+      })
+      .map(([attrId, val]) => ({
+        attrId,
+        def: attrMap.get(attrId),
+        value: val,
+      }))
+  }, [draft.specValues, activeTemplate, attrMap])
+
+  const classificationDiff = React.useMemo(() => {
+    if (!pendingClassification) return null
+    const nextResolved = resolveEffectiveTemplate(templates, categories, {
+      categoryId: pendingClassification.categoryId,
+      subcategoryId: pendingClassification.subcategoryId,
+      productTypeId: pendingClassification.productTypeId,
+    })
+    return {
+      nextTemplate: nextResolved.template,
+      ...diffClassificationChange(
+        draft.specValues,
+        activeTemplate,
+        nextResolved.template,
+        attributes
+      ),
+    }
+  }, [
+    pendingClassification,
+    templates,
+    categories,
+    draft.specValues,
+    activeTemplate,
+    attributes,
+  ])
 
   const inheritedTrainingLinks = React.useMemo(
     () =>
@@ -165,77 +308,260 @@ export function ProductDetailEditor({
     )
   }, [allProducts, draft.id, draft.compatibleProducts])
 
+  // Single-source resolver for Key Specifications Summary display
+  function resolveSummaryItem(ref: SummaryRef): {
+    label: string
+    value: string
+    sourceLabel: string
+  } {
+    if (ref.kind === "universal") {
+      const key = ref.key as UniversalSummaryFieldKey
+      const meta = UNIVERSAL_SUMMARY_FIELDS.find((f) => f.key === key)
+      let val = "—"
+      if (key === "standards") {
+        val =
+          draft.complianceStandards.length > 0
+            ? draft.complianceStandards
+                .map((c) => `${c.code} (${c.status})`)
+                .join(", ")
+            : "—"
+      } else {
+        const raw = draft[key]
+        val = typeof raw === "string" && raw.trim() ? raw : "—"
+      }
+      return {
+        label: meta?.label ?? ref.key,
+        value: val,
+        sourceLabel: "Product identity",
+      }
+    }
+    const def = attrMap.get(ref.key)
+    return {
+      label: def?.name ?? ref.key,
+      value: formatSpecValue(def, draft.specValues[ref.key]),
+      sourceLabel: "Specification",
+    }
+  }
+
+  // Options available to add into Key Specifications Summary
+  const summaryPickerOptions = React.useMemo(() => {
+    const used = new Set(draft.summaryRefs.map((r) => `${r.kind}:${r.key}`))
+    const universals = UNIVERSAL_SUMMARY_FIELDS.filter(
+      (f) => !used.has(`universal:${f.key}`)
+    ).map((f) => ({
+      value: `universal:${f.key}`,
+      label: `${f.label} (Identity)`,
+    }))
+    const templateAttrs = (activeTemplate?.attributes ?? [])
+      .map((entry) => attrMap.get(entry.attributeId))
+      .filter((def): def is SpecAttributeDefinition => Boolean(def))
+      .filter((def) => !used.has(`attribute:${def.id}`))
+      .map((def) => ({
+        value: `attribute:${def.id}`,
+        label: `${def.name} (Spec)`,
+      }))
+    return [...universals, ...templateAttrs]
+  }, [draft.summaryRefs, activeTemplate, attrMap])
+
   function handleSave(e: React.FormEvent) {
     e.preventDefault()
+
+    // Validate numeric bounds first
+    if (activeTemplate) {
+      for (const entry of activeTemplate.attributes) {
+        const def = attrMap.get(entry.attributeId)
+        if (!def) continue
+        const err = validateNumericBounds(def, draft.specValues[def.id])
+        if (err) {
+          toast.error(`${def.name}: ${err}`)
+          return
+        }
+      }
+    }
+
+    // Publication validation: Drafts can save incomplete; Active / Approved require all required specs
+    if (PUBLISH_STATUSES.has(draft.lifecycle) && missingRequired.length > 0) {
+      setShowRequiredErrors(true)
+      toast.error(
+        `Complete ${missingRequired.length} required specification(s) before marking as ${draft.lifecycle}: ${missingRequired.map((m) => m.name).join(", ")}.`
+      )
+      return
+    }
+
     onSave({
       ...draft,
+      standards: syncStandardsSummary(draft.complianceStandards),
       updatedAt: "Just now",
     })
   }
 
-  function updateSpecEntry(
-    groupName: SpecGroup["group"],
-    entryId: string,
-    field: "label" | "value",
-    val: string
+  function requestClassificationChange(next: {
+    categoryId: string
+    category: string
+    subcategoryId: string
+    subcategory: string
+    productTypeId?: string
+    productType: string
+  }) {
+    const nextResolved = resolveEffectiveTemplate(templates, categories, {
+      categoryId: next.categoryId,
+      subcategoryId: next.subcategoryId,
+      productTypeId: next.productTypeId,
+    })
+    const templateChanges = nextResolved.template?.id !== activeTemplate?.id
+    const hasExistingValues = Object.entries(draft.specValues).some(([id, v]) =>
+      hasSpecValue(attrMap.get(id), v)
+    )
+
+    if (templateChanges && hasExistingValues) {
+      setPendingClassification(next)
+      return
+    }
+    setDraft((prev) => ({ ...prev, ...next }))
+  }
+
+  function applyPendingClassification() {
+    if (!pendingClassification) return
+    // Never silently delete existing spec values — keep them preserved in draft.specValues!
+    setDraft((prev) => ({
+      ...prev,
+      ...pendingClassification,
+    }))
+    setPendingClassification(null)
+    toast.success("Classification updated. Existing values were preserved.")
+  }
+
+  function handleSpecValueChange(
+    attributeId: string,
+    nextValue: SpecAttributeValue
   ) {
     setDraft((prev) => ({
       ...prev,
-      specGroups: prev.specGroups.map((g) =>
-        g.group === groupName
-          ? {
-              ...g,
-              items: g.items.map((item) =>
-                item.id === entryId ? { ...item, [field]: val } : item
-              ),
-            }
-          : g
-      ),
+      specValues: {
+        ...prev.specValues,
+        [attributeId]: nextValue,
+      },
     }))
   }
 
-  function addSpecEntry(groupName: SpecGroup["group"]) {
+  function handleAddSummaryRef() {
+    if (!addSummaryKey) return
+    const [kind, key] = addSummaryKey.split(":") as [
+      "universal" | "attribute",
+      string,
+    ]
+    if (!key) return
     setDraft((prev) => ({
       ...prev,
-      specGroups: prev.specGroups.map((g) =>
-        g.group === groupName
-          ? {
-              ...g,
-              items: [
-                ...g.items,
-                {
-                  id: `spec-${Date.now()}`,
-                  label: "New attribute",
-                  value: "",
-                },
-              ],
-            }
-          : g
-      ),
+      summaryRefs: [
+        ...prev.summaryRefs,
+        { id: `sr-${Date.now()}`, kind, key },
+      ],
     }))
+    setAddSummaryKey("")
   }
 
-  function removeSpecEntry(groupName: SpecGroup["group"], entryId: string) {
-    setDraft((prev) => ({
-      ...prev,
-      specGroups: prev.specGroups.map((g) =>
-        g.group === groupName
-          ? { ...g, items: g.items.filter((item) => item.id !== entryId) }
-          : g
-      ),
-    }))
-  }
-
-  function toggleStandard(std: string) {
+  function handleMoveSummaryRef(index: number, dir: -1 | 1) {
+    const target = index + dir
     setDraft((prev) => {
-      const exists = prev.standards.includes(std)
+      if (target < 0 || target >= prev.summaryRefs.length) return prev
+      const next = [...prev.summaryRefs]
+      const [moved] = next.splice(index, 1)
+      next.splice(target, 0, moved)
+      return { ...prev, summaryRefs: next }
+    })
+  }
+
+  function handleAddComplianceRecord(
+    family: CertificationStandard,
+    code: string
+  ) {
+    const trimmed = code.trim()
+    if (!trimmed) {
+      toast.error("Enter a standard code (e.g., ANSI Z89.1)")
+      return
+    }
+    if (
+      draft.complianceStandards.some(
+        (c) => c.code.toLowerCase() === trimmed.toLowerCase()
+      )
+    ) {
+      toast.error(`"${trimmed}" is already listed on this product`)
+      return
+    }
+    const created: ProductComplianceRecord = {
+      id: `cmp-${Date.now()}`,
+      family,
+      code: trimmed,
+      status: "Pending",
+    }
+    setDraft((prev) => {
+      const nextRecords = [...prev.complianceStandards, created]
       return {
         ...prev,
-        standards: exists
-          ? prev.standards.filter((s) => s !== std)
-          : [...prev.standards, std],
+        complianceStandards: nextRecords,
+        standards: syncStandardsSummary(nextRecords),
       }
     })
+    setNewComplianceCode("")
+  }
+
+  function handleUpdateCompliance(
+    recordId: string,
+    patch: Partial<ProductComplianceRecord>
+  ) {
+    setDraft((prev) => {
+      const nextRecords = prev.complianceStandards.map((rec) =>
+        rec.id === recordId ? { ...rec, ...patch } : rec
+      )
+      return {
+        ...prev,
+        complianceStandards: nextRecords,
+        standards: syncStandardsSummary(nextRecords),
+      }
+    })
+  }
+
+  function handleRemoveCompliance(recordId: string) {
+    setDraft((prev) => {
+      const nextRecords = prev.complianceStandards.filter(
+        (rec) => rec.id !== recordId
+      )
+      return {
+        ...prev,
+        complianceStandards: nextRecords,
+        standards: syncStandardsSummary(nextRecords),
+      }
+    })
+  }
+
+  function handleAddAdditionalSpec() {
+    setDraft((prev) => ({
+      ...prev,
+      additionalSpecs: [
+        ...prev.additionalSpecs,
+        { id: `add-${Date.now()}`, label: "", value: "", unit: "" },
+      ],
+    }))
+  }
+
+  function handleUpdateAdditionalSpec(
+    id: string,
+    patch: Partial<AdditionalSpecEntry>
+  ) {
+    setDraft((prev) => ({
+      ...prev,
+      additionalSpecs: prev.additionalSpecs.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      ),
+    }))
+  }
+
+  function handleRemoveAdditionalSpec(id: string) {
+    setDraft((prev) => ({
+      ...prev,
+      additionalSpecs: prev.additionalSpecs.filter((item) => item.id !== id),
+    }))
   }
 
   function toggleIndustry(industry: string) {
@@ -354,663 +680,1095 @@ export function ProductDetailEditor({
     }
   }
 
+  const specTabCount =
+    (activeTemplate?.attributes.length ?? 0) + draft.additionalSpecs.length
+
+  const suggestedCodesNotAdded = React.useMemo(() => {
+    if (!activeTemplate) return []
+    const existing = new Set(
+      draft.complianceStandards.map((c) => c.code.toLowerCase())
+    )
+    return activeTemplate.suggestedStandardCodes.filter(
+      (code) => !existing.has(code.toLowerCase())
+    )
+  }, [activeTemplate, draft.complianceStandards])
+
   return (
     <>
-    <form onSubmit={handleSave} className="flex flex-col gap-6">
-      {/* Top Drill-Down Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <WorkspaceBreadcrumb
-            items={[
-              { label: "Catalog & Specs", onClick: onBack },
-              { label: `${draft.manufacturer} ${draft.name}` },
-            ]}
-          />
-          <div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
-              {draft.manufacturer} {draft.name} ({draft.model})
-            </h1>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
-              <span>{draft.id}</span>
-              <span aria-hidden="true">·</span>
-              <span>SKU: {draft.sku}</span>
-              <span aria-hidden="true">·</span>
-              <span>{draft.stewardship}</span>
-              <span aria-hidden="true">·</span>
-              <StatusIndicator
-                status={draft.lifecycle}
-                label={formatLifecycleLabel(draft.lifecycle)}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="text-destructive hover:text-destructive whitespace-nowrap"
-              >
-                <Trash2Icon className="size-4" />
-                <span>Delete</span>
-              </Button>
-            </AlertDialogTrigger>
-            <ConfirmRemoveContent
-              title={`Delete ${draft.name}?`}
-              description={
-                <>
-                  This will remove SKU{" "}
-                  <span className="font-semibold text-[#081b49]">
-                    {draft.sku}
-                  </span>{" "}
-                  and its linked specifications from the catalog.
-                </>
-              }
-              confirmLabel="Delete product"
-              onConfirm={() => onDelete(draft.id)}
+      <form onSubmit={handleSave} className="flex flex-col gap-6">
+        {/* Top Drill-Down Header */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2">
+            <WorkspaceBreadcrumb
+              items={[
+                { label: "Product Catalog", onClick: onBack },
+                { label: `${draft.manufacturer} ${draft.name}` },
+              ]}
             />
-          </AlertDialog>
-
-          <Button type="button" variant="outline" size="sm" onClick={onBack}>
-            Discard
-          </Button>
-
-          <Button type="submit" size="sm" className="whitespace-nowrap">
-            <SaveIcon className="size-4" />
-            <span>Save Changes</span>
-          </Button>
-        </div>
-      </div>
-
-      {/* 5-Tab Frontend-Aligned Editor */}
-      <Tabs defaultValue="overview" className="w-full">
-        <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="overview" className="whitespace-nowrap shrink-0">
-            Overview & identity
-          </TabsTrigger>
-          <TabsTrigger value="specs" className="whitespace-nowrap shrink-0">
-            <span>Specifications</span>
-            <TabCount
-              count={draft.specGroups.reduce((s, g) => s + g.items.length, 0)}
-            />
-          </TabsTrigger>
-          <TabsTrigger value="options" className="whitespace-nowrap shrink-0">
-            Options & configurator
-          </TabsTrigger>
-          <TabsTrigger value="interop" className="whitespace-nowrap shrink-0">
-            <span>Spare parts & compatibility</span>
-            <TabCount
-              count={draft.spareParts.length + draft.compatibleProducts.length}
-            />
-          </TabsTrigger>
-          <TabsTrigger value="docs" className="whitespace-nowrap shrink-0">
-            <span>Media, docs & training</span>
-            <TabCount
-              count={
-                draft.photos.length +
-                draft.documents.length +
-                draft.applications.length +
-                inheritedTrainingLinks.length
-              }
-            />
-          </TabsTrigger>
-        </TabsList>
-
-        {/* TAB 1: OVERVIEW & IDENTITY */}
-        <TabsContent value="overview" className="mt-4 flex flex-col gap-6">
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <Card className="lg:col-span-7">
-              <CardHeader>
-                <CardTitle className="font-heading text-base font-semibold">
-                  Product Identification
-                </CardTitle>
-                <CardDescription>
-                  Core fields displayed in the header and identification table on product-detail.html.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="flex flex-col gap-2">
-                    <Label>OEM</Label>
-                    <Select
-                      value={draft.manufacturer}
-                      onValueChange={(v) =>
-                        setDraft((prev) => ({ ...prev, manufacturer: v }))
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {VEZAONE_MANUFACTURERS.map((m) => (
-                          <SelectItem key={m} value={m}>
-                            {m}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="det-name">Product Name</Label>
-                    <Input
-                      id="det-name"
-                      value={draft.name}
-                      onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, name: e.target.value }))
-                      }
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="det-model">Model</Label>
-                    <Input
-                      id="det-model"
-                      value={draft.model}
-                      onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, model: e.target.value }))
-                      }
-                      required
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="det-sku">Part Number / SKU</Label>
-                    <Input
-                      id="det-sku"
-                      value={draft.sku}
-                      className="tabular-nums text-sm"
-                      onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, sku: e.target.value }))
-                      }
-                      required
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label>Lifecycle (Internal)</Label>
-                    <Select
-                      value={draft.lifecycle}
-                      onValueChange={(v) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          lifecycle: v as ProductLifecycleStatus,
-                        }))
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {VEZAONE_LIFECYCLE_OPTIONS.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="flex flex-col gap-2">
-                    <Label>Category</Label>
-                    <Select
-                      value={draft.category}
-                      onValueChange={(v) =>
-                        setDraft((prev) => ({ ...prev, category: v }))
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {VEZAONE_CATEGORIES.map((cat) => (
-                          <SelectItem key={cat} value={cat}>
-                            {cat}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="det-type">Product Type</Label>
-                    <Input
-                      id="det-type"
-                      value={draft.productType}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          productType: e.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="det-summary">Product Overview Summary</Label>
-                  <Textarea
-                    id="det-summary"
-                    rows={3}
-                    value={draft.summary}
-                    onChange={(e) =>
-                      setDraft((prev) => ({ ...prev, summary: e.target.value }))
-                    }
-                  />
-                </div>
-
-                <Separator />
-
-                <div className="flex flex-col gap-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label>Industries</Label>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {draft.industries.length} selected
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {VEZAONE_INDUSTRIES.map((ind) => (
-                      <label
-                        key={ind}
-                        className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs cursor-pointer"
-                      >
-                        <Checkbox
-                          checked={draft.industries.includes(ind)}
-                          onCheckedChange={() => toggleIndustry(ind)}
-                        />
-                        <span className="truncate">{ind}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <div className="flex flex-col gap-6 lg:col-span-5">
-              <Card className="border-[#D8E6F5] bg-[#F7FAFE]">
-                <CardHeader>
-                  <CardTitle className="font-heading text-base font-semibold">
-                    Stewardship Ownership
-                  </CardTitle>
-                  <CardDescription>
-                    Controls the OEM Managed vs. VezaOne Managed label shown on product cards and detail headers.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <RadioGroup
-                    value={draft.stewardship}
-                    onValueChange={(v) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        stewardship: v as StewardshipType,
-                      }))
-                    }
-                    className="flex flex-col gap-3"
-                  >
-                    <label
-                      className={`flex items-start gap-3 rounded-md border p-3 cursor-pointer transition-colors ${
-                        draft.stewardship === "OEM Managed"
-                          ? "border-[#e6c84f] bg-[#fef0b5]/75"
-                          : "border-[#D8E6F5] bg-white hover:border-[#f2dc84] hover:bg-[#fef9df]/60"
-                      }`}
-                    >
-                      <RadioGroupItem
-                        value="OEM Managed"
-                        className="mt-0.5 border-[#d8c068] data-checked:border-[#c99700] data-checked:bg-[#c99700] focus-visible:border-[#c99700] focus-visible:ring-[#c99700]/25"
-                      />
-                      <div className="flex flex-col gap-0.5">
-                        <span className="flex items-center gap-2 text-sm font-semibold text-[#081b49]">
-                          <span
-                            aria-hidden="true"
-                            className="size-2 shrink-0 rounded-full bg-[#e6a800]"
-                          />
-                          OEM Managed
-                        </span>
-                        <span
-                          className={`text-xs ${
-                            draft.stewardship === "OEM Managed"
-                              ? "text-[#5c4b14]"
-                              : "text-muted-foreground"
-                          }`}
-                        >
-                          Maintained directly by the verified OEM via the OEM Portal.
-                        </span>
-                      </div>
-                    </label>
-                    <label
-                      className={`flex items-start gap-3 rounded-md border p-3 cursor-pointer transition-colors ${
-                        draft.stewardship === "VezaOne Managed"
-                          ? "border-[#9bc6ef] bg-[#d9ecfd]/80"
-                          : "border-[#D8E6F5] bg-white hover:border-[#bedaf5] hover:bg-[#eef6fe]/70"
-                      }`}
-                    >
-                      <RadioGroupItem
-                        value="VezaOne Managed"
-                        className="mt-0.5"
-                      />
-                      <div className="flex flex-col gap-0.5">
-                        <span className="flex items-center gap-2 text-sm font-semibold text-[#081b49]">
-                          <span
-                            aria-hidden="true"
-                            className="size-2 shrink-0 rounded-full bg-[#0754ca]"
-                          />
-                          VezaOne Managed
-                        </span>
-                        <span
-                          className={`text-xs ${
-                            draft.stewardship === "VezaOne Managed"
-                              ? "text-[#294c70]"
-                              : "text-muted-foreground"
-                          }`}
-                        >
-                          Curated and updated by internal VezaOne catalog specialists.
-                        </span>
-                      </div>
-                    </label>
-                  </RadioGroup>
-                </CardContent>
-              </Card>
-
-              <Card className="border-[#D8E6F5] bg-[#F7FAFE]">
-                <CardContent className="flex items-center justify-between gap-4">
-                  <div className="flex flex-col gap-0.5">
-                    <Label
-                      htmlFor="det-featured-homepage"
-                      className="text-sm font-medium cursor-pointer"
-                    >
-                      Featured on homepage
-                    </Label>
-                    <span className="text-xs text-muted-foreground">
-                      Highlight this product in the Featured Products section on the VezaOne homepage.
-                    </span>
-                  </div>
-                  <Switch
-                    id="det-featured-homepage"
-                    checked={Boolean(draft.featured)}
-                    onCheckedChange={(checked) =>
-                      setDraft((prev) => ({ ...prev, featured: checked }))
-                    }
-                  />
-                </CardContent>
-              </Card>
-
-              <Card className="border-[#D8E6F5] bg-[#F7FAFE]">
-                <CardHeader>
-                  <CardTitle className="font-heading text-base font-semibold">
-                    Key features
-                  </CardTitle>
-                  <CardDescription>
-                    Bullet highlights shown in the hero and Product Overview section.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3">
-                  <div className="flex flex-col divide-y divide-border">
-                    {draft.keyFeatures.map((feat, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between gap-2 py-2"
-                      >
-                        <span className="text-sm">{feat}</span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-7 shrink-0 text-muted-foreground hover:text-destructive"
-                          onClick={() =>
-                            setPendingRemoval({
-                              title: "Remove key feature?",
-                              description: (
-                                <>
-                                  Remove{" "}
-                                  <span className="font-semibold text-[#081b49]">
-                                    {feat}
-                                  </span>{" "}
-                                  from this product&apos;s key features list?
-                                </>
-                              ),
-                              confirmLabel: "Remove feature",
-                              onConfirm: () =>
-                                setDraft((prev) => ({
-                                  ...prev,
-                                  keyFeatures: prev.keyFeatures.filter(
-                                    (_, i) => i !== idx
-                                  ),
-                                })),
-                            })
-                          }
-                          aria-label="Remove feature"
-                        >
-                          <Trash2Icon className="size-3.5" />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2 pt-1">
-                    <Input
-                      value={newFeature}
-                      onChange={(e) => setNewFeature(e.target.value)}
-                      placeholder="Add key feature bullet..."
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => {
-                        if (!newFeature.trim()) return
-                        setDraft((prev) => ({
-                          ...prev,
-                          keyFeatures: [
-                            ...prev.keyFeatures,
-                            newFeature.trim(),
-                          ],
-                        }))
-                        setNewFeature("")
-                      }}
-                      className="h-10 px-4 whitespace-nowrap shrink-0"
-                    >
-                      Add
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-
-          {/* Key Specifications highlight grid */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-              <div>
-                <CardTitle className="font-heading text-base font-semibold">
-                  Key Specifications Summary
-                </CardTitle>
-                <CardDescription>
-                  At-a-glance highlight attributes rendered in the Overview Key Specifications grid on product-detail.html.
-                </CardDescription>
+            <div>
+              <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+                {draft.manufacturer} {draft.name} ({draft.model})
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
+                <span>{draft.id}</span>
+                <span aria-hidden="true">·</span>
+                <span>SKU: {draft.sku}</span>
+                <span aria-hidden="true">·</span>
+                <span>{draft.stewardship}</span>
+                <span aria-hidden="true">·</span>
+                <StatusIndicator
+                  status={draft.lifecycle}
+                  label={formatLifecycleLabel(draft.lifecycle)}
+                />
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    keySpecs: [
-                      ...prev.keySpecs,
-                      {
-                        id: `ks-${Date.now()}`,
-                        label: "Attribute",
-                        value: "",
-                      },
-                    ],
-                  }))
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-destructive hover:text-destructive whitespace-nowrap"
+                >
+                  <Trash2Icon className="size-4" />
+                  <span>Delete</span>
+                </Button>
+              </AlertDialogTrigger>
+              <ConfirmRemoveContent
+                title={`Delete ${draft.name}?`}
+                description={
+                  <>
+                    This will remove SKU{" "}
+                    <span className="font-semibold text-[#081b49]">
+                      {draft.sku}
+                    </span>{" "}
+                    and its linked specifications from the catalog.
+                  </>
                 }
-                className="whitespace-nowrap shrink-0"
-              >
-                <PlusIcon className="size-3.5" />
-                Add Highlight
-              </Button>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
-                {draft.keySpecs.map((ks) => (
-                  <KeyValueRow
-                    key={ks.id}
-                    name={ks.label}
-                    onNameChange={(val) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        keySpecs: prev.keySpecs.map((item) =>
-                          item.id === ks.id ? { ...item, label: val } : item
-                        ),
-                      }))
-                    }
-                    namePlaceholder="Attribute name"
-                    nameAriaLabel="Key specification label"
-                    value={ks.value}
-                    onValueChange={(val) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        keySpecs: prev.keySpecs.map((item) =>
-                          item.id === ks.id ? { ...item, value: val } : item
-                        ),
-                      }))
-                    }
-                    valuePlaceholder="Attribute value"
-                    valueAriaLabel="Key specification value"
-                    deleteAriaLabel={`Remove ${ks.label || "key specification"}`}
-                    onDelete={() =>
-                      setPendingRemoval({
-                        title: "Remove key specification?",
-                        description: (
-                          <>
-                            Remove{" "}
-                            <span className="font-semibold text-[#081b49]">
-                              {ks.label || "this highlight"}
-                            </span>{" "}
-                            from the Key Specifications Summary?
-                          </>
-                        ),
-                        confirmLabel: "Remove specification",
-                        onConfirm: () =>
+                confirmLabel="Delete product"
+                onConfirm={() => onDelete(draft.id)}
+              />
+            </AlertDialog>
+
+            <Button type="button" variant="outline" size="sm" onClick={onBack}>
+              Discard
+            </Button>
+
+            <Button type="submit" size="sm" className="whitespace-nowrap">
+              <SaveIcon className="size-4" />
+              <span>Save Changes</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* 5-Tab Frontend-Aligned Editor */}
+        <Tabs defaultValue="overview" className="w-full">
+          <TabsList className="flex-wrap h-auto">
+            <TabsTrigger value="overview" className="whitespace-nowrap shrink-0">
+              Overview &amp; identity
+            </TabsTrigger>
+            <TabsTrigger value="specs" className="whitespace-nowrap shrink-0">
+              <span>Specifications</span>
+              <TabCount count={specTabCount} />
+            </TabsTrigger>
+            <TabsTrigger value="options" className="whitespace-nowrap shrink-0">
+              Options &amp; configurator
+            </TabsTrigger>
+            <TabsTrigger value="interop" className="whitespace-nowrap shrink-0">
+              <span>Spare parts &amp; compatibility</span>
+              <TabCount
+                count={draft.spareParts.length + draft.compatibleProducts.length}
+              />
+            </TabsTrigger>
+            <TabsTrigger value="docs" className="whitespace-nowrap shrink-0">
+              <span>Media, docs &amp; training</span>
+              <TabCount
+                count={
+                  draft.photos.length +
+                  draft.documents.length +
+                  draft.applications.length +
+                  inheritedTrainingLinks.length
+                }
+              />
+            </TabsTrigger>
+          </TabsList>
+
+          {/* TAB 1: OVERVIEW & IDENTITY */}
+          <TabsContent value="overview" className="mt-2 flex flex-col gap-6">
+            <TabDescription className="-mb-2">
+              Core product details, classification, and curated summary references.
+            </TabDescription>
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <Card className="lg:col-span-7">
+                <CardHeader>
+                  <CardTitle className="font-heading text-base font-semibold">
+                    Product Identification
+                  </CardTitle>
+                  <CardDescription>
+                    Core identity fields stored independently from technical specifications.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="flex flex-col gap-2">
+                      <Label>OEM</Label>
+                      <Select
+                        value={draft.manufacturer}
+                        onValueChange={(v) =>
+                          setDraft((prev) => ({ ...prev, manufacturer: v }))
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {VEZAONE_MANUFACTURERS.map((m) => (
+                            <SelectItem key={m} value={m}>
+                              {m}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="det-name">Product Name</Label>
+                      <Input
+                        id="det-name"
+                        value={draft.name}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, name: e.target.value }))
+                        }
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="det-model">Model</Label>
+                      <Input
+                        id="det-model"
+                        value={draft.model}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, model: e.target.value }))
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="det-sku">Part Number / SKU</Label>
+                      <Input
+                        id="det-sku"
+                        value={draft.sku}
+                        className="tabular-nums text-sm"
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, sku: e.target.value }))
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label>Lifecycle (Internal)</Label>
+                      <Select
+                        value={draft.lifecycle}
+                        onValueChange={(v) =>
                           setDraft((prev) => ({
                             ...prev,
-                            keySpecs: prev.keySpecs.filter(
-                              (item) => item.id !== ks.id
-                            ),
-                          })),
-                      })
-                    }
-                  />
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* TAB 2: SPECIFICATIONS */}
-        <TabsContent value="specs" className="mt-4 flex flex-col gap-6">
-          <Card>
-            <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <span className="font-heading text-sm font-semibold">
-                  Applicable compliance standards
-                </span>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Standards filters matched in catalog search and displayed on product-detail.html.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-4 shrink-0">
-                {VEZAONE_STANDARDS.map((std) => (
-                  <label
-                    key={std}
-                    className="flex items-center gap-1.5 text-xs tabular-nums cursor-pointer"
-                  >
-                    <Checkbox
-                      checked={draft.standards.includes(std)}
-                      onCheckedChange={() => toggleStandard(std)}
-                    />
-                    <span>{std}</span>
-                  </label>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {draft.specGroups.map((group) => (
-              <Card key={group.group}>
-                <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-                  <div>
-                    <CardTitle className="font-heading text-base font-semibold">
-                      {group.group}
-                    </CardTitle>
-                    <CardDescription className="tabular-nums">
-                      {group.items.length} specification attributes
-                    </CardDescription>
+                            lifecycle: v as ProductLifecycleStatus,
+                          }))
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {VEZAONE_LIFECYCLE_OPTIONS.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
+
+                  {/* Cascading Classification: Category -> Subcategory -> Product Type */}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="flex flex-col gap-2">
+                      <Label>Category</Label>
+                      <Select
+                        value={draft.categoryId}
+                        onValueChange={(nextCatId) => {
+                          const cat = categories.find((c) => c.id === nextCatId)
+                          const firstSub = cat?.subcategories[0]
+                          const firstPt = firstSub?.productTypes?.[0]
+                          if (!cat || !firstSub) return
+                          requestClassificationChange({
+                            categoryId: cat.id,
+                            category: cat.name,
+                            subcategoryId: firstSub.id,
+                            subcategory: firstSub.name,
+                            productTypeId: firstPt?.id,
+                            productType: firstPt?.name ?? firstSub.name,
+                          })
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select category..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {categories.map((cat) => (
+                            <SelectItem key={cat.id} value={cat.id}>
+                              {cat.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                      <Label>Subcategory</Label>
+                      <Select
+                        value={draft.subcategoryId}
+                        onValueChange={(nextSubId) => {
+                          const sub = selectedCategory?.subcategories.find(
+                            (s) => s.id === nextSubId
+                          )
+                          if (!selectedCategory || !sub) return
+                          const firstPt = sub.productTypes?.[0]
+                          requestClassificationChange({
+                            categoryId: selectedCategory.id,
+                            category: selectedCategory.name,
+                            subcategoryId: sub.id,
+                            subcategory: sub.name,
+                            productTypeId: firstPt?.id,
+                            productType: firstPt?.name ?? sub.name,
+                          })
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select subcategory..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(selectedCategory?.subcategories ?? []).map((sub) => (
+                            <SelectItem key={sub.id} value={sub.id}>
+                              {sub.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {availableProductTypes.length > 0 ? (
+                      <div className="flex flex-col gap-2">
+                        <Label>Product Type</Label>
+                        <Select
+                          value={draft.productTypeId ?? ""}
+                          onValueChange={(nextPtId) => {
+                            const pt = availableProductTypes.find(
+                              (p) => p.id === nextPtId
+                            )
+                            if (!selectedCategory || !selectedSubcategory || !pt)
+                              return
+                            requestClassificationChange({
+                              categoryId: selectedCategory.id,
+                              category: selectedCategory.name,
+                              subcategoryId: selectedSubcategory.id,
+                              subcategory: selectedSubcategory.name,
+                              productTypeId: pt.id,
+                              productType: pt.name,
+                            })
+                          }}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select product type..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {availableProductTypes.map((pt) => (
+                              <SelectItem key={pt.id} value={pt.id}>
+                                {pt.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-2">
+                        <Label htmlFor="det-type">Product Type Label</Label>
+                        <Input
+                          id="det-type"
+                          value={draft.productType}
+                          onChange={(e) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              productType: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="det-origin">Country of Origin</Label>
+                      <Input
+                        id="det-origin"
+                        value={draft.countryOfOrigin ?? ""}
+                        placeholder="e.g., United States"
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            countryOfOrigin: e.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="det-summary">Product Overview Summary</Label>
+                    <Textarea
+                      id="det-summary"
+                      rows={3}
+                      value={draft.summary}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, summary: e.target.value }))
+                      }
+                    />
+                  </div>
+
+                  <Separator />
+
+                  <div className="flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label>Industries</Label>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {draft.industries.length} selected
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {VEZAONE_INDUSTRIES.map((ind) => (
+                        <label
+                          key={ind}
+                          className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs cursor-pointer"
+                        >
+                          <Checkbox
+                            checked={draft.industries.includes(ind)}
+                            onCheckedChange={() => toggleIndustry(ind)}
+                          />
+                          <span className="truncate">{ind}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <div className="flex flex-col gap-6 lg:col-span-5">
+                <Card className="border-[#D8E6F5] bg-[#F7FAFE]">
+                  <CardHeader>
+                    <CardTitle className="font-heading text-base font-semibold">
+                      Stewardship Ownership
+                    </CardTitle>
+                    <CardDescription>
+                      Controls the OEM Managed vs. VezaOne Managed label shown on product cards and detail headers.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <RadioGroup
+                      value={draft.stewardship}
+                      onValueChange={(v) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          stewardship: v as StewardshipType,
+                        }))
+                      }
+                      className="flex flex-col gap-3"
+                    >
+                      <label
+                        className={`flex items-start gap-3 rounded-md border p-3 cursor-pointer transition-colors ${
+                          draft.stewardship === "OEM Managed"
+                            ? "border-[#e6c84f] bg-[#fef0b5]/75"
+                            : "border-[#D8E6F5] bg-white hover:border-[#f2dc84] hover:bg-[#fef9df]/60"
+                        }`}
+                      >
+                        <RadioGroupItem
+                          value="OEM Managed"
+                          className="mt-0.5 border-[#d8c068] data-checked:border-[#c99700] data-checked:bg-[#c99700] focus-visible:border-[#c99700] focus-visible:ring-[#c99700]/25"
+                        />
+                        <div className="flex flex-col gap-0.5">
+                          <span className="flex items-center gap-2 text-sm font-semibold text-[#081b49]">
+                            <span
+                              aria-hidden="true"
+                              className="size-2 shrink-0 rounded-full bg-[#e6a800]"
+                            />
+                            OEM Managed
+                          </span>
+                          <span
+                            className={`text-xs ${
+                              draft.stewardship === "OEM Managed"
+                                ? "text-[#5c4b14]"
+                                : "text-muted-foreground"
+                            }`}
+                          >
+                            Maintained directly by the verified OEM via the OEM Portal.
+                          </span>
+                        </div>
+                      </label>
+                      <label
+                        className={`flex items-start gap-3 rounded-md border p-3 cursor-pointer transition-colors ${
+                          draft.stewardship === "VezaOne Managed"
+                            ? "border-[#9bc6ef] bg-[#d9ecfd]/80"
+                            : "border-[#D8E6F5] bg-white hover:border-[#bedaf5] hover:bg-[#eef6fe]/70"
+                        }`}
+                      >
+                        <RadioGroupItem
+                          value="VezaOne Managed"
+                          className="mt-0.5"
+                        />
+                        <div className="flex flex-col gap-0.5">
+                          <span className="flex items-center gap-2 text-sm font-semibold text-[#081b49]">
+                            <span
+                              aria-hidden="true"
+                              className="size-2 shrink-0 rounded-full bg-[#0754ca]"
+                            />
+                            VezaOne Managed
+                          </span>
+                          <span
+                            className={`text-xs ${
+                              draft.stewardship === "VezaOne Managed"
+                                ? "text-[#294c70]"
+                                : "text-muted-foreground"
+                            }`}
+                          >
+                            Curated and updated by internal VezaOne catalog specialists.
+                          </span>
+                        </div>
+                      </label>
+                    </RadioGroup>
+                  </CardContent>
+                </Card>
+
+                <Card className="border-[#D8E6F5] bg-[#F7FAFE]">
+                  <CardContent className="flex items-center justify-between gap-4">
+                    <div className="flex flex-col gap-0.5">
+                      <Label
+                        htmlFor="det-featured-homepage"
+                        className="text-sm font-medium cursor-pointer"
+                      >
+                        Featured on homepage
+                      </Label>
+                      <span className="text-xs text-muted-foreground">
+                        Highlight this product in the Featured Products section.
+                      </span>
+                    </div>
+                    <Switch
+                      id="det-featured-homepage"
+                      checked={Boolean(draft.featured)}
+                      onCheckedChange={(checked) =>
+                        setDraft((prev) => ({ ...prev, featured: checked }))
+                      }
+                    />
+                  </CardContent>
+                </Card>
+
+                <Card className="border-[#D8E6F5] bg-[#F7FAFE]">
+                  <CardHeader>
+                    <CardTitle className="font-heading text-base font-semibold">
+                      Key features
+                    </CardTitle>
+                    <CardDescription>
+                      Bullet highlights shown in the hero and Product Overview section.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-3">
+                    <div className="flex flex-col divide-y divide-border">
+                      {draft.keyFeatures.map((feat, idx) => (
+                        <div
+                          key={idx}
+                          className="flex items-center justify-between gap-2 py-2"
+                        >
+                          <span className="text-sm">{feat}</span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 shrink-0 text-muted-foreground hover:text-destructive"
+                            onClick={() =>
+                              setPendingRemoval({
+                                title: "Remove key feature?",
+                                description: (
+                                  <>
+                                    Remove{" "}
+                                    <span className="font-semibold text-[#081b49]">
+                                      {feat}
+                                    </span>{" "}
+                                    from this product&apos;s key features list?
+                                  </>
+                                ),
+                                confirmLabel: "Remove feature",
+                                onConfirm: () =>
+                                  setDraft((prev) => ({
+                                    ...prev,
+                                    keyFeatures: prev.keyFeatures.filter(
+                                      (_, i) => i !== idx
+                                    ),
+                                  })),
+                              })
+                            }
+                            aria-label="Remove feature"
+                          >
+                            <Trash2Icon className="size-3.5" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <Input
+                        value={newFeature}
+                        onChange={(e) => setNewFeature(e.target.value)}
+                        placeholder="Add key feature bullet..."
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          if (!newFeature.trim()) return
+                          setDraft((prev) => ({
+                            ...prev,
+                            keyFeatures: [
+                              ...prev.keyFeatures,
+                              newFeature.trim(),
+                            ],
+                          }))
+                          setNewFeature("")
+                        }}
+                        className="h-10 px-4 whitespace-nowrap shrink-0"
+                      >
+                        Add
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+
+            {/* Key Specifications Summary — SINGLE SOURCE OF TRUTH (references only, no duplicate inputs!) */}
+            <Card>
+              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <CardTitle className="font-heading text-base font-semibold">
+                    Key Specifications Summary
+                  </CardTitle>
+                  <CardDescription>
+                    Curated highlights referencing Product Identity and structured Specifications. Edit values once in the Specifications tab — updates propagate here automatically.
+                  </CardDescription>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Select
+                    value={addSummaryKey}
+                    onValueChange={setAddSummaryKey}
+                  >
+                    <SelectTrigger className="h-8 w-56 text-xs">
+                      <SelectValue placeholder="Choose field to feature..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {summaryPickerOptions.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => addSpecEntry(group.group)}
+                    disabled={!addSummaryKey}
+                    onClick={handleAddSummaryRef}
                     className="whitespace-nowrap shrink-0"
                   >
                     <PlusIcon className="size-3.5" />
-                    Add Row
+                    Pin
                   </Button>
-                </CardHeader>
-                <CardContent>
-                  <KeyValueList>
-                    {group.items.map((item) => (
-                      <KeyValueRow
-                        key={item.id}
-                        name={item.label}
-                        onNameChange={(val) =>
-                          updateSpecEntry(group.group, item.id, "label", val)
-                        }
-                        namePlaceholder="Attribute name"
-                        nameAriaLabel="Specification attribute"
-                        value={item.value}
-                        onValueChange={(val) =>
-                          updateSpecEntry(group.group, item.id, "value", val)
-                        }
-                        valuePlaceholder="Attribute value"
-                        valueAriaLabel="Specification value"
-                        deleteAriaLabel={`Remove ${item.label || "specification row"}`}
-                        onDelete={() =>
-                          setPendingRemoval({
-                            title: "Remove specification row?",
-                            description: (
-                              <>
-                                Remove{" "}
-                                <span className="font-semibold text-[#081b49]">
-                                  {item.label || "this attribute"}
-                                </span>{" "}
-                                from {group.group}?
-                              </>
-                            ),
-                            confirmLabel: "Remove row",
-                            onConfirm: () =>
-                              removeSpecEntry(group.group, item.id),
-                          })
-                        }
-                      />
-                    ))}
-                  </KeyValueList>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {draft.summaryRefs.length === 0 ? (
+                  <p className="rounded-md border border-dashed py-6 text-center text-xs text-muted-foreground">
+                    No summary highlights pinned yet. Select any identity field or specification attribute above.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                    {draft.summaryRefs.map((ref, idx) => {
+                      const resolved = resolveSummaryItem(ref)
+                      return (
+                        <div
+                          key={ref.id}
+                          className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/20 px-3 py-2.5"
+                        >
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-[11px] font-medium text-muted-foreground">
+                              {resolved.label}{" "}
+                              <span className="opacity-70">
+                                · {resolved.sourceLabel}
+                              </span>
+                            </span>
+                            <span className="text-sm font-medium text-foreground truncate tabular-nums">
+                              {resolved.value}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-6 text-muted-foreground"
+                              disabled={idx === 0}
+                              onClick={() => handleMoveSummaryRef(idx, -1)}
+                              aria-label={`Move ${resolved.label} up`}
+                            >
+                              <ArrowUpIcon className="size-3" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-6 text-muted-foreground"
+                              disabled={idx === draft.summaryRefs.length - 1}
+                              onClick={() => handleMoveSummaryRef(idx, 1)}
+                              aria-label={`Move ${resolved.label} down`}
+                            >
+                              <ArrowDownIcon className="size-3" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-6 text-muted-foreground hover:text-destructive"
+                              onClick={() =>
+                                setDraft((prev) => ({
+                                  ...prev,
+                                  summaryRefs: prev.summaryRefs.filter(
+                                    (r) => r.id !== ref.id
+                                  ),
+                                }))
+                              }
+                              aria-label={`Unpin ${resolved.label}`}
+                            >
+                              <XIcon className="size-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* TAB 2: SPECIFICATIONS (Dynamic Template-Driven) */}
+          <TabsContent value="specs" className="mt-2 flex flex-col gap-6">
+            <TabDescription className="-mb-2">
+              Single source of truth for technical values used across Key Specifications Summary, Product Comparison, search filters, and API responses.
+            </TabDescription>
+
+            {/* Resolved Template Header Banner */}
+            <Card className="border-[#D8E6F5] bg-[#F7FAFE]">
+              <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-heading text-sm font-semibold text-foreground">
+                      {activeTemplate
+                        ? `Template: ${activeTemplate.name}`
+                        : "No specification template assigned"}
+                    </span>
+                    {activeTemplate && (
+                      <StatusIndicator status={activeTemplate.status} />
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {activeTemplate
+                      ? `Resolved from ${draft.category} › ${draft.subcategory}${
+                          resolvedTemplateInfo.source === "productType"
+                            ? ` › ${draft.productType}`
+                            : ""
+                        }. ${activeTemplate.attributes.length} attributes (${
+                          activeTemplate.attributes.filter((a) => a.required)
+                            .length
+                        } required).`
+                      : `No template is currently assigned to ${draft.subcategory || draft.category}. Assign a template in Taxonomy → Specifications to enable structured specs.`}
+                  </p>
+                </div>
+                {activeTemplate && onOpenTemplate && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onOpenTemplate(activeTemplate.id)}
+                    className="whitespace-nowrap shrink-0"
+                  >
+                    <ExternalLinkIcon className="size-3.5" />
+                    Edit template
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Missing required banner */}
+            {missingRequired.length > 0 && (
+              <div className="flex items-start gap-2.5 rounded-md border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900">
+                <AlertCircleIcon className="size-4 shrink-0 text-amber-600 mt-0.5" />
+                <div>
+                  <span className="font-semibold">
+                    {missingRequired.length} required specification
+                    {missingRequired.length === 1 ? "" : "s"} missing:
+                  </span>{" "}
+                  {missingRequired.map((m) => m.name).join(", ")}. You can save this product as a Draft, but all required fields must be filled before publishing as Active or Approved.
+                </div>
+              </div>
+            )}
+
+            {/* Dynamic Template Form */}
+            {activeTemplate ? (
+              <DynamicSpecForm
+                template={activeTemplate}
+                attributes={attributes}
+                values={draft.specValues}
+                onChange={handleSpecValueChange}
+                showMissingRequired={
+                  showRequiredErrors || PUBLISH_STATUSES.has(draft.lifecycle)
+                }
+              />
+            ) : (
+              <Card>
+                <CardContent className="py-10 text-center text-xs text-muted-foreground">
+                  Specification configuration pending for{" "}
+                  <span className="font-medium text-foreground">
+                    {draft.subcategory || draft.category}
+                  </span>
+                  . You can still record product-specific notes under Additional Specifications below.
                 </CardContent>
               </Card>
-            ))}
-          </div>
-        </TabsContent>
+            )}
+
+            {/* Preserved values from previous classification (zero silent deletion!) */}
+            {preservedAttributes.length > 0 && (
+              <Card className="border-amber-200 bg-amber-50/40">
+                <CardHeader>
+                  <CardTitle className="font-heading text-sm font-semibold text-amber-900 flex items-center gap-2">
+                    <AlertTriangleIcon className="size-4 text-amber-600" />
+                    Preserved values outside current template
+                  </CardTitle>
+                  <CardDescription className="text-amber-800/80">
+                    These values were preserved when classification changed so no product data is lost. Remove individually only if no longer needed.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {preservedAttributes.map(({ attrId, def, value }) => (
+                    <div
+                      key={attrId}
+                      className="flex items-center justify-between gap-2 rounded-md border border-amber-200 bg-white px-3 py-2 text-xs"
+                    >
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-medium text-foreground truncate">
+                          {def?.name ?? attrId}
+                        </span>
+                        <span className="text-muted-foreground truncate tabular-nums">
+                          {formatSpecValue(def, value)}
+                        </span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 text-muted-foreground hover:text-destructive shrink-0"
+                        onClick={() => {
+                          setDraft((prev) => {
+                            const nextValues = { ...prev.specValues }
+                            delete nextValues[attrId]
+                            return { ...prev, specValues: nextValues }
+                          })
+                        }}
+                        aria-label={`Discard preserved ${def?.name ?? attrId}`}
+                      >
+                        <Trash2Icon className="size-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Standards & Compliance (separated from technical template fields — NEVER auto-verified!) */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="font-heading text-base font-semibold">
+                  Standards &amp; Compliance
+                </CardTitle>
+                <CardDescription>
+                  Compliance certifications are verified per product against official documentation — template suggestions are never treated as verified.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
+                {suggestedCodesNotAdded.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-[#c9daee] bg-[#f4f8fe] px-3 py-2.5 text-xs">
+                    <span className="text-[#294c70] font-medium">
+                      Suggested by template (not yet verified):
+                    </span>
+                    {suggestedCodesNotAdded.map((code) => {
+                      const matchedFamily =
+                        CERTIFICATION_STANDARDS.find((s) =>
+                          code.toUpperCase().includes(s)
+                        ) ?? "ISO"
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() =>
+                            handleAddComplianceRecord(matchedFamily, code)
+                          }
+                          className="inline-flex items-center gap-1 rounded border border-[#c9daee] bg-white px-2 py-0.5 text-[11px] font-medium text-[#0754ca] hover:bg-[#e5f2fd] cursor-pointer"
+                        >
+                          <PlusIcon className="size-3" />
+                          {code}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+
+                {draft.complianceStandards.length > 0 && (
+                  <div className="rounded-md border divide-y divide-border overflow-hidden">
+                    {draft.complianceStandards.map((rec) => (
+                      <div
+                        key={rec.id}
+                        className="flex flex-col gap-3 p-3 lg:grid lg:grid-cols-12 lg:items-center bg-white"
+                      >
+                        <div className="lg:col-span-3 flex items-center gap-2">
+                          <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold">
+                            {rec.family}
+                          </span>
+                          <span className="text-sm font-medium text-foreground tabular-nums">
+                            {rec.code}
+                          </span>
+                        </div>
+
+                        <div className="lg:col-span-2">
+                          <Select
+                            value={rec.status}
+                            onValueChange={(v) =>
+                              handleUpdateCompliance(rec.id, {
+                                status: v as ComplianceVerificationStatus,
+                              })
+                            }
+                          >
+                            <SelectTrigger className="h-8 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="Pending">Pending</SelectItem>
+                              <SelectItem value="Verified">Verified</SelectItem>
+                              <SelectItem value="Expired">Expired</SelectItem>
+                              <SelectItem value="Not Applicable">
+                                Not Applicable
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="lg:col-span-3">
+                          <Input
+                            value={rec.referenceCode ?? ""}
+                            onChange={(e) =>
+                              handleUpdateCompliance(rec.id, {
+                                referenceCode: e.target.value,
+                              })
+                            }
+                            placeholder="Certificate / ref #"
+                            className="h-8 text-xs tabular-nums"
+                          />
+                        </div>
+
+                        <div className="lg:col-span-3">
+                          <Select
+                            value={rec.linkedDocumentId || "none"}
+                            onValueChange={(v) =>
+                              handleUpdateCompliance(rec.id, {
+                                linkedDocumentId: v === "none" ? undefined : v,
+                              })
+                            }
+                          >
+                            <SelectTrigger className="h-8 text-xs">
+                              <SelectValue placeholder="Link supporting doc..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">No document linked</SelectItem>
+                              {draft.documents.map((doc) => (
+                                <SelectItem key={doc.id} value={doc.id}>
+                                  {doc.title}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="lg:col-span-1 flex justify-end">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 text-muted-foreground hover:text-destructive"
+                            onClick={() => handleRemoveCompliance(rec.id)}
+                            aria-label={`Remove standard ${rec.code}`}
+                          >
+                            <Trash2Icon className="size-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Select
+                    value={newComplianceFamily}
+                    onValueChange={(v) =>
+                      setNewComplianceFamily(v as CertificationStandard)
+                    }
+                  >
+                    <SelectTrigger className="h-9 w-28 shrink-0">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CERTIFICATION_STANDARDS.map((fam) => (
+                        <SelectItem key={fam} value={fam}>
+                          {fam}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    value={newComplianceCode}
+                    onChange={(e) => setNewComplianceCode(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault()
+                        handleAddComplianceRecord(
+                          newComplianceFamily,
+                          newComplianceCode
+                        )
+                      }
+                    }}
+                    placeholder="Add standard code (e.g., ANSI Z89.1-2014)..."
+                    className="h-9 flex-1 max-w-sm"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      handleAddComplianceRecord(
+                        newComplianceFamily,
+                        newComplianceCode
+                      )
+                    }
+                    className="h-9 whitespace-nowrap shrink-0"
+                  >
+                    <PlusIcon className="size-3.5" />
+                    Add standard
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Additional Specifications (unstandardized notes — excluded from comparison & search filters) */}
+            <Card>
+              <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <CardTitle className="font-heading text-base font-semibold">
+                    Additional Specifications
+                  </CardTitle>
+                  <CardDescription>
+                    Product-specific notes outside the standard template. Excluded from comparison tables and search filters by default — promote recurring entries to the Attribute Library.
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleAddAdditionalSpec}
+                  className="whitespace-nowrap shrink-0"
+                >
+                  <PlusIcon className="size-3.5" />
+                  Add Row
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {draft.additionalSpecs.length === 0 ? (
+                  <p className="rounded-md border border-dashed py-6 text-center text-xs text-muted-foreground">
+                    No unstandardized additional specifications recorded.
+                  </p>
+                ) : (
+                  <KeyValueList>
+                    {draft.additionalSpecs.map((item) => (
+                      <div key={item.id} className="flex items-center gap-2">
+                        <div className="flex-1 min-w-0">
+                          <KeyValueRow
+                            name={item.label}
+                            onNameChange={(val) =>
+                              handleUpdateAdditionalSpec(item.id, {
+                                label: val,
+                              })
+                            }
+                            namePlaceholder="Custom label"
+                            nameAriaLabel="Additional specification label"
+                            value={item.value}
+                            onValueChange={(val) =>
+                              handleUpdateAdditionalSpec(item.id, {
+                                value: val,
+                              })
+                            }
+                            valuePlaceholder="Value"
+                            valueAriaLabel="Additional specification value"
+                            onDelete={() =>
+                              handleRemoveAdditionalSpec(item.id)
+                            }
+                            deleteAriaLabel={`Remove ${item.label || "row"}`}
+                          />
+                        </div>
+                        {onSaveAttribute && item.label.trim() && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-9 text-xs whitespace-nowrap shrink-0"
+                            onClick={() => setPromotingAdditional(item)}
+                            title="Promote to shared Attribute Library"
+                          >
+                            <ArrowUpRightIcon className="size-3.5" />
+                            Promote
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </KeyValueList>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
 
         {/* TAB 3: OPTIONS & CONFIGURATOR */}
-        <TabsContent value="options" className="mt-4 flex flex-col gap-6 min-w-0">
+        <TabsContent value="options" className="mt-2 flex flex-col gap-6 min-w-0">
+          <TabDescription className="-mb-2">
+            Variant attributes, part-number rules, and interactive SKU options.
+          </TabDescription>
           <ConfiguratorBuilder
             value={draft.configurator}
             baseSku={draft.sku}
@@ -1025,7 +1783,10 @@ export function ProductDetailEditor({
         </TabsContent>
 
         {/* TAB 4: SPARE PARTS & COMPATIBILITY */}
-        <TabsContent value="interop" className="mt-4 flex flex-col gap-6">
+        <TabsContent value="interop" className="mt-2 flex flex-col gap-6">
+          <TabDescription className="-mb-2">
+            Link replacement components and compatible companion products.
+          </TabDescription>
           <Card>
             <CardHeader>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -1256,7 +2017,10 @@ export function ProductDetailEditor({
         </TabsContent>
 
         {/* TAB 5: MEDIA, DOCS & TRAINING */}
-        <TabsContent value="docs" className="mt-3 flex flex-col gap-5">
+        <TabsContent value="docs" className="mt-2 flex flex-col gap-5">
+          <TabDescription>
+            Product photos, downloadable files, use cases, and linked training.
+          </TabDescription>
           <div className="flex justify-start min-w-0">
             <SecondarySegmentedControl<MediaSectionTab>
               ariaLabel="Media, docs & training sections"
@@ -1738,6 +2502,127 @@ export function ProductDetailEditor({
         setPendingRemoval(null)
       }}
     />
+
+    <Dialog
+      open={pendingClassification !== null}
+      onOpenChange={(open) => {
+        if (!open) setPendingClassification(null)
+      }}
+    >
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="font-heading text-lg font-semibold flex items-center gap-2">
+            <AlertTriangleIcon className="size-4.5 text-[var(--status-warning-fg,#9a6700)]" />
+            <span>Change product classification?</span>
+          </DialogTitle>
+          <DialogDescription>
+            Updating this classification changes the active specification template from{" "}
+            <span className="font-medium text-foreground">
+              {activeTemplate?.name ?? "None (Unassigned)"}
+            </span>{" "}
+            to{" "}
+            <span className="font-medium text-foreground">
+              {classificationDiff?.nextTemplate?.name ?? "None (Unassigned)"}
+            </span>
+            . Existing product values are never deleted.
+          </DialogDescription>
+        </DialogHeader>
+
+        {classificationDiff && (
+          <div className="space-y-3 py-1 text-sm">
+            {classificationDiff.retained.length > 0 && (
+              <div className="rounded-md border border-[var(--border-subtle)] bg-muted/30 p-3 space-y-1">
+                <p className="text-xs font-semibold text-foreground">
+                  Retained shared attributes ({classificationDiff.retained.length})
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {classificationDiff.retained.map((a) => a.name).join(", ")}
+                </p>
+              </div>
+            )}
+
+            {classificationDiff.incompatible.length > 0 && (
+              <div className="rounded-md border border-[#f2dc84] bg-[#fef9e2] p-3 space-y-1">
+                <p className="text-xs font-semibold text-[#6b4e00]">
+                  Preserved off-template values ({classificationDiff.incompatible.length})
+                </p>
+                <p className="text-xs text-[#6b4e00]">
+                  {classificationDiff.incompatible.map((a) => a.name).join(", ")} — kept intact under Preserved Values so no data is lost.
+                </p>
+              </div>
+            )}
+
+            {classificationDiff.newlyRequired.length > 0 && (
+              <div className="rounded-md border border-[#bedaf5] bg-[#eef6fe] p-3 space-y-1">
+                <p className="text-xs font-semibold text-[#081b49]">
+                  Newly required attributes ({classificationDiff.newlyRequired.length})
+                </p>
+                <p className="text-xs text-[#081b49]/80">
+                  {classificationDiff.newlyRequired.map((a) => a.name).join(", ")} — required before publishing.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setPendingClassification(null)}
+          >
+            Cancel
+          </Button>
+          <Button type="button" onClick={applyPendingClassification}>
+            Apply change
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <AttributeDrawer
+      open={promotingAdditional !== null}
+      onOpenChange={(open) => {
+        if (!open) setPromotingAdditional(null)
+      }}
+      mode="create"
+      initialName={promotingAdditional?.label ?? ""}
+      attributes={attributes}
+      templates={templates}
+      products={allProducts}
+      onSave={(created) => {
+        if (!promotingAdditional) return
+        const raw = promotingAdditional.value.trim()
+        let parsed: SpecAttributeValue = raw
+        if (created.inputType === "number") {
+          const n = Number(raw.replace(/[^\d.-]/g, ""))
+          parsed = raw !== "" && Number.isFinite(n) ? n : ""
+        } else if (created.inputType === "boolean") {
+          const lower = raw.toLowerCase()
+          parsed = lower === "true" || lower === "yes" || lower === "1"
+        } else if (created.inputType === "multiselect") {
+          parsed = raw
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+        }
+        onSaveAttribute?.(created, true)
+        setDraft((prev) => ({
+          ...prev,
+          specValues: {
+            ...prev.specValues,
+            [created.id]: parsed,
+          },
+          additionalSpecs: prev.additionalSpecs.filter(
+            (row) => row.id !== promotingAdditional.id
+          ),
+        }))
+        setPromotingAdditional(null)
+        toast.success(
+          `Promoted "${created.name}" to the Attribute Library. Add it to a template to enable comparison and filtering.`
+        )
+      }}
+    />
     </>
   )
 }
@@ -1805,7 +2690,7 @@ function AddProductSparePartDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-1">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor="modal-part-number">Part number</Label>
@@ -1922,7 +2807,7 @@ function AddProductApplicationDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-1">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
           <div className="flex flex-col gap-2">
             <Label htmlFor="modal-application-name">
               Application or work environment
@@ -2153,7 +3038,7 @@ function AddProductPhotoDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-1">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
           <div className="flex flex-col gap-2">
             <Label htmlFor="modal-photo-title">Photo title</Label>
             <Input
@@ -2418,7 +3303,7 @@ function AddProductDocumentDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-1">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
           <div className="flex flex-col gap-2">
             <Label htmlFor="modal-doc-title">Document title</Label>
             <Input
@@ -2629,7 +3514,7 @@ function AddProductTrainingDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-1">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
           <div className="flex flex-col gap-2">
             <Label htmlFor="modal-training-title">Training title</Label>
             <Input

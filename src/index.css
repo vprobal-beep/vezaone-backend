@@ -279,6 +279,30 @@
   background-size: 18px 18px;
 }
 
+.kpi-blueprint-grid-success {
+  background-color: #F2FBF6;
+  background-image:
+    linear-gradient(to right, rgba(5, 150, 105, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(5, 150, 105, 0.09) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.kpi-blueprint-grid-warning {
+  background-color: #FFFBF0;
+  background-image:
+    linear-gradient(to right, rgba(217, 119, 6, 0.1) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(217, 119, 6, 0.1) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.kpi-blueprint-grid-critical {
+  background-color: #FFF5F6;
+  background-image:
+    linear-gradient(to right, rgba(225, 29, 72, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(225, 29, 72, 0.09) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
 /* Remove elevation shadow from inner cards nested inside a parent card */
 [data-slot="card"] [data-slot="card"] {
   box-shadow: none;

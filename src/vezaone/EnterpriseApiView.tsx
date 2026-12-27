@@ -77,6 +77,7 @@ import {
   ConfirmRemoveDialog,
 } from "@/src/vezaone/ConfirmRemoveDialog"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { TabDescription } from "@/src/vezaone/TabDescription"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
 import {
   FilterSelect,
@@ -409,8 +410,16 @@ export function EnterpriseApiView({
           )}
         </div>
 
+        <TabDescription className="pt-1">
+          {activeTab === "api-keys"
+            ? "Issue, rotate, and revoke access keys and monitor sync health."
+            : activeTab === "exports"
+              ? "Schedule and download full catalog feeds in CSV or JSON format."
+              : "Manage organizations connected to the VezaOne catalog API and ERP syncs."}
+        </TabDescription>
+
         {/* TAB 1: API SUBSCRIBERS */}
-        <TabsContent value="accounts" className="mt-4">
+        <TabsContent value="accounts" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
             <TableFilterToolbar
               search={accSearch}
@@ -536,7 +545,7 @@ export function EnterpriseApiView({
         </TabsContent>
 
         {/* TAB 2: API KEYS & SYNC */}
-        <TabsContent value="api-keys" className="mt-4">
+        <TabsContent value="api-keys" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
             <TableFilterToolbar
               search={keySearch}
@@ -665,7 +674,7 @@ export function EnterpriseApiView({
         </TabsContent>
 
         {/* TAB 4: BULK EXPORTS */}
-        <TabsContent value="exports" className="mt-4">
+        <TabsContent value="exports" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
             <TableFilterToolbar
               search={expSearch}
@@ -1766,7 +1775,7 @@ function CreateApiKeyDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-1">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
           {/* Key label */}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="create-key-label">

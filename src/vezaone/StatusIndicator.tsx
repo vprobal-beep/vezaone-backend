@@ -9,6 +9,7 @@ const CRITICAL_STATUSES = new Set([
   "rejected",
   "revoked",
   "suspended",
+  "expired",
 ])
 
 const EMERALD_STATUSES = new Set([
@@ -19,6 +20,7 @@ const EMERALD_STATUSES = new Set([
   "published",
   "completed",
   "operational",
+  "verified",
 ])
 
 const AMBER_STATUSES = new Set([
@@ -51,25 +53,37 @@ const DOT_CLASS_BY_TONE: Record<StatusTone, string> = {
   critical: "bg-rose-500",
 }
 
+const TINTED_PILL_CLASS_BY_TONE: Record<StatusTone, string> = {
+  emerald: "bg-emerald-500/10 text-emerald-700",
+  amber: "bg-amber-500/12 text-amber-800",
+  slate: "bg-slate-500/10 text-slate-700",
+  critical: "bg-rose-500/10 text-rose-700",
+}
+
 export interface StatusIndicatorProps
   extends React.ComponentPropsWithoutRef<"span"> {
   status: string
   label?: string
+  variant?: "default" | "tinted"
 }
 
 export const StatusIndicator = React.forwardRef<
   HTMLSpanElement,
   StatusIndicatorProps
->(function StatusIndicator({ status, label, className, ...props }, ref) {
+>(function StatusIndicator(
+  { status, label, variant = "default", className, ...props },
+  ref
+) {
   const tone = resolveStatusTone(status)
   const displayLabel = label ?? status
 
-  if (tone === "critical") {
+  if (tone === "critical" || variant === "tinted") {
     return (
       <span
         ref={ref}
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-[4px] bg-rose-500/10 px-2 py-0.5 text-xs font-normal leading-none text-rose-700 whitespace-nowrap shrink-0",
+          "inline-flex items-center gap-1.5 rounded-[4px] px-2 py-0.5 text-xs font-medium leading-none whitespace-nowrap shrink-0",
+          TINTED_PILL_CLASS_BY_TONE[tone],
           className
         )}
         {...props}
@@ -78,7 +92,7 @@ export const StatusIndicator = React.forwardRef<
           aria-hidden="true"
           className={cn(
             "w-1.5 h-1.5 rounded-full shrink-0",
-            DOT_CLASS_BY_TONE.critical
+            DOT_CLASS_BY_TONE[tone]
           )}
         />
         <span>{displayLabel}</span>

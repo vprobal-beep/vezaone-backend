@@ -212,7 +212,7 @@ export const INITIAL_AUDIT_EVENTS: AuditEventRecord[] = [
     actor: "Elena Vance",
     actorRole: "Superadmin",
     category: "Stewardship",
-    action: "Approved OEM claim & transferred brand",
+    action: "Approved profile claim & transferred brand",
     target: "Ansell (MFR-005)",
     summary:
       "Verified corporate domain ansell.example and transferred 214 SKUs from VezaOne Managed to OEM Managed.",

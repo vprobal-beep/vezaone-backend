@@ -16,12 +16,15 @@ export interface WorkspaceOption {
   subtitle: string
 }
 
+export type MetricTone = "default" | "success" | "warning" | "critical"
+
 export interface MetricItem {
   id: string
   label: string
   value: string | number
   helper?: string
   progress?: number
+  tone?: MetricTone
   onClick?: () => void
 }
 

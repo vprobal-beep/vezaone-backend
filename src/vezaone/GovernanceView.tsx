@@ -74,6 +74,7 @@ import {
 } from "@/src/vezaone/governance-data"
 import { ConfirmRemoveContent } from "@/src/vezaone/ConfirmRemoveDialog"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { TabDescription } from "@/src/vezaone/TabDescription"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
 import {
   FilterSelect,
@@ -92,7 +93,7 @@ const MODULE_LABELS: {
   key: keyof RolePermissionRecord["permissions"]
   label: string
 }[] = [
-  { key: "catalog", label: "Catalog & Specs" },
+  { key: "catalog", label: "Product Catalog" },
   { key: "taxonomy", label: "Taxonomy" },
   { key: "manufacturers", label: "OEMs" },
   { key: "documents", label: "Documents & Training" },
@@ -330,6 +331,7 @@ export function GovernanceView({
       id: "gov-status",
       label: "System status",
       value: overallSystemStatus,
+      tone: hasDegraded ? "critical" : hasMaintenance ? "warning" : "success",
       helper: `${indicators.filter((i) => i.status === "Operational").length} of ${indicators.length} services operational`,
     },
   ]
@@ -635,8 +637,18 @@ export function GovernanceView({
           )}
         </div>
 
+        <TabDescription className="pt-1">
+          {activeTab === "roles"
+            ? "Define module-level access rules for internal staff and OEM partner roles."
+            : activeTab === "audit"
+              ? "Track administrative actions, approvals, and configuration changes."
+              : activeTab === "system"
+                ? "Update live service status, verification standards, and legal policies."
+                : "Manage internal VezaOne admin accounts, assigned roles, and access status."}
+        </TabDescription>
+
         {/* TAB 1: USERS */}
-        <TabsContent value="users" className="mt-4">
+        <TabsContent value="users" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
             <TableFilterToolbar
               search={userSearch}
@@ -744,7 +756,7 @@ export function GovernanceView({
         </TabsContent>
 
         {/* TAB 2: ROLE PERMISSIONS */}
-        <TabsContent value="roles" className="mt-4 flex flex-col gap-6">
+        <TabsContent value="roles" className="mt-2 flex flex-col gap-6">
           {(["backend", "oem"] as RoleGroup[]).map((group, idx) => {
             const groupRoles = roles.filter((r) => r.roleGroup === group)
             const meta = ROLE_GROUP_META[group]
@@ -858,7 +870,7 @@ export function GovernanceView({
         </TabsContent>
 
         {/* TAB 3: AUDIT LOG */}
-        <TabsContent value="audit" className="mt-4">
+        <TabsContent value="audit" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
             <TableFilterToolbar
               search={auditSearch}
@@ -972,7 +984,7 @@ export function GovernanceView({
         </TabsContent>
 
         {/* TAB 4: SYSTEM & LEGAL */}
-        <TabsContent value="system" className="mt-4 flex flex-col gap-6">
+        <TabsContent value="system" className="mt-2 flex flex-col gap-6">
           {/* System Status Indicators */}
           <Card className="pb-0 overflow-hidden">
             <CardHeader>
@@ -994,7 +1006,7 @@ export function GovernanceView({
                       <span className="text-sm font-medium text-foreground">
                         {ind.service}
                       </span>
-                      <GovStatusBadge status={ind.status} />
+                      <StatusIndicator status={ind.status} variant="tinted" />
                     </div>
                     <span className="text-xs text-muted-foreground mt-0.5">
                       {ind.region} · 30-day uptime{" "}
@@ -1020,13 +1032,45 @@ export function GovernanceView({
                       )
                     }}
                   >
-                    <SelectTrigger className="w-full sm:w-40 shrink-0">
+                    <SelectTrigger
+                      className={`w-full sm:w-44 shrink-0 ${
+                        ind.status === "Degraded"
+                          ? "border-rose-200 bg-rose-50/50 text-rose-700"
+                          : ind.status === "Maintenance"
+                            ? "border-amber-200 bg-amber-50/50 text-amber-800"
+                            : "border-emerald-200 bg-emerald-50/40 text-emerald-700"
+                      }`}
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Operational">Operational</SelectItem>
-                      <SelectItem value="Degraded">Degraded</SelectItem>
-                      <SelectItem value="Maintenance">Maintenance</SelectItem>
+                      <SelectItem value="Operational">
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            aria-hidden="true"
+                            className="size-1.5 rounded-full bg-emerald-500 shrink-0"
+                          />
+                          <span>Operational</span>
+                        </span>
+                      </SelectItem>
+                      <SelectItem value="Degraded">
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            aria-hidden="true"
+                            className="size-1.5 rounded-full bg-rose-500 shrink-0"
+                          />
+                          <span>Degraded</span>
+                        </span>
+                      </SelectItem>
+                      <SelectItem value="Maintenance">
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            aria-hidden="true"
+                            className="size-1.5 rounded-full bg-amber-500 shrink-0"
+                          />
+                          <span>Maintenance</span>
+                        </span>
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1276,7 +1320,7 @@ function CreateCustomRoleDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           <DialogHeader>
             <DialogTitle className="font-heading text-lg font-semibold">

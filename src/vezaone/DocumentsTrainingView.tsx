@@ -79,6 +79,7 @@ import {
 } from "@/src/vezaone/documents-data"
 import { ConfirmRemoveContent } from "@/src/vezaone/ConfirmRemoveDialog"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { TabDescription } from "@/src/vezaone/TabDescription"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
 import {
   FilterSelect,
@@ -535,8 +536,14 @@ export function DocumentsTrainingView({
           </Button>
         </div>
 
+        <TabDescription className="pt-1">
+          {activeTab === "training-links"
+            ? "Manage external safety and product training links shown on the storefront."
+            : "Upload and link datasheets, manuals, and compliance certificates to products."}
+        </TabDescription>
+
         {/* TAB 1: TECHNICAL DOCUMENTS */}
-        <TabsContent value="documents" className="mt-4">
+        <TabsContent value="documents" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
             <TableFilterToolbar
               search={docSearch}
@@ -679,7 +686,7 @@ export function DocumentsTrainingView({
         </TabsContent>
 
         {/* TAB 2: EXTERNAL TRAINING LINKS */}
-        <TabsContent value="training-links" className="mt-4">
+        <TabsContent value="training-links" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
             <TableFilterToolbar
               search={linkSearch}
@@ -978,7 +985,7 @@ function CreateTechnicalDocumentDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-1">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
           <div className="flex flex-col gap-2">
             <Label htmlFor="new-doc-title">Document title</Label>
             <Input

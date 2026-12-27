@@ -88,6 +88,7 @@ import {
   ConfirmRemoveDialog,
 } from "@/src/vezaone/ConfirmRemoveDialog"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
+import { TabDescription } from "@/src/vezaone/TabDescription"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
 import {
   FilterSelect,
@@ -748,8 +749,18 @@ export function ManufacturersClaimsView({
           )}
         </div>
 
+        <TabDescription className="pt-1">
+          {activeTab === "claims"
+            ? "Review brand ownership requests and approve account transfers."
+            : activeTab === "registrations"
+              ? "Evaluate applications from manufacturers requesting a new VezaOne listing."
+              : activeTab === "guidelines"
+                ? "Set logo, naming, and asset standards for partner profiles."
+                : "Browse, edit, and verify manufacturer profiles across the catalog."}
+        </TabDescription>
+
         {/* TAB 1: ALL MANUFACTURERS */}
-        <TabsContent value="manufacturers" className="mt-4">
+        <TabsContent value="manufacturers" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
             <TableFilterToolbar
               search={mfrSearch}
@@ -880,7 +891,7 @@ export function ManufacturersClaimsView({
         </TabsContent>
 
         {/* TAB 2: PROFILE CLAIMS */}
-        <TabsContent value="claims" className="mt-4">
+        <TabsContent value="claims" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
             <TableFilterToolbar
               search={claimSearch}
@@ -995,7 +1006,7 @@ export function ManufacturersClaimsView({
         </TabsContent>
 
         {/* TAB 3: OEM REGISTRATIONS */}
-        <TabsContent value="registrations" className="mt-4">
+        <TabsContent value="registrations" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
             <TableFilterToolbar
               search={regSearch}
@@ -1123,7 +1134,7 @@ export function ManufacturersClaimsView({
         </TabsContent>
 
         {/* TAB 4: BRAND GUIDELINES */}
-        <TabsContent value="guidelines" className="mt-4">
+        <TabsContent value="guidelines" className="mt-2">
           <Card className="overflow-hidden py-0 gap-0">
             <TableFilterToolbar
               search={gdlSearch}
@@ -1536,7 +1547,7 @@ function CreateManufacturerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Add OEM</DialogTitle>
           <DialogDescription>
@@ -1544,7 +1555,7 @@ function CreateManufacturerDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-1">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor="new-mfr-name">Brand name</Label>
@@ -2165,7 +2176,7 @@ function BrandProfileEditor({
             <TabCount count={linkedProducts.length} />
           </CardTitle>
           <CardDescription>
-            Sample SKUs currently assigned to {draft.name} in Catalog & Specs.
+            Sample SKUs currently assigned to {draft.name} in Product Catalog.
           </CardDescription>
         </CardHeader>
         <CardContent>
