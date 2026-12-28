@@ -89,6 +89,7 @@ import {
 } from "@/src/vezaone/manufacturers-data"
 import { CategoryIcon } from "@/src/vezaone/CategoryIcon"
 import type { TaxonomyCategory } from "@/src/vezaone/taxonomy-data"
+import { ActionOverflowMenu } from "@/src/vezaone/ActionOverflowMenu"
 import { ConfirmRemoveDialog } from "@/src/vezaone/ConfirmRemoveDialog"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
 import { TabDescription } from "@/src/vezaone/TabDescription"
@@ -941,56 +942,46 @@ export function DashboardView({
                   </div>
 
                   <div
-                    className={`flex flex-wrap items-center gap-1.5 shrink-0 ${
-                      compact ? "justify-between pl-10" : "justify-end"
+                    className={`flex items-center gap-1.5 shrink-0 ${
+                      compact ? "justify-end pl-10" : "justify-end"
                     }`}
                   >
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        className="size-8"
-                        disabled={idx === 0}
-                        onClick={() => moveFeaturedProduct(product.id, -1)}
-                        aria-label={`Move ${product.name} up`}
-                      >
-                        <ArrowUpIcon className="size-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        className="size-8"
-                        disabled={idx === featuredProducts.length - 1}
-                        onClick={() => moveFeaturedProduct(product.id, 1)}
-                        aria-label={`Move ${product.name} down`}
-                      >
-                        <ArrowDownIcon className="size-3.5" />
-                      </Button>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="whitespace-nowrap"
-                        onClick={() => onOpenProduct(product.id)}
-                      >
-                        View details
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-destructive hover:text-destructive hover:bg-destructive/10 shrink-0"
-                        aria-label={`Remove ${product.name} from featured products`}
-                        title="Remove"
-                        onClick={() => setPendingRemoveFeatured(product)}
-                      >
-                        <Trash2Icon className="size-3.5" />
-                      </Button>
-                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="whitespace-nowrap"
+                      onClick={() => onOpenProduct(product.id)}
+                    >
+                      View details
+                    </Button>
+                    <ActionOverflowMenu
+                      triggerVariant="outline"
+                      triggerAriaLabel={`Actions for ${product.name}`}
+                      actions={[
+                        {
+                          key: "move-up",
+                          label: "Move up",
+                          icon: <ArrowUpIcon className="size-3.5" />,
+                          disabled: idx === 0,
+                          onSelect: () => moveFeaturedProduct(product.id, -1),
+                        },
+                        {
+                          key: "move-down",
+                          label: "Move down",
+                          icon: <ArrowDownIcon className="size-3.5" />,
+                          disabled: idx === featuredProducts.length - 1,
+                          onSelect: () => moveFeaturedProduct(product.id, 1),
+                        },
+                        {
+                          key: "remove",
+                          label: "Remove from featured",
+                          icon: <Trash2Icon className="size-3.5" />,
+                          destructive: true,
+                          onSelect: () => setPendingRemoveFeatured(product),
+                        },
+                      ]}
+                    />
                   </div>
                 </div>
               ))}
@@ -1531,7 +1522,7 @@ export function DashboardView({
               Dashboard
             </h1>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-sm text-muted-foreground mt-0.5">
             Operational overview of live PPE catalog curation, OEM stewardship
             claims, OEM registrations, and homepage merchandising.
           </p>

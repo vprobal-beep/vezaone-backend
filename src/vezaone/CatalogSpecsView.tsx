@@ -1,5 +1,16 @@
 import * as React from "react"
-import { ChevronDownIcon, ChevronRightIcon, PlusIcon, XIcon } from "lucide-react"
+import {
+  ArchiveIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  DownloadIcon,
+  EyeIcon,
+  PlusIcon,
+  StarIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -34,6 +45,7 @@ import {
   exportProductsToCsv,
   type ParsedProductImportRow,
 } from "@/src/vezaone/CatalogBulkActions"
+import { ActionOverflowMenu } from "@/src/vezaone/ActionOverflowMenu"
 import { ConfirmRemoveDialog } from "@/src/vezaone/ConfirmRemoveDialog"
 import {
   CreateProductDialog,
@@ -480,6 +492,8 @@ export function CatalogSpecsView({
   const [pendingBulkDeleteIds, setPendingBulkDeleteIds] = React.useState<
     string[] | null
   >(null)
+  const [pendingDeleteProduct, setPendingDeleteProduct] =
+    React.useState<VezaOneProduct | null>(null)
 
   React.useEffect(() => {
     if (initialEditingProductId) {
@@ -990,6 +1004,144 @@ export function CatalogSpecsView({
 
   const totalColSpan = visibleColumns.length + 2 // fixed checkbox + fixed action column
 
+  function handleDuplicateProduct(source: VezaOneProduct) {
+    const existingIds = new Set(products.map((p) => p.id))
+    let seq = products.length + 1
+    let nextId = `PRD-${String(seq).padStart(3, "0")}`
+    while (existingIds.has(nextId)) {
+      seq += 1
+      nextId = `PRD-${String(seq).padStart(3, "0")}`
+    }
+    const existingSkus = new Set(products.map((p) => p.sku.toLowerCase()))
+    let skuCandidate = `${source.sku}-COPY`
+    let copyIdx = 2
+    while (existingSkus.has(skuCandidate.toLowerCase())) {
+      skuCandidate = `${source.sku}-COPY-${copyIdx}`
+      copyIdx += 1
+    }
+    const duplicated: VezaOneProduct = {
+      ...source,
+      id: nextId,
+      sku: skuCandidate,
+      name: `${source.name} (Copy)`,
+      lifecycle: "Draft",
+      featured: false,
+      updatedAt: "Just now",
+    }
+    setProducts((prev) => [duplicated, ...prev])
+    toast.success(`Duplicated "${source.name}" as Draft (${duplicated.sku})`)
+    onRecordAudit?.(
+      "Duplicated catalog product",
+      `${duplicated.manufacturer} ${duplicated.name} (${duplicated.sku})`
+    )
+  }
+
+  function handleToggleFeaturedProduct(row: VezaOneProduct) {
+    const nextFeatured = !row.featured
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === row.id
+          ? { ...p, featured: nextFeatured, updatedAt: "Just now" }
+          : p
+      )
+    )
+    toast.success(
+      nextFeatured
+        ? `Marked "${row.name}" as featured`
+        : `Removed "${row.name}" from featured`
+    )
+    onRecordAudit?.(
+      nextFeatured ? "Featured catalog product" : "Unfeatured catalog product",
+      `${row.manufacturer} ${row.name}`
+    )
+  }
+
+  function handleArchiveSingleProduct(row: VezaOneProduct) {
+    if (row.lifecycle === "Archived") return
+    const prevLifecycle = row.lifecycle
+    const prevUpdatedAt = row.updatedAt
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === row.id
+          ? { ...p, lifecycle: "Archived", updatedAt: "Just now" }
+          : p
+      )
+    )
+    toast.success(`Archived "${row.name}"`, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          setProducts((prev) =>
+            prev.map((p) =>
+              p.id === row.id
+                ? { ...p, lifecycle: prevLifecycle, updatedAt: prevUpdatedAt }
+                : p
+            )
+          )
+          toast.success(`Restored "${row.name}" to ${prevLifecycle}`)
+        },
+      },
+    })
+    onRecordAudit?.(
+      "Archived catalog product",
+      `${row.manufacturer} ${row.name} (${row.sku})`
+    )
+  }
+
+  function renderProductRowActions(row: VezaOneProduct) {
+    return (
+      <ActionOverflowMenu
+        triggerAriaLabel={`Actions for ${row.manufacturer} ${row.name}`}
+        actions={[
+          {
+            key: "view",
+            label: "View details",
+            icon: <EyeIcon className="size-3.5" />,
+            onSelect: () => setEditingProductId(row.id),
+          },
+          {
+            key: "duplicate",
+            label: "Duplicate product",
+            icon: <CopyIcon className="size-3.5" />,
+            onSelect: () => handleDuplicateProduct(row),
+          },
+          {
+            key: "export",
+            label: "Export CSV",
+            icon: <DownloadIcon className="size-3.5" />,
+            onSelect: () => {
+              exportProductsToCsv([row])
+              toast.success(`Exported "${row.name}" to CSV`)
+              onRecordAudit?.(
+                "Exported catalog product",
+                `${row.manufacturer} ${row.name} (${row.sku})`
+              )
+            },
+          },
+          {
+            key: "featured",
+            label: row.featured ? "Remove from featured" : "Mark as featured",
+            icon: <StarIcon className="size-3.5" />,
+            onSelect: () => handleToggleFeaturedProduct(row),
+          },
+          row.lifecycle !== "Archived" && {
+            key: "archive",
+            label: "Archive product",
+            icon: <ArchiveIcon className="size-3.5" />,
+            onSelect: () => handleArchiveSingleProduct(row),
+          },
+          {
+            key: "delete",
+            label: "Delete product",
+            icon: <Trash2Icon className="size-3.5" />,
+            destructive: true,
+            onSelect: () => setPendingDeleteProduct(row),
+          },
+        ]}
+      />
+    )
+  }
+
   function renderDesktopProductRow(row: VezaOneProduct) {
     const isSelected = visibleSelectedIds.includes(row.id)
     return (
@@ -1015,21 +1167,10 @@ export function CatalogSpecsView({
           </TableCell>
         ))}
         <TableCell
-          className="w-28 text-right"
+          className="w-20 text-right"
           onClick={(e) => e.stopPropagation()}
         >
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="whitespace-nowrap"
-            onClick={(e) => {
-              e.stopPropagation()
-              setEditingProductId(row.id)
-            }}
-          >
-            View details
-          </Button>
+          {renderProductRowActions(row)}
         </TableCell>
       </TableRow>
     )
@@ -1088,19 +1229,11 @@ export function CatalogSpecsView({
               </div>
             </div>
 
-            <div className="shrink-0">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="w-full sm:w-auto whitespace-nowrap"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setEditingProductId(row.id)
-                }}
-              >
-                View details
-              </Button>
+            <div
+              className="shrink-0 self-end sm:self-center"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {renderProductRowActions(row)}
             </div>
           </div>
         </div>
@@ -1123,7 +1256,7 @@ export function CatalogSpecsView({
               Product Catalog
             </h1>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-sm text-muted-foreground mt-0.5">
             {ENABLE_API_FEATURE
               ? "Master product and SKU registry driven by shared specification templates across discovery, comparison, configurators, and API feeds."
               : "Master product and SKU registry driven by shared specification templates across discovery, comparison, and configurators."}
@@ -1384,9 +1517,7 @@ export function CatalogSpecsView({
                           {col.header}
                         </TableHead>
                       ))}
-                      <TableHead className="w-28 text-right">
-                        <span className="sr-only">Actions</span>
-                      </TableHead>
+                      <TableHead className="w-20 text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1485,6 +1616,36 @@ export function CatalogSpecsView({
             `${ids.length} selected ${ids.length === 1 ? "product" : "products"}`
           )
           setPendingBulkDeleteIds(null)
+        }}
+      />
+
+      <ConfirmRemoveDialog
+        open={pendingDeleteProduct !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteProduct(null)
+        }}
+        title={
+          pendingDeleteProduct
+            ? `Delete ${pendingDeleteProduct.name}?`
+            : "Delete product?"
+        }
+        description={
+          pendingDeleteProduct
+            ? `This will remove ${pendingDeleteProduct.manufacturer} ${pendingDeleteProduct.name} (${pendingDeleteProduct.sku}) and its linked specifications from the catalog. This action cannot be undone.`
+            : "This action cannot be undone."
+        }
+        confirmLabel="Delete product"
+        onConfirm={() => {
+          if (!pendingDeleteProduct) return
+          const target = pendingDeleteProduct
+          setProducts((prev) => prev.filter((p) => p.id !== target.id))
+          setSelectedIds((prev) => prev.filter((id) => id !== target.id))
+          toast.success(`Removed "${target.name}" from catalog`)
+          onRecordAudit?.(
+            "Deleted catalog product",
+            `${target.manufacturer} ${target.name} (${target.sku})`
+          )
+          setPendingDeleteProduct(null)
         }}
       />
     </div>

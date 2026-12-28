@@ -224,7 +224,7 @@ export function SettingsView({
                 Settings
               </h1>
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            <p className="text-sm text-muted-foreground mt-0.5">
               Configure system alert routing, review digests, and storefront controls.
             </p>
           </div>

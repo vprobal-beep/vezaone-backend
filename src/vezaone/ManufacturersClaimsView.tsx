@@ -1,7 +1,10 @@
 import * as React from "react"
 import {
+  ArchiveIcon,
   CheckCircle2Icon,
   ClipboardCheckIcon,
+  CopyIcon,
+  EyeIcon,
   FileCheck2Icon,
   GlobeIcon,
   ImageIcon,
@@ -11,6 +14,7 @@ import {
   PlusIcon,
   SaveIcon,
   ShieldCheckIcon,
+  StarIcon,
   Trash2Icon,
   UploadIcon,
   UserIcon,
@@ -87,6 +91,7 @@ import {
   type ManufacturerRecord,
   type ManufacturerStatus,
 } from "@/src/vezaone/manufacturers-data"
+import { ActionOverflowMenu } from "@/src/vezaone/ActionOverflowMenu"
 import {
   ConfirmRemoveContent,
   ConfirmRemoveDialog,
@@ -237,6 +242,10 @@ export function ManufacturersClaimsView({
   const [editingGuidelineId, setEditingGuidelineId] = React.useState<
     string | null
   >(null)
+  const [pendingDeleteMfr, setPendingDeleteMfr] =
+    React.useState<ManufacturerRecord | null>(null)
+  const [pendingDeleteGuideline, setPendingDeleteGuideline] =
+    React.useState<BrandGuidelineRecord | null>(null)
 
   React.useEffect(() => {
     if (initialManufacturerId) {
@@ -1303,7 +1312,7 @@ export function ManufacturersClaimsView({
               OEMs
             </h1>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-sm text-muted-foreground mt-0.5">
             Manage the OEM directory, review stewardship claims and OEM registrations, and maintain asset guidelines.
           </p>
         </div>
@@ -1436,7 +1445,7 @@ export function ManufacturersClaimsView({
             ) : (
               <div className="overflow-x-auto">
                 <div
-                  style={mfrTable.buildGridStyle("124px")}
+                  style={mfrTable.buildGridStyle("80px")}
                   className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
                 >
                   {mfrTable.visibleColumns.map((col) => (
@@ -1451,10 +1460,88 @@ export function ManufacturersClaimsView({
                       {col.header}
                     </div>
                   ))}
-                  <div className="text-right" />
+                  <div className="text-right">Actions</div>
                 </div>
 
                 {(() => {
+                  const renderMfrActions = (mfr: ManufacturerRecord) => (
+                    <ActionOverflowMenu
+                      triggerAriaLabel={`Actions for ${mfr.name}`}
+                      actions={[
+                        {
+                          key: "view",
+                          label: "View details",
+                          icon: <EyeIcon className="size-3.5" />,
+                          onSelect: () => setEditingMfrId(mfr.id),
+                        },
+                        {
+                          key: "featured",
+                          label: mfr.featuredOnHomepage
+                            ? "Unfeature from homepage"
+                            : "Feature on homepage",
+                          icon: <StarIcon className="size-3.5" />,
+                          onSelect: () => {
+                            const nextFeatured = !mfr.featuredOnHomepage
+                            setManufacturers((prev) =>
+                              prev.map((item) =>
+                                item.id === mfr.id
+                                  ? {
+                                      ...item,
+                                      featuredOnHomepage: nextFeatured,
+                                      updatedAt: "Just now",
+                                    }
+                                  : item
+                              )
+                            )
+                            toast.success(
+                              nextFeatured
+                                ? `Featured "${mfr.name}" on homepage`
+                                : `Removed "${mfr.name}" from homepage`
+                            )
+                          },
+                        },
+                        {
+                          key: "status",
+                          label:
+                            mfr.status === "Active"
+                              ? "Move to Draft"
+                              : "Activate OEM",
+                          icon:
+                            mfr.status === "Active" ? (
+                              <ArchiveIcon className="size-3.5" />
+                            ) : (
+                              <CheckCircle2Icon className="size-3.5" />
+                            ),
+                          onSelect: () => {
+                            const nextStatus: ManufacturerStatus =
+                              mfr.status === "Active" ? "Draft" : "Active"
+                            setManufacturers((prev) =>
+                              prev.map((item) =>
+                                item.id === mfr.id
+                                  ? {
+                                      ...item,
+                                      status: nextStatus,
+                                      updatedAt: "Just now",
+                                    }
+                                  : item
+                              )
+                            )
+                            toast.success(
+                              `Updated "${mfr.name}" status to ${nextStatus}`
+                            )
+                          },
+                        },
+                        {
+                          key: "delete",
+                          label: "Delete OEM",
+                          icon: <Trash2Icon className="size-3.5" />,
+                          destructive: true,
+                          onSelect: () => setPendingDeleteMfr(mfr),
+                        },
+                      ]}
+                    />
+                  )
+
                   const renderMfrRow = (mfr: ManufacturerRecord) => (
                     <div
                       key={mfr.id}
@@ -1494,23 +1581,15 @@ export function ManufacturersClaimsView({
                             </div>
                           </div>
                         </div>
-                        <div className="flex justify-end">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="w-full sm:w-auto whitespace-nowrap"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setEditingMfrId(mfr.id)
-                            }}
-                          >
-                            View details
-                          </Button>
+                        <div
+                          className="flex justify-end"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {renderMfrActions(mfr)}
                         </div>
                       </div>
                       <div
-                        style={mfrTable.buildGridStyle("124px")}
+                        style={mfrTable.buildGridStyle("80px")}
                         className="hidden lg:grid items-center gap-3 px-4 py-3.5"
                       >
                         {mfrTable.visibleColumns.map((col) => (
@@ -1525,19 +1604,11 @@ export function ManufacturersClaimsView({
                             {col.render(mfr)}
                           </div>
                         ))}
-                        <div className="flex justify-end">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="whitespace-nowrap"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setEditingMfrId(mfr.id)
-                            }}
-                          >
-                            View details
-                          </Button>
+                        <div
+                          className="flex justify-end"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {renderMfrActions(mfr)}
                         </div>
                       </div>
                     </div>
@@ -1940,7 +2011,7 @@ export function ManufacturersClaimsView({
             ) : (
               <div className="overflow-x-auto">
                 <div
-                  style={gdlTable.buildGridStyle("124px")}
+                  style={gdlTable.buildGridStyle("80px")}
                   className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
                 >
                   {gdlTable.visibleColumns.map((col) => (
@@ -1955,10 +2026,80 @@ export function ManufacturersClaimsView({
                       {col.header}
                     </div>
                   ))}
-                  <div className="text-right" />
+                  <div className="text-right">Actions</div>
                 </div>
 
                 {(() => {
+                  const renderGdlActions = (gdl: BrandGuidelineRecord) => (
+                    <ActionOverflowMenu
+                      triggerAriaLabel={`Actions for ${gdl.title}`}
+                      actions={[
+                        {
+                          key: "view",
+                          label: "View details",
+                          icon: <EyeIcon className="size-3.5" />,
+                          onSelect: () => setEditingGuidelineId(gdl.id),
+                        },
+                        {
+                          key: "duplicate",
+                          label: "Duplicate guideline",
+                          icon: <CopyIcon className="size-3.5" />,
+                          onSelect: () => {
+                            const nextId = `GDL-${String(guidelines.length + 1).padStart(2, "0")}-${String(Date.now()).slice(-3)}`
+                            const copy: BrandGuidelineRecord = {
+                              ...gdl,
+                              id: nextId,
+                              title: `${gdl.title} (Copy)`,
+                              status: "Draft",
+                              rules: [...gdl.rules],
+                              updatedAt: "Just now",
+                            }
+                            setGuidelines((prev) => [copy, ...prev])
+                            toast.success(`Duplicated guideline "${gdl.title}" as Draft`)
+                          },
+                        },
+                        {
+                          key: "status",
+                          label:
+                            gdl.status === "Published"
+                              ? "Move to Draft"
+                              : "Publish guideline",
+                          icon:
+                            gdl.status === "Published" ? (
+                              <ArchiveIcon className="size-3.5" />
+                            ) : (
+                              <CheckCircle2Icon className="size-3.5" />
+                            ),
+                          onSelect: () => {
+                            const nextStatus =
+                              gdl.status === "Published" ? "Draft" : "Published"
+                            setGuidelines((prev) =>
+                              prev.map((item) =>
+                                item.id === gdl.id
+                                  ? {
+                                      ...item,
+                                      status: nextStatus,
+                                      updatedAt: "Just now",
+                                    }
+                                  : item
+                              )
+                            )
+                            toast.success(
+                              `Updated "${gdl.title}" status to ${nextStatus}`
+                            )
+                          },
+                        },
+                        {
+                          key: "delete",
+                          label: "Delete guideline",
+                          icon: <Trash2Icon className="size-3.5" />,
+                          destructive: true,
+                          onSelect: () => setPendingDeleteGuideline(gdl),
+                        },
+                      ]}
+                    />
+                  )
+
                   const renderGdlRow = (gdl: BrandGuidelineRecord) => (
                     <div
                       key={gdl.id}
@@ -1980,23 +2121,15 @@ export function ManufacturersClaimsView({
                             <StatusBadge status={gdl.status} />
                           </div>
                         </div>
-                        <div className="flex justify-end">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="w-full sm:w-auto whitespace-nowrap"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setEditingGuidelineId(gdl.id)
-                            }}
-                          >
-                            View details
-                          </Button>
+                        <div
+                          className="flex justify-end"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {renderGdlActions(gdl)}
                         </div>
                       </div>
                       <div
-                        style={gdlTable.buildGridStyle("124px")}
+                        style={gdlTable.buildGridStyle("80px")}
                         className="hidden lg:grid items-center gap-3 px-4 py-3.5"
                       >
                         {gdlTable.visibleColumns.map((col) => (
@@ -2011,19 +2144,11 @@ export function ManufacturersClaimsView({
                             {col.render(gdl)}
                           </div>
                         ))}
-                        <div className="flex justify-end">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="whitespace-nowrap"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setEditingGuidelineId(gdl.id)
-                            }}
-                          >
-                            View details
-                          </Button>
+                        <div
+                          className="flex justify-end"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {renderGdlActions(gdl)}
                         </div>
                       </div>
                     </div>
@@ -2100,6 +2225,54 @@ export function ManufacturersClaimsView({
           setGuidelines((prev) => [created, ...prev])
           setEditingGuidelineId(nextId)
           toast.success(`Added guideline "${created.title}"`)
+        }}
+      />
+
+      <ConfirmRemoveDialog
+        open={pendingDeleteMfr !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteMfr(null)
+        }}
+        title={
+          pendingDeleteMfr ? `Delete ${pendingDeleteMfr.name}?` : "Delete OEM?"
+        }
+        description={
+          pendingDeleteMfr
+            ? `This will remove ${pendingDeleteMfr.name} from the OEM directory. Existing catalog listings will remain unlinked.`
+            : "This action cannot be undone."
+        }
+        confirmLabel="Delete OEM"
+        onConfirm={() => {
+          if (!pendingDeleteMfr) return
+          const target = pendingDeleteMfr
+          setManufacturers((prev) => prev.filter((m) => m.id !== target.id))
+          toast.success(`Removed OEM ${target.name}`)
+          setPendingDeleteMfr(null)
+        }}
+      />
+
+      <ConfirmRemoveDialog
+        open={pendingDeleteGuideline !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteGuideline(null)
+        }}
+        title={
+          pendingDeleteGuideline
+            ? `Delete ${pendingDeleteGuideline.title}?`
+            : "Delete guideline?"
+        }
+        description={
+          pendingDeleteGuideline
+            ? `This will remove "${pendingDeleteGuideline.title}" from brand guidelines.`
+            : "This action cannot be undone."
+        }
+        confirmLabel="Delete guideline"
+        onConfirm={() => {
+          if (!pendingDeleteGuideline) return
+          const target = pendingDeleteGuideline
+          setGuidelines((prev) => prev.filter((g) => g.id !== target.id))
+          toast.success(`Removed guideline "${target.title}"`)
+          setPendingDeleteGuideline(null)
         }}
       />
     </div>

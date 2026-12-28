@@ -1,9 +1,12 @@
 import * as React from "react"
 import {
+  BanIcon,
   CheckCircle2Icon,
   ExternalLinkIcon,
+  EyeIcon,
   HistoryIcon,
   LockIcon,
+  MailIcon,
   PlusIcon,
   SaveIcon,
   ShieldCheckIcon,
@@ -72,7 +75,11 @@ import {
   type SystemIndicatorRecord,
   type VerificationStandardRecord,
 } from "@/src/vezaone/governance-data"
-import { ConfirmRemoveContent } from "@/src/vezaone/ConfirmRemoveDialog"
+import { ActionOverflowMenu } from "@/src/vezaone/ActionOverflowMenu"
+import {
+  ConfirmRemoveContent,
+  ConfirmRemoveDialog,
+} from "@/src/vezaone/ConfirmRemoveDialog"
 import { ENABLE_API_FEATURE } from "@/src/vezaone/feature-flags"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
 import { TabDescription } from "@/src/vezaone/TabDescription"
@@ -250,6 +257,8 @@ export function GovernanceView({
   // Create dialogs
   const [inviteOpen, setInviteOpen] = React.useState(false)
   const [createRoleOpen, setCreateRoleOpen] = React.useState(false)
+  const [pendingDeleteUser, setPendingDeleteUser] =
+    React.useState<GovernanceUserRecord | null>(null)
 
   // Dynamic role lists: internal (non-OEM) roles for the Users tab
   const roleNames = React.useMemo(() => roles.map((r) => r.role), [roles])
@@ -474,7 +483,7 @@ export function GovernanceView({
   })
 
   const usersGridStyle = React.useMemo(
-    () => usersTable.buildGridStyle("120px"),
+    () => usersTable.buildGridStyle("80px"),
     [usersTable]
   )
 
@@ -1006,6 +1015,82 @@ export function GovernanceView({
     )
   }
 
+  function renderUserActions(user: GovernanceUserRecord) {
+    return (
+      <ActionOverflowMenu
+        triggerAriaLabel={`Actions for ${user.name}`}
+        actions={[
+          {
+            key: "view",
+            label: "View details",
+            icon: <EyeIcon className="size-3.5" />,
+            onSelect: () => setEditingUserId(user.id),
+          },
+          user.status === "Invited"
+            ? {
+                key: "resend",
+                label: "Resend invite",
+                icon: <MailIcon className="size-3.5" />,
+                onSelect: () => {
+                  toast.success(`Resent portal invite to ${user.email}`)
+                },
+              }
+            : {
+                key: "toggle-status",
+                label:
+                  user.status === "Active"
+                    ? "Suspend user"
+                    : "Reactivate user",
+                icon:
+                  user.status === "Active" ? (
+                    <BanIcon className="size-3.5" />
+                  ) : (
+                    <CheckCircle2Icon className="size-3.5" />
+                  ),
+                onSelect: () => {
+                  const nextStatus =
+                    user.status === "Active" ? "Suspended" : "Active"
+                  setUsers((prev) =>
+                    prev.map((u) =>
+                      u.id === user.id ? { ...u, status: nextStatus } : u
+                    )
+                  )
+                  setAuditEvents((prev) => [
+                    {
+                      id: `AUD-${901 + prev.length}`,
+                      timestamp: "Just now",
+                      actor: "Elena Vance",
+                      actorRole: "Superadmin",
+                      category: "Governance",
+                      action:
+                        nextStatus === "Suspended"
+                          ? "Suspended portal user"
+                          : "Reactivated portal user",
+                      target: `${user.name} (${user.email})`,
+                      summary: `Changed status of ${user.name} to ${nextStatus}.`,
+                      metadata: { role: user.role, status: nextStatus },
+                    },
+                    ...prev,
+                  ])
+                  toast.success(
+                    nextStatus === "Suspended"
+                      ? `Suspended ${user.name}`
+                      : `Reactivated ${user.name}`
+                  )
+                },
+              },
+          {
+            key: "delete",
+            label: "Remove user",
+            icon: <Trash2Icon className="size-3.5" />,
+            destructive: true,
+            onSelect: () => setPendingDeleteUser(user),
+          },
+        ]}
+      />
+    )
+  }
+
   function renderUserRow(user: GovernanceUserRecord) {
     return (
       <div
@@ -1034,18 +1119,12 @@ export function GovernanceView({
               </div>
             </div>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="w-full sm:w-auto self-start whitespace-nowrap"
-            onClick={(e) => {
-              e.stopPropagation()
-              setEditingUserId(user.id)
-            }}
+          <div
+            className="flex justify-end"
+            onClick={(e) => e.stopPropagation()}
           >
-            View details
-          </Button>
+            {renderUserActions(user)}
+          </div>
         </div>
 
         {/* Desktop dynamic CSS grid row */}
@@ -1065,19 +1144,11 @@ export function GovernanceView({
               {col.render(user)}
             </div>
           ))}
-          <div className="min-w-0 flex justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="whitespace-nowrap"
-              onClick={(e) => {
-                e.stopPropagation()
-                setEditingUserId(user.id)
-              }}
-            >
-              View details
-            </Button>
+          <div
+            className="min-w-0 flex justify-end"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {renderUserActions(user)}
           </div>
         </div>
       </div>
@@ -1178,7 +1249,7 @@ export function GovernanceView({
               Users & Roles
             </h1>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-sm text-muted-foreground mt-0.5">
             Control admin and OEM partner accounts, role-based module permissions, audit logs, and platform verification standards.
           </p>
         </div>
@@ -1807,6 +1878,52 @@ export function GovernanceView({
             ...prev,
           ])
           toast.success(`Sent invite to ${created.email}`)
+        }}
+      />
+
+      <ConfirmRemoveDialog
+        open={pendingDeleteUser !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteUser(null)
+        }}
+        title={
+          pendingDeleteUser
+            ? `Remove ${pendingDeleteUser.name}?`
+            : "Remove user?"
+        }
+        description={
+          pendingDeleteUser
+            ? `This will revoke portal access for ${pendingDeleteUser.name} (${pendingDeleteUser.email}).`
+            : "This action cannot be undone."
+        }
+        confirmLabel="Remove user"
+        onConfirm={() => {
+          if (!pendingDeleteUser) return
+          const target = pendingDeleteUser
+          setUsers((prev) => prev.filter((u) => u.id !== target.id))
+          setRoles((prev) =>
+            prev.map((r) =>
+              r.role === target.role
+                ? { ...r, memberCount: Math.max(0, r.memberCount - 1) }
+                : r
+            )
+          )
+          setAuditEvents((prev) => [
+            {
+              id: `AUD-${901 + prev.length}`,
+              timestamp: "Just now",
+              actor: "Elena Vance",
+              actorRole: "Superadmin",
+              category: "Governance",
+              action: "Removed portal user",
+              target: `${target.name} (${target.email})`,
+              summary: `Revoked ${target.role} access for ${target.name}.`,
+              metadata: { role: target.role },
+            },
+            ...prev,
+          ])
+          toast.success(`Removed user ${target.name}`)
+          setPendingDeleteUser(null)
         }}
       />
     </div>

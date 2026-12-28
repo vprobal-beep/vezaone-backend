@@ -1,12 +1,16 @@
 import * as React from "react"
 import {
   ArchiveIcon,
+  CheckCircle2Icon,
   ChevronDownIcon,
   ChevronRightIcon,
   CopyIcon,
   ExternalLinkIcon,
+  EyeIcon,
   PencilIcon,
   PlusIcon,
+  StarIcon,
+  Trash2Icon,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -26,8 +30,10 @@ import {
   type FieldConfig,
   type MetricItem,
 } from "@/src/wireframe"
+import { ActionOverflowMenu } from "@/src/vezaone/ActionOverflowMenu"
 import { AttributeLibraryView } from "@/src/vezaone/AttributeLibraryView"
 import { CategoryDetailEditor } from "@/src/vezaone/CategoryDetailEditor"
+import { ConfirmRemoveDialog } from "@/src/vezaone/ConfirmRemoveDialog"
 import { IndustryDetailEditor } from "@/src/vezaone/IndustryDetailEditor"
 import { SpecTemplateDetailEditor } from "@/src/vezaone/SpecTemplateDetailEditor"
 import {
@@ -169,16 +175,20 @@ export function TaxonomyView({
     }
   }, [initialTab, initialTemplateId, onClearInitialNavigation])
 
-  // Expanded category accordion rows (default Head Protection & Fire Safety open)
+  // Expanded category accordion rows (all closed by default)
   const [expandedCategoryIds, setExpandedCategoryIds] = React.useState<
     string[]
-  >(["CAT-01"])
+  >([])
 
   // Create dialogs
   const [createCategoryOpen, setCreateCategoryOpen] = React.useState(false)
   const [createIndustryOpen, setCreateIndustryOpen] = React.useState(false)
   const [createTemplateOpen, setCreateTemplateOpen] = React.useState(false)
   const [createAttributeOpen, setCreateAttributeOpen] = React.useState(false)
+  const [pendingDeleteCategory, setPendingDeleteCategory] =
+    React.useState<TaxonomyCategory | null>(null)
+  const [pendingDeleteIndustry, setPendingDeleteIndustry] =
+    React.useState<TaxonomyIndustry | null>(null)
 
   const templateMap = React.useMemo(
     () => new Map(templates.map((t) => [t.id, t])),
@@ -1276,7 +1286,7 @@ export function TaxonomyView({
               Taxonomy
             </h1>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-sm text-muted-foreground mt-0.5">
             Manage product categories, industries, specification templates, and the shared Attribute Library.
           </p>
         </div>
@@ -1376,7 +1386,7 @@ export function TaxonomyView({
             ) : (
               <div className="overflow-x-auto">
                 <div
-                  style={categoryTable.buildGridStyle("124px")}
+                  style={categoryTable.buildGridStyle("80px")}
                   className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
                 >
                   {categoryTable.visibleColumns.map((col) => (
@@ -1392,7 +1402,7 @@ export function TaxonomyView({
                       {col.header}
                     </div>
                   ))}
-                  <div className="text-right" />
+                  <div className="text-right">Actions</div>
                 </div>
 
                 {(() => {
@@ -1412,7 +1422,87 @@ export function TaxonomyView({
                       expandedCategoryIds.includes(cat.id) ||
                       childMatchesSearch ||
                       childMatchesFilter
-                    const catGridStyle = categoryTable.buildGridStyle("124px")
+                    const catGridStyle = categoryTable.buildGridStyle("80px")
+                    const renderCategoryActions = () => (
+                      <ActionOverflowMenu
+                        triggerAriaLabel={`Actions for ${cat.name}`}
+                        actions={[
+                          {
+                            key: "view",
+                            label: "View details",
+                            icon: <EyeIcon className="size-3.5" />,
+                            onSelect: () => {
+                              setFocusSubcategoryId(null)
+                              setEditingCategoryId(cat.id)
+                            },
+                          },
+                          {
+                            key: "featured",
+                            label: cat.featured
+                              ? "Remove from featured"
+                              : "Mark as featured",
+                            icon: <StarIcon className="size-3.5" />,
+                            onSelect: () => {
+                              const nextFeatured = !cat.featured
+                              setCategories((prev) =>
+                                prev.map((c) =>
+                                  c.id === cat.id
+                                    ? {
+                                        ...c,
+                                        featured: nextFeatured,
+                                        updatedAt: "Just now",
+                                      }
+                                    : c
+                                )
+                              )
+                              toast.success(
+                                nextFeatured
+                                  ? `Marked "${cat.name}" as featured`
+                                  : `Removed "${cat.name}" from featured`
+                              )
+                            },
+                          },
+                          {
+                            key: "status",
+                            label:
+                              cat.status === "Active"
+                                ? "Move to Draft"
+                                : "Activate category",
+                            icon:
+                              cat.status === "Active" ? (
+                                <ArchiveIcon className="size-3.5" />
+                              ) : (
+                                <CheckCircle2Icon className="size-3.5" />
+                              ),
+                            onSelect: () => {
+                              const nextStatus: TaxonomyStatus =
+                                cat.status === "Active" ? "Draft" : "Active"
+                              setCategories((prev) =>
+                                prev.map((c) =>
+                                  c.id === cat.id
+                                    ? {
+                                        ...c,
+                                        status: nextStatus,
+                                        updatedAt: "Just now",
+                                      }
+                                    : c
+                                )
+                              )
+                              toast.success(
+                                `Updated "${cat.name}" status to ${nextStatus}`
+                              )
+                            },
+                          },
+                          {
+                            key: "delete",
+                            label: "Delete category",
+                            icon: <Trash2Icon className="size-3.5" />,
+                            destructive: true,
+                            onSelect: () => setPendingDeleteCategory(cat),
+                          },
+                        ]}
+                      />
+                    )
 
                     return (
                       <div key={cat.id}>
@@ -1464,19 +1554,7 @@ export function TaxonomyView({
                           </div>
 
                           <div className="flex justify-end pl-10">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="w-full sm:w-auto whitespace-nowrap"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setFocusSubcategoryId(null)
-                                setEditingCategoryId(cat.id)
-                              }}
-                            >
-                              View details
-                            </Button>
+                            {renderCategoryActions()}
                           </div>
                         </div>
 
@@ -1498,19 +1576,7 @@ export function TaxonomyView({
                             </div>
                           ))}
                           <div className="flex justify-end">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="whitespace-nowrap"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setFocusSubcategoryId(null)
-                                setEditingCategoryId(cat.id)
-                              }}
-                            >
-                              View details
-                            </Button>
+                            {renderCategoryActions()}
                           </div>
                         </div>
 
@@ -1663,7 +1729,7 @@ export function TaxonomyView({
             ) : (
               <div className="overflow-x-auto">
                 <div
-                  style={industryTable.buildGridStyle("124px")}
+                  style={industryTable.buildGridStyle("80px")}
                   className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
                 >
                   {industryTable.visibleColumns.map((col) => (
@@ -1678,10 +1744,62 @@ export function TaxonomyView({
                       {col.header}
                     </div>
                   ))}
-                  <div className="text-right" />
+                  <div className="text-right">Actions</div>
                 </div>
 
                 {(() => {
+                  const renderIndustryActions = (ind: IndustryRow) => (
+                    <ActionOverflowMenu
+                      triggerAriaLabel={`Actions for ${ind.name}`}
+                      actions={[
+                        {
+                          key: "view",
+                          label: "View details",
+                          icon: <EyeIcon className="size-3.5" />,
+                          onSelect: () => setEditingIndustryId(ind.id),
+                        },
+                        {
+                          key: "status",
+                          label:
+                            ind.status === "Active"
+                              ? "Move to Draft"
+                              : "Activate industry",
+                          icon:
+                            ind.status === "Active" ? (
+                              <ArchiveIcon className="size-3.5" />
+                            ) : (
+                              <CheckCircle2Icon className="size-3.5" />
+                            ),
+                          onSelect: () => {
+                            const nextStatus: TaxonomyStatus =
+                              ind.status === "Active" ? "Draft" : "Active"
+                            setIndustries((prev) =>
+                              prev.map((i) =>
+                                i.id === ind.id
+                                  ? {
+                                      ...i,
+                                      status: nextStatus,
+                                      updatedAt: "Just now",
+                                    }
+                                  : i
+                              )
+                            )
+                            toast.success(
+                              `Updated "${ind.name}" status to ${nextStatus}`
+                            )
+                          },
+                        },
+                        {
+                          key: "delete",
+                          label: "Delete industry",
+                          icon: <Trash2Icon className="size-3.5" />,
+                          destructive: true,
+                          onSelect: () => setPendingDeleteIndustry(ind),
+                        },
+                      ]}
+                    />
+                  )
+
                   const renderIndustryRow = (ind: IndustryRow) => (
                     <div
                       key={ind.id}
@@ -1697,23 +1815,15 @@ export function TaxonomyView({
                             {ind.summary}
                           </span>
                         </div>
-                        <div className="flex justify-end">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="w-full sm:w-auto whitespace-nowrap"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setEditingIndustryId(ind.id)
-                            }}
-                          >
-                            View details
-                          </Button>
+                        <div
+                          className="flex justify-end"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {renderIndustryActions(ind)}
                         </div>
                       </div>
                       <div
-                        style={industryTable.buildGridStyle("124px")}
+                        style={industryTable.buildGridStyle("80px")}
                         className="hidden lg:grid items-center gap-3 px-4 py-3.5"
                       >
                         {industryTable.visibleColumns.map((col) => (
@@ -1728,19 +1838,11 @@ export function TaxonomyView({
                             {col.render(ind)}
                           </div>
                         ))}
-                        <div className="flex justify-end">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="whitespace-nowrap"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setEditingIndustryId(ind.id)
-                            }}
-                          >
-                            View details
-                          </Button>
+                        <div
+                          className="flex justify-end"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {renderIndustryActions(ind)}
                         </div>
                       </div>
                     </div>
@@ -1858,7 +1960,7 @@ export function TaxonomyView({
                             {col.header}
                           </th>
                         ))}
-                        <th className="w-36 px-4 py-2.5 text-right">Actions</th>
+                        <th className="w-24 px-4 py-2.5 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border bg-white">
@@ -1883,68 +1985,40 @@ export function TaxonomyView({
                               </td>
                             ))}
                             <td className="px-4 py-3 align-top">
-                              <div className="flex items-center justify-end gap-1">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="size-7 text-muted-foreground hover:text-foreground"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setEditingTemplateId(tpl.id)
-                                  }}
-                                  aria-label={`Edit ${tpl.name}`}
-                                  title="Edit template"
-                                >
-                                  <PencilIcon className="size-3.5" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="size-7 text-muted-foreground hover:text-foreground"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    handleDuplicateTemplate(tpl)
-                                  }}
-                                  aria-label={`Duplicate ${tpl.name}`}
-                                  title="Duplicate template"
-                                >
-                                  <CopyIcon className="size-3.5" />
-                                </Button>
-                                {tpl.status !== "Archived" && (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="size-7 text-muted-foreground hover:text-foreground"
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      handleArchiveTemplate(tpl.id)
-                                    }}
-                                    aria-label={`Archive ${tpl.name}`}
-                                    title="Archive template"
-                                  >
-                                    <ArchiveIcon className="size-3.5" />
-                                  </Button>
-                                )}
-                                {tpl.productCount > 0 && onViewTemplateProducts && (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="size-7 text-muted-foreground hover:text-foreground"
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      onViewTemplateProducts(tpl.id)
-                                    }}
-                                    aria-label={`View products for ${tpl.name}`}
-                                    title="View associated products"
-                                  >
-                                    <ExternalLinkIcon className="size-3.5" />
-                                  </Button>
-                                )}
-                              </div>
+                              <ActionOverflowMenu
+                                buttonSize="size-7"
+                                triggerAriaLabel={`Actions for ${tpl.name}`}
+                                actions={[
+                                  {
+                                    key: "edit",
+                                    label: "Edit template",
+                                    icon: <PencilIcon className="size-3.5" />,
+                                    onSelect: () => setEditingTemplateId(tpl.id),
+                                  },
+                                  {
+                                    key: "duplicate",
+                                    label: "Duplicate template",
+                                    icon: <CopyIcon className="size-3.5" />,
+                                    onSelect: () => handleDuplicateTemplate(tpl),
+                                  },
+                                  tpl.status !== "Archived" && {
+                                    key: "archive",
+                                    label: "Archive template",
+                                    icon: <ArchiveIcon className="size-3.5" />,
+                                    onSelect: () => handleArchiveTemplate(tpl.id),
+                                  },
+                                  tpl.productCount > 0 &&
+                                    onViewTemplateProducts && {
+                                      key: "view-products",
+                                      label: "View associated products",
+                                      icon: (
+                                        <ExternalLinkIcon className="size-3.5" />
+                                      ),
+                                      onSelect: () =>
+                                        onViewTemplateProducts(tpl.id),
+                                    },
+                                ]}
+                              />
                             </td>
                           </tr>
                         )
@@ -2113,6 +2187,58 @@ export function TaxonomyView({
           setEditingTemplateId(nextId)
           toast.success(`Created specification template "${created.name}"`)
           onRecordAudit?.("Created specification template", created.name)
+        }}
+      />
+
+      <ConfirmRemoveDialog
+        open={pendingDeleteCategory !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteCategory(null)
+        }}
+        title={
+          pendingDeleteCategory
+            ? `Delete ${pendingDeleteCategory.name}?`
+            : "Delete category?"
+        }
+        description={
+          pendingDeleteCategory
+            ? `This will remove ${pendingDeleteCategory.name} and its ${pendingDeleteCategory.subcategories.length} subcategories from the taxonomy hierarchy.`
+            : "This action cannot be undone."
+        }
+        confirmLabel="Delete category"
+        onConfirm={() => {
+          if (!pendingDeleteCategory) return
+          const target = pendingDeleteCategory
+          setCategories((prev) => prev.filter((c) => c.id !== target.id))
+          toast.success(`Removed category "${target.name}"`)
+          onRecordAudit?.("Deleted taxonomy category", target.name)
+          setPendingDeleteCategory(null)
+        }}
+      />
+
+      <ConfirmRemoveDialog
+        open={pendingDeleteIndustry !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteIndustry(null)
+        }}
+        title={
+          pendingDeleteIndustry
+            ? `Delete ${pendingDeleteIndustry.name}?`
+            : "Delete industry?"
+        }
+        description={
+          pendingDeleteIndustry
+            ? `This will remove ${pendingDeleteIndustry.name} from industry discovery and mappings.`
+            : "This action cannot be undone."
+        }
+        confirmLabel="Delete industry"
+        onConfirm={() => {
+          if (!pendingDeleteIndustry) return
+          const target = pendingDeleteIndustry
+          setIndustries((prev) => prev.filter((i) => i.id !== target.id))
+          toast.success(`Removed industry "${target.name}"`)
+          onRecordAudit?.("Deleted taxonomy industry", target.name)
+          setPendingDeleteIndustry(null)
         }}
       />
     </div>

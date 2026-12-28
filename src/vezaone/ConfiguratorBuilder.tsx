@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/table"
 import { TabCount } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { ActionOverflowMenu } from "@/src/vezaone/ActionOverflowMenu"
 import { ConfirmRemoveDialog } from "@/src/vezaone/ConfirmRemoveDialog"
 import { SegmentedControl } from "@/src/vezaone/SegmentedControl"
 import {
@@ -742,66 +743,54 @@ export function ConfiguratorBuilder({
                               </Label>
                             </div>
 
-                            <div className="flex items-center gap-0.5 ml-auto shrink-0">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                title="Move section up"
-                                aria-label={`Move ${section.title} up`}
-                                disabled={idx === 0}
-                                onClick={() => moveSection(idx, -1)}
-                              >
-                                <ArrowUpIcon className="size-3.5" />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                title="Move section down"
-                                aria-label={`Move ${section.title} down`}
-                                disabled={idx === value.sections.length - 1}
-                                onClick={() => moveSection(idx, 1)}
-                              >
-                                <ArrowDownIcon className="size-3.5" />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                title="Duplicate section"
-                                aria-label={`Duplicate ${section.title}`}
-                                onClick={() => duplicateSection(section)}
-                              >
-                                <CopyIcon className="size-3.5" />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                title="Remove section"
-                                aria-label={`Remove ${section.title}`}
-                                className="text-slate-500 hover:text-[#c62828] hover:bg-red-50"
-                                onClick={() =>
-                                  setPendingRemoval({
-                                    title: "Remove section?",
-                                    description: (
-                                      <>
-                                        This will remove{" "}
-                                        <span className="font-semibold text-[#081b49]">
-                                          {section.title || "this section"}
-                                        </span>{" "}
-                                        and all of its options from the configurator.
-                                      </>
-                                    ),
-                                    confirmLabel: "Remove section",
-                                    onConfirm: () => deleteSection(section.id),
-                                  })
-                                }
-                              >
-                                <Trash2Icon className="size-3.5" />
-                              </Button>
-                            </div>
+                            <ActionOverflowMenu
+                              className="ml-auto shrink-0"
+                              buttonSize="size-7"
+                              triggerAriaLabel={`Actions for ${section.title || "section"}`}
+                              actions={[
+                                {
+                                  key: "move-up",
+                                  label: "Move section up",
+                                  icon: <ArrowUpIcon className="size-3.5" />,
+                                  disabled: idx === 0,
+                                  onSelect: () => moveSection(idx, -1),
+                                },
+                                {
+                                  key: "move-down",
+                                  label: "Move section down",
+                                  icon: <ArrowDownIcon className="size-3.5" />,
+                                  disabled: idx === value.sections.length - 1,
+                                  onSelect: () => moveSection(idx, 1),
+                                },
+                                {
+                                  key: "duplicate",
+                                  label: "Duplicate section",
+                                  icon: <CopyIcon className="size-3.5" />,
+                                  onSelect: () => duplicateSection(section),
+                                },
+                                {
+                                  key: "remove",
+                                  label: "Remove section",
+                                  icon: <Trash2Icon className="size-3.5" />,
+                                  destructive: true,
+                                  onSelect: () =>
+                                    setPendingRemoval({
+                                      title: "Remove section?",
+                                      description: (
+                                        <>
+                                          This will remove{" "}
+                                          <span className="font-semibold text-[#081b49]">
+                                            {section.title || "this section"}
+                                          </span>{" "}
+                                          and all of its options from the configurator.
+                                        </>
+                                      ),
+                                      confirmLabel: "Remove section",
+                                      onConfirm: () => deleteSection(section.id),
+                                    }),
+                                },
+                              ]}
+                            />
                           </div>
 
                           {/* Section Body */}

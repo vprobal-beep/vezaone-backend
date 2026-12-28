@@ -1,8 +1,11 @@
 import * as React from "react"
 import {
   AlertCircleIcon,
+  CheckCircle2Icon,
   CheckIcon,
   ExternalLinkIcon,
+  EyeIcon,
+  EyeOffIcon,
   FileTextIcon,
   GraduationCapIcon,
   ImageIcon,
@@ -12,6 +15,7 @@ import {
   PlusIcon,
   SaveIcon,
   SparklesIcon,
+  StarIcon,
   Trash2Icon,
   UploadIcon,
   XIcon,
@@ -77,7 +81,11 @@ import {
   type TrainingLinkRecord,
   type TrainingLinkStatus,
 } from "@/src/vezaone/documents-data"
-import { ConfirmRemoveContent } from "@/src/vezaone/ConfirmRemoveDialog"
+import { ActionOverflowMenu } from "@/src/vezaone/ActionOverflowMenu"
+import {
+  ConfirmRemoveContent,
+  ConfirmRemoveDialog,
+} from "@/src/vezaone/ConfirmRemoveDialog"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
 import { TabDescription } from "@/src/vezaone/TabDescription"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
@@ -257,6 +265,10 @@ export function DocumentsTrainingView({
 
   // Create document dialog
   const [createDocOpen, setCreateDocOpen] = React.useState(false)
+  const [pendingDeleteDoc, setPendingDeleteDoc] =
+    React.useState<TechnicalDocumentRecord | null>(null)
+  const [pendingDeleteLink, setPendingDeleteLink] =
+    React.useState<TrainingLinkRecord | null>(null)
 
   // Unconditional drill-down lookups (Rules of Hooks safe)
   const editingDoc = React.useMemo(
@@ -561,7 +573,7 @@ export function DocumentsTrainingView({
   })
 
   const docsGridStyle = React.useMemo(
-    () => docsTable.buildGridStyle("120px"),
+    () => docsTable.buildGridStyle("80px"),
     [docsTable]
   )
 
@@ -875,7 +887,7 @@ export function DocumentsTrainingView({
   })
 
   const linksGridStyle = React.useMemo(
-    () => linksTable.buildGridStyle("120px"),
+    () => linksTable.buildGridStyle("80px"),
     [linksTable]
   )
 
@@ -1010,6 +1022,167 @@ export function DocumentsTrainingView({
     )
   }
 
+  function renderDocActions(doc: TechnicalDocumentRecord) {
+    return (
+      <ActionOverflowMenu
+        triggerAriaLabel={`Actions for ${doc.title}`}
+        triggerTitle="Document actions"
+        actions={[
+          {
+            key: "view",
+            label: "View details",
+            icon: <EyeIcon className="size-3.5" />,
+            onSelect: () => setEditingDocId(doc.id),
+          },
+          doc.status !== "Published"
+            ? {
+                key: "publish",
+                label: "Approve & publish",
+                icon: <CheckCircle2Icon className="size-3.5" />,
+                onSelect: () => {
+                  setDocuments((prev) =>
+                    prev.map((d) =>
+                      d.id === doc.id
+                        ? { ...d, status: "Published", updatedAt: "Just now" }
+                        : d
+                    )
+                  )
+                  toast.success(`Published "${doc.title}"`)
+                },
+              }
+            : {
+                key: "review",
+                label: "Mark as needs review",
+                icon: <EyeOffIcon className="size-3.5" />,
+                onSelect: () => {
+                  setDocuments((prev) =>
+                    prev.map((d) =>
+                      d.id === doc.id
+                        ? {
+                            ...d,
+                            status: "Needs review",
+                            updatedAt: "Just now",
+                          }
+                        : d
+                    )
+                  )
+                  toast.success(`Marked "${doc.title}" as Needs review`)
+                },
+              },
+          doc.docType === "Datasheet" &&
+            !doc.isPrimaryDatasheet && {
+              key: "primary",
+              label: "Set as primary datasheet",
+              icon: <StarIcon className="size-3.5" />,
+              onSelect: () => {
+                setDocuments((prev) =>
+                  prev.map((d) =>
+                    d.productId === doc.productId && d.docType === "Datasheet"
+                      ? {
+                          ...d,
+                          isPrimaryDatasheet: d.id === doc.id,
+                          updatedAt:
+                            d.id === doc.id ? "Just now" : d.updatedAt,
+                        }
+                      : d
+                  )
+                )
+                toast.success(
+                  `Set "${doc.title}" as primary datasheet for ${doc.productName}`
+                )
+              },
+            },
+          {
+            key: "delete",
+            label: "Delete document",
+            icon: <Trash2Icon className="size-3.5" />,
+            destructive: true,
+            onSelect: () => setPendingDeleteDoc(doc),
+          },
+        ]}
+      />
+    )
+  }
+
+  function renderTrainingLinkActions(link: TrainingLinkRow) {
+    return (
+      <ActionOverflowMenu
+        triggerAriaLabel={`Actions for ${link.title}`}
+        triggerTitle="Training link actions"
+        actions={[
+          {
+            key: "view",
+            label: "View details",
+            icon: <EyeIcon className="size-3.5" />,
+            onSelect: () => setEditingLinkId(link.id),
+          },
+          {
+            key: "pin",
+            label: link.pinToHomepage
+              ? "Unpin from homepage"
+              : "Pin to homepage",
+            icon: <PinIcon className="size-3.5" />,
+            onSelect: () => {
+              const nextPinned = !link.pinToHomepage
+              const nextOrder =
+                trainingLinks.filter((l) => l.pinToHomepage).length + 1
+              setTrainingLinks((prev) =>
+                prev.map((l) =>
+                  l.id === link.id
+                    ? {
+                        ...l,
+                        pinToHomepage: nextPinned,
+                        homepageOrder: nextPinned ? nextOrder : l.homepageOrder,
+                        updatedAt: "Just now",
+                      }
+                    : l
+                )
+              )
+              toast.success(
+                nextPinned
+                  ? `Pinned "${link.title}" to homepage`
+                  : `Unpinned "${link.title}" from homepage`
+              )
+            },
+          },
+          {
+            key: "toggle-status",
+            label: link.status === "Active" ? "Hide link" : "Activate link",
+            icon:
+              link.status === "Active" ? (
+                <EyeOffIcon className="size-3.5" />
+              ) : (
+                <CheckCircle2Icon className="size-3.5" />
+              ),
+            onSelect: () => {
+              const nextStatus: TrainingLinkStatus =
+                link.status === "Active" ? "Hidden" : "Active"
+              setTrainingLinks((prev) =>
+                prev.map((l) =>
+                  l.id === link.id
+                    ? { ...l, status: nextStatus, updatedAt: "Just now" }
+                    : l
+                )
+              )
+              toast.success(
+                nextStatus === "Active"
+                  ? `Activated "${link.title}"`
+                  : `Hid "${link.title}"`
+              )
+            },
+          },
+          {
+            key: "delete",
+            label: "Delete training link",
+            icon: <Trash2Icon className="size-3.5" />,
+            destructive: true,
+            onSelect: () => setPendingDeleteLink(link),
+          },
+        ]}
+      />
+    )
+  }
+
   function renderDocumentRow(doc: TechnicalDocumentRecord) {
     return (
       <div
@@ -1019,46 +1192,37 @@ export function DocumentsTrainingView({
       >
         {/* Mobile stacked card */}
         <div className="flex flex-col gap-3 p-4 lg:hidden">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground mt-0.5">
-              <FileTextIcon className="size-4" />
-            </div>
-            <div className="flex flex-col min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-sm font-medium text-foreground">
-                  {doc.title}
-                </span>
-                {doc.isPrimaryDatasheet && (
-                  <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground whitespace-nowrap">
-                    Primary
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground mt-0.5">
+                <FileTextIcon className="size-4" />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-sm font-medium text-foreground">
+                    {doc.title}
                   </span>
-                )}
-              </div>
-              <span className="text-xs text-muted-foreground tabular-nums truncate mt-0.5">
-                {doc.fileName} · {doc.version}
-              </span>
-              <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground">
-                <span>{doc.docType}</span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {doc.manufacturer} {doc.productName}
+                  {doc.isPrimaryDatasheet && (
+                    <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground whitespace-nowrap">
+                      Primary
+                    </span>
+                  )}
+                </div>
+                <span className="text-xs text-muted-foreground tabular-nums truncate mt-0.5">
+                  {doc.fileName} · {doc.version}
                 </span>
-                <DocStatusBadge status={doc.status} />
+                <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-muted-foreground">
+                  <span>{doc.docType}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {doc.manufacturer} {doc.productName}
+                  </span>
+                  <DocStatusBadge status={doc.status} />
+                </div>
               </div>
             </div>
+            {renderDocActions(doc)}
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="w-full sm:w-auto self-start whitespace-nowrap"
-            onClick={(e) => {
-              e.stopPropagation()
-              setEditingDocId(doc.id)
-            }}
-          >
-            View details
-          </Button>
         </div>
 
         {/* Desktop dynamic CSS grid row */}
@@ -1079,18 +1243,7 @@ export function DocumentsTrainingView({
             </div>
           ))}
           <div className="min-w-0 flex justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="whitespace-nowrap"
-              onClick={(e) => {
-                e.stopPropagation()
-                setEditingDocId(doc.id)
-              }}
-            >
-              View details
-            </Button>
+            {renderDocActions(doc)}
           </div>
         </div>
       </div>
@@ -1110,63 +1263,54 @@ export function DocumentsTrainingView({
       >
         {/* Mobile stacked card */}
         <div className="flex flex-col gap-3 p-4 lg:hidden">
-          <div className="flex items-start gap-3 min-w-0">
-            <TrainingThumbnail
-              title={link.title}
-              thumbnailUrl={link.thumbnailUrl}
-              linkedCategoryNames={link.linkedCategoryNames}
-              size="row"
-            />
-            <div className="flex flex-col min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-sm font-medium text-foreground">
-                  {link.title}
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <div className="flex items-start gap-3 min-w-0">
+              <TrainingThumbnail
+                title={link.title}
+                thumbnailUrl={link.thumbnailUrl}
+                linkedCategoryNames={link.linkedCategoryNames}
+                size="row"
+              />
+              <div className="flex flex-col min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-sm font-medium text-foreground">
+                    {link.title}
+                  </span>
+                  {link.pinToHomepage && (
+                    <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[10px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
+                      Homepage
+                    </span>
+                  )}
+                  {link.durationLabel && (
+                    <span className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground tabular-nums whitespace-nowrap">
+                      {link.durationLabel}
+                    </span>
+                  )}
+                </div>
+                <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                  {link.summary}
                 </span>
-                {link.pinToHomepage && (
-                  <span className="inline-flex items-center rounded-[var(--radius-small)] border border-[#c9daee] bg-[#e5f2fd] px-1.5 py-0.5 text-[10px] font-normal leading-none text-[#0754ca] whitespace-nowrap">
-                    Homepage
-                  </span>
-                )}
-                {link.durationLabel && (
-                  <span className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground tabular-nums whitespace-nowrap">
-                    {link.durationLabel}
-                  </span>
-                )}
-              </div>
-              <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
-                {link.summary}
-              </span>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-xs text-muted-foreground">
-                {href && (
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="inline-flex items-center gap-1 text-[var(--text-link)] hover:underline truncate max-w-[220px]"
-                  >
-                    <span className="truncate">{displayUrl}</span>
-                    <ExternalLinkIcon className="size-3 shrink-0" />
-                  </a>
-                )}
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">{linkedSummary.mobileText}</span>
-                <DocStatusBadge status={link.status} />
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-xs text-muted-foreground">
+                  {href && (
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 text-[var(--text-link)] hover:underline truncate max-w-[220px]"
+                    >
+                      <span className="truncate">{displayUrl}</span>
+                      <ExternalLinkIcon className="size-3 shrink-0" />
+                    </a>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">{linkedSummary.mobileText}</span>
+                  <DocStatusBadge status={link.status} />
+                </div>
               </div>
             </div>
+            {renderTrainingLinkActions(link)}
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="w-full sm:w-auto self-start whitespace-nowrap"
-            onClick={(e) => {
-              e.stopPropagation()
-              setEditingLinkId(link.id)
-            }}
-          >
-            View details
-          </Button>
         </div>
 
         {/* Desktop dynamic CSS grid row */}
@@ -1187,18 +1331,7 @@ export function DocumentsTrainingView({
             </div>
           ))}
           <div className="min-w-0 flex justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="whitespace-nowrap"
-              onClick={(e) => {
-                e.stopPropagation()
-                setEditingLinkId(link.id)
-              }}
-            >
-              View details
-            </Button>
+            {renderTrainingLinkActions(link)}
           </div>
         </div>
       </div>
@@ -1220,7 +1353,7 @@ export function DocumentsTrainingView({
               Documents & Training
             </h1>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-sm text-muted-foreground mt-0.5">
             Maintain verified technical datasheets, compliance certificates, and external Build Skills. Work Safer. training links.
           </p>
         </div>
@@ -1491,6 +1624,56 @@ export function DocumentsTrainingView({
           setDocuments((prev) => [created, ...prev])
           setEditingDocId(nextId)
           toast.success(`Added document "${created.title}" (v1.0)`)
+        }}
+      />
+
+      <ConfirmRemoveDialog
+        open={pendingDeleteDoc !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteDoc(null)
+        }}
+        title={
+          pendingDeleteDoc
+            ? `Delete ${pendingDeleteDoc.title}?`
+            : "Delete document?"
+        }
+        description={
+          pendingDeleteDoc
+            ? `This will remove "${pendingDeleteDoc.title}" (${pendingDeleteDoc.fileName}) from technical documents.`
+            : "This action cannot be undone."
+        }
+        confirmLabel="Delete document"
+        onConfirm={() => {
+          if (!pendingDeleteDoc) return
+          const target = pendingDeleteDoc
+          setDocuments((prev) => prev.filter((d) => d.id !== target.id))
+          toast.success(`Removed document "${target.title}"`)
+          setPendingDeleteDoc(null)
+        }}
+      />
+
+      <ConfirmRemoveDialog
+        open={pendingDeleteLink !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteLink(null)
+        }}
+        title={
+          pendingDeleteLink
+            ? `Delete ${pendingDeleteLink.title}?`
+            : "Delete training link?"
+        }
+        description={
+          pendingDeleteLink
+            ? `This will remove "${pendingDeleteLink.title}" from external training links.`
+            : "This action cannot be undone."
+        }
+        confirmLabel="Delete training link"
+        onConfirm={() => {
+          if (!pendingDeleteLink) return
+          const target = pendingDeleteLink
+          setTrainingLinks((prev) => prev.filter((l) => l.id !== target.id))
+          toast.success(`Removed training link "${target.title}"`)
+          setPendingDeleteLink(null)
         }}
       />
     </div>

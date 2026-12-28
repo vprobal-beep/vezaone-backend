@@ -113,6 +113,7 @@ import {
   INITIAL_TAXONOMY_CATEGORIES,
   type TaxonomyCategory,
 } from "@/src/vezaone/taxonomy-data"
+import { ActionOverflowMenu } from "@/src/vezaone/ActionOverflowMenu"
 import { AttributeDrawer } from "@/src/vezaone/AttributeDrawer"
 import {
   ConfirmRemoveContent,
@@ -1324,47 +1325,40 @@ export function ProductDetailEditor({
                               {resolved.value}
                             </span>
                           </div>
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="size-6 text-muted-foreground"
-                              disabled={idx === 0}
-                              onClick={() => handleMoveSummaryRef(idx, -1)}
-                              aria-label={`Move ${resolved.label} up`}
-                            >
-                              <ArrowUpIcon className="size-3" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="size-6 text-muted-foreground"
-                              disabled={idx === draft.summaryRefs.length - 1}
-                              onClick={() => handleMoveSummaryRef(idx, 1)}
-                              aria-label={`Move ${resolved.label} down`}
-                            >
-                              <ArrowDownIcon className="size-3" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="size-6 text-muted-foreground hover:text-destructive"
-                              onClick={() =>
-                                setDraft((prev) => ({
-                                  ...prev,
-                                  summaryRefs: prev.summaryRefs.filter(
-                                    (r) => r.id !== ref.id
-                                  ),
-                                }))
-                              }
-                              aria-label={`Unpin ${resolved.label}`}
-                            >
-                              <XIcon className="size-3.5" />
-                            </Button>
-                          </div>
+                          <ActionOverflowMenu
+                            className="shrink-0"
+                            buttonSize="size-7"
+                            triggerAriaLabel={`Actions for ${resolved.label}`}
+                            actions={[
+                              {
+                                key: "move-up",
+                                label: "Move up",
+                                icon: <ArrowUpIcon className="size-3.5" />,
+                                disabled: idx === 0,
+                                onSelect: () => handleMoveSummaryRef(idx, -1),
+                              },
+                              {
+                                key: "move-down",
+                                label: "Move down",
+                                icon: <ArrowDownIcon className="size-3.5" />,
+                                disabled: idx === draft.summaryRefs.length - 1,
+                                onSelect: () => handleMoveSummaryRef(idx, 1),
+                              },
+                              {
+                                key: "unpin",
+                                label: "Unpin highlight",
+                                icon: <XIcon className="size-3.5" />,
+                                destructive: true,
+                                onSelect: () =>
+                                  setDraft((prev) => ({
+                                    ...prev,
+                                    summaryRefs: prev.summaryRefs.filter(
+                                      (r) => r.id !== ref.id
+                                    ),
+                                  })),
+                              },
+                            ]}
+                          />
                         </div>
                       )
                     })}

@@ -13,6 +13,7 @@ import {
   type SpecAttributeDefinition,
   type SpecTemplate,
 } from "@/src/vezaone/spec-data"
+import { ActionOverflowMenu } from "@/src/vezaone/ActionOverflowMenu"
 import { AttributeDrawer } from "@/src/vezaone/AttributeDrawer"
 import { ConfirmRemoveDialog } from "@/src/vezaone/ConfirmRemoveDialog"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
@@ -308,63 +309,41 @@ export function AttributeLibraryView({
   function renderActions(attr: AttributeRow) {
     const isInUse = attr.usageTemplateCount > 0 || attr.usageProductCount > 0
     return (
-      <div className="flex items-center justify-end gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="size-8 text-muted-foreground hover:text-foreground"
-          onClick={(e) => {
-            e.stopPropagation()
-            setEditingAttr(attr)
-          }}
-          aria-label={`Edit ${attr.name}`}
-        >
-          <PencilIcon className="size-3.5" />
-        </Button>
-
-        {attr.status !== "Archived" && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-8 text-muted-foreground hover:text-foreground"
-            onClick={(e) => {
-              e.stopPropagation()
-              onArchiveAttribute(attr.id)
-            }}
-            aria-label={`Archive ${attr.name}`}
-            title="Archive attribute"
-          >
-            <ArchiveIcon className="size-3.5" />
-          </Button>
-        )}
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="size-8 text-muted-foreground hover:text-destructive"
-          onClick={(e) => {
-            e.stopPropagation()
-            if (isInUse) {
-              toast.error(
-                `Cannot delete "${attr.name}" while used in ${attr.usageTemplateCount} template(s) or ${attr.usageProductCount} product(s). Archive it instead.`
-              )
-              return
-            }
-            setPendingDelete(attr)
-          }}
-          aria-label={`Delete ${attr.name}`}
-          title={
-            isInUse
+      <ActionOverflowMenu
+        triggerAriaLabel={`Actions for ${attr.name}`}
+        actions={[
+          {
+            key: "edit",
+            label: "Edit attribute",
+            icon: <PencilIcon className="size-3.5" />,
+            onSelect: () => setEditingAttr(attr),
+          },
+          attr.status !== "Archived" && {
+            key: "archive",
+            label: "Archive attribute",
+            icon: <ArchiveIcon className="size-3.5" />,
+            onSelect: () => onArchiveAttribute(attr.id),
+          },
+          {
+            key: "delete",
+            label: isInUse ? "Delete (in use)" : "Delete attribute",
+            title: isInUse
               ? "In use — archive instead of deleting"
-              : "Delete unused attribute"
-          }
-        >
-          <Trash2Icon className="size-3.5" />
-        </Button>
-      </div>
+              : "Delete unused attribute",
+            icon: <Trash2Icon className="size-3.5" />,
+            destructive: true,
+            onSelect: () => {
+              if (isInUse) {
+                toast.error(
+                  `Cannot delete "${attr.name}" while used in ${attr.usageTemplateCount} template(s) or ${attr.usageProductCount} product(s). Archive it instead.`
+                )
+                return
+              }
+              setPendingDelete(attr)
+            },
+          },
+        ]}
+      />
     )
   }
 

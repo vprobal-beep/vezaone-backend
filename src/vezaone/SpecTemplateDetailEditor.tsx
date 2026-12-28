@@ -59,6 +59,7 @@ import {
   type TemplateAttributeEntry,
 } from "@/src/vezaone/spec-data"
 import type { TaxonomyCategory } from "@/src/vezaone/taxonomy-data"
+import { ActionOverflowMenu } from "@/src/vezaone/ActionOverflowMenu"
 import { AttributeDrawer } from "@/src/vezaone/AttributeDrawer"
 import { ConfirmRemoveDialog } from "@/src/vezaone/ConfirmRemoveDialog"
 import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
@@ -364,48 +365,45 @@ export function SpecTemplateDetailEditor({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => onDuplicate(draft)}
-              className="whitespace-nowrap"
-            >
-              <CopyIcon className="size-3.5" />
-              Duplicate
-            </Button>
-
-            {draft.status !== "Archived" && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => onArchive(draft.id)}
-                className="whitespace-nowrap"
-              >
-                <ArchiveIcon className="size-3.5" />
-                Archive
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="text-destructive hover:text-destructive whitespace-nowrap"
-              onClick={() => {
-                if (!canHardDelete) {
-                  toast.error(
-                    `Cannot delete while assigned to ${assignmentCount} classification(s) or ${associatedProductCount} product(s). Archive it instead.`
-                  )
-                  return
-                }
-                setPendingDeleteOpen(true)
-              }}
-            >
-              <Trash2Icon className="size-3.5" />
-              Delete
-            </Button>
+            <ActionOverflowMenu
+              triggerVariant="outline"
+              triggerAriaLabel={`Actions for ${draft.name || "template"}`}
+              actions={[
+                {
+                  key: "duplicate",
+                  label: "Duplicate",
+                  icon: <CopyIcon className="size-3.5" />,
+                  inlineVariant: "outline",
+                  showInlineLabel: true,
+                  onSelect: () => onDuplicate(draft),
+                },
+                draft.status !== "Archived" && {
+                  key: "archive",
+                  label: "Archive",
+                  icon: <ArchiveIcon className="size-3.5" />,
+                  inlineVariant: "outline",
+                  showInlineLabel: true,
+                  onSelect: () => onArchive(draft.id),
+                },
+                {
+                  key: "delete",
+                  label: "Delete",
+                  icon: <Trash2Icon className="size-3.5" />,
+                  inlineVariant: "outline",
+                  showInlineLabel: true,
+                  destructive: true,
+                  onSelect: () => {
+                    if (!canHardDelete) {
+                      toast.error(
+                        `Cannot delete while assigned to ${assignmentCount} classification(s) or ${associatedProductCount} product(s). Archive it instead.`
+                      )
+                      return
+                    }
+                    setPendingDeleteOpen(true)
+                  },
+                },
+              ]}
+            />
 
             <Button type="button" variant="outline" size="sm" onClick={onBack}>
               Discard

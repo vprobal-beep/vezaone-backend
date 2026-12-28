@@ -362,7 +362,7 @@ export function EnterpriseApiView({
               API Management
             </h1>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-sm text-muted-foreground mt-0.5">
             Manage API subscribers, API credentials, procurement ERP syncs, and scheduled catalog exports.
           </p>
         </div>
