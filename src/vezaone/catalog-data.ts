@@ -20,20 +20,31 @@ export type ProductLifecycleStatus =
   | "Active"
   | "Deprecated"
   | "Obsolete"
+  | "Archived"
 
 export const VEZAONE_LIFECYCLE_OPTIONS: {
   value: ProductLifecycleStatus
   label: string
 }[] = [
-  { value: "Draft", label: "Draft" },
-  { value: "In Progress", label: "In Progress" },
-  { value: "In Review", label: "In Review" },
-  { value: "Approved", label: "Approved" },
-  { value: "Rejected", label: "Rejected" },
   { value: "Active", label: "Active" },
   { value: "Deprecated", label: "Deprecated" },
   { value: "Obsolete", label: "Obsolete" },
+  { value: "Draft", label: "Draft (internal)" },
+  { value: "In Progress", label: "In Progress (internal)" },
+  { value: "In Review", label: "In Review (internal)" },
+  { value: "Approved", label: "Approved (internal)" },
+  { value: "Rejected", label: "Rejected (internal)" },
+  { value: "Archived", label: "Archived (internal)" },
 ]
+
+export function compareLifecycleOrder(a: string, b: string): number {
+  const indexA = VEZAONE_LIFECYCLE_OPTIONS.findIndex((opt) => opt.value === a)
+  const indexB = VEZAONE_LIFECYCLE_OPTIONS.findIndex((opt) => opt.value === b)
+  const rankA = indexA === -1 ? Number.MAX_SAFE_INTEGER : indexA
+  const rankB = indexB === -1 ? Number.MAX_SAFE_INTEGER : indexB
+  if (rankA !== rankB) return rankA - rankB
+  return a.localeCompare(b, undefined, { sensitivity: "base" })
+}
 
 export function formatLifecycleLabel(status: ProductLifecycleStatus): string {
   return (

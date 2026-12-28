@@ -67,7 +67,11 @@ import {
 } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { MetricStrip, RecordDialog, type MetricItem } from "@/src/wireframe"
-import type { StewardshipType, VezaOneProduct } from "@/src/vezaone/catalog-data"
+import {
+  formatLifecycleLabel,
+  type StewardshipType,
+  type VezaOneProduct,
+} from "@/src/vezaone/catalog-data"
 import type {
   BusinessRegistrationRecord,
   BusinessRegistrationStatus,
@@ -3011,7 +3015,8 @@ function BrandProfileEditor({
                       {prod.name} ({prod.model})
                     </span>
                     <span className="text-xs text-muted-foreground tabular-nums">
-                      SKU: {prod.sku} · {prod.category} · {prod.lifecycle}
+                      SKU: {prod.sku} · {prod.category} ·{" "}
+                      {formatLifecycleLabel(prod.lifecycle)}
                     </span>
                   </div>
                   {onOpenProduct && (

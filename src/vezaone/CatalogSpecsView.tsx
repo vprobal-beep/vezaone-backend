@@ -28,6 +28,12 @@ import {
   type TableGroupingOption,
   type TablePreferencesState,
 } from "@/src/vezaone/configurable-table"
+import {
+  CatalogBulkActionsDropdown,
+  ImportProductsCsvDialog,
+  exportProductsToCsv,
+  type ParsedProductImportRow,
+} from "@/src/vezaone/CatalogBulkActions"
 import { ConfirmRemoveDialog } from "@/src/vezaone/ConfirmRemoveDialog"
 import {
   CreateProductDialog,
@@ -39,6 +45,7 @@ import { ENABLE_API_FEATURE } from "@/src/vezaone/feature-flags"
 import { TabDescription } from "@/src/vezaone/TabDescription"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
 import {
+  compareLifecycleOrder,
   createDefaultProductDetail,
   formatLifecycleLabel,
   INITIAL_VEZAONE_PRODUCTS,
@@ -109,7 +116,7 @@ const PRODUCT_FILTER_FIELDS: FilterFieldConfig<VezaOneProduct>[] = [
       formatLifecycleLabel(v as VezaOneProduct["lifecycle"]),
     getOptions: (rows) =>
       Array.from(new Set(rows.map((r) => r.lifecycle)))
-        .sort()
+        .sort(compareLifecycleOrder)
         .map((v) => ({ value: v, label: formatLifecycleLabel(v) })),
     allowEmptyChecks: false,
   },
@@ -469,6 +476,7 @@ export function CatalogSpecsView({
     Record<string, boolean>
   >({})
   const [createOpen, setCreateOpen] = React.useState(false)
+  const [bulkImportOpen, setBulkImportOpen] = React.useState(false)
   const [pendingBulkDeleteIds, setPendingBulkDeleteIds] = React.useState<
     string[] | null
   >(null)
@@ -642,7 +650,11 @@ export function CatalogSpecsView({
       else map.set(key, [row])
     }
     return Array.from(map.entries())
-      .sort(([a], [b]) => a.localeCompare(b, undefined, { sensitivity: "base" }))
+      .sort(([a], [b]) =>
+        activeGroupingOption.key === "lifecycle"
+          ? compareLifecycleOrder(a, b)
+          : a.localeCompare(b, undefined, { sensitivity: "base" })
+      )
       .map(([key, rows]) => ({
         key,
         label: activeGroupingOption.formatGroupLabel
@@ -745,6 +757,196 @@ export function CatalogSpecsView({
       `Created draft ${created.manufacturer} ${created.name} (${created.sku})`
     )
     onRecordAudit?.("Created draft product", `${created.manufacturer} ${created.name}`)
+  }
+
+  function handleBulkExport() {
+    const selectedSet = new Set(visibleSelectedIds)
+    const targets = products.filter(
+      (p) => visibleRowIdSet.has(p.id) && selectedSet.has(p.id)
+    )
+    if (targets.length === 0) return
+    exportProductsToCsv(targets)
+    toast.success(
+      `Exported ${targets.length} ${targets.length === 1 ? "product" : "products"} to CSV`
+    )
+    onRecordAudit?.(
+      "Exported catalog products",
+      `${targets.length} selected ${targets.length === 1 ? "product" : "products"}`
+    )
+  }
+
+  function handleBulkArchive() {
+    const targetIds = visibleSelectedIds.filter((id) => visibleRowIdSet.has(id))
+    if (targetIds.length === 0) return
+    const targetSet = new Set(targetIds)
+    const previousSnapshots = new Map<
+      string,
+      { lifecycle: VezaOneProduct["lifecycle"]; updatedAt: string }
+    >()
+    for (const p of products) {
+      if (targetSet.has(p.id) && p.lifecycle !== "Archived") {
+        previousSnapshots.set(p.id, {
+          lifecycle: p.lifecycle,
+          updatedAt: p.updatedAt,
+        })
+      }
+    }
+    const archivedCount = previousSnapshots.size
+    if (archivedCount === 0) {
+      toast.info("Selected product(s) are already archived")
+      setSelectedIds([])
+      return
+    }
+    setProducts((prev) =>
+      prev.map((p) =>
+        previousSnapshots.has(p.id)
+          ? { ...p, lifecycle: "Archived", updatedAt: "Just now" }
+          : p
+      )
+    )
+    setSelectedIds([])
+    toast.success(
+      `Archived ${archivedCount} ${archivedCount === 1 ? "product" : "products"}`,
+      {
+        action: {
+          label: "Undo",
+          onClick: () => {
+            setProducts((prev) =>
+              prev.map((p) => {
+                const snap = previousSnapshots.get(p.id)
+                return snap
+                  ? {
+                      ...p,
+                      lifecycle: snap.lifecycle,
+                      updatedAt: snap.updatedAt,
+                    }
+                  : p
+              })
+            )
+            toast.success("Restored previous lifecycle status")
+          },
+        },
+      }
+    )
+    onRecordAudit?.(
+      "Archived catalog products",
+      `${archivedCount} ${archivedCount === 1 ? "product" : "products"}`
+    )
+  }
+
+  function handleBulkImport(rows: ParsedProductImportRow[]) {
+    if (rows.length === 0) return
+    let updatedCount = 0
+    let createdCount = 0
+
+    setProducts((prev) => {
+      const next = [...prev]
+      const indexBySku = new Map<string, number>()
+      next.forEach((p, idx) => {
+        indexBySku.set(p.sku.trim().toLowerCase(), idx)
+      })
+
+      for (const row of rows) {
+        const key = row.sku.trim().toLowerCase()
+        const existingIdx = indexBySku.get(key)
+        if (existingIdx !== undefined) {
+          const current = next[existingIdx]
+          next[existingIdx] = {
+            ...current,
+            name: row.name || current.name,
+            manufacturer: row.manufacturer ?? current.manufacturer,
+            model: row.model ?? current.model,
+            category: row.category ?? current.category,
+            subcategory: row.subcategory ?? current.subcategory,
+            productType: row.productType ?? current.productType,
+            stewardship: row.stewardship ?? current.stewardship,
+            lifecycle: row.lifecycle ?? current.lifecycle,
+            standards: row.standards ?? current.standards,
+            industries: row.industries ?? current.industries,
+            featured: row.featured ?? current.featured,
+            countryOfOrigin: row.countryOfOrigin ?? current.countryOfOrigin,
+            updatedAt: "Just now",
+          }
+          updatedCount++
+        } else {
+          const categoryObj =
+            categories.find(
+              (c) =>
+                c.name.toLowerCase() === (row.category ?? "").toLowerCase()
+            ) ?? categories[0]
+          const subObj =
+            categoryObj?.subcategories.find(
+              (s) =>
+                s.name.toLowerCase() === (row.subcategory ?? "").toLowerCase()
+            ) ?? categoryObj?.subcategories[0]
+          const catName = row.category || categoryObj?.name || "Head Protection"
+          const subName =
+            row.subcategory || subObj?.name || "Safety Helmets"
+          const prodTypeName =
+            row.productType || subObj?.productTypes?.[0]?.name || subName
+          const resolved = resolveEffectiveTemplate(templates, categories, {
+            categoryId: categoryObj?.id ?? "cat-head",
+            subcategoryId: subObj?.id ?? "sub-helmets",
+          })
+          const initialSummaryRefs = [
+            { id: "sr-imp-1", kind: "universal" as const, key: "productType" },
+            ...(resolved.template?.attributes.slice(0, 3).map((a, idx) => ({
+              id: `sr-imp-a-${idx}`,
+              kind: "attribute" as const,
+              key: a.attributeId,
+            })) ?? []),
+            { id: "sr-imp-std", kind: "universal" as const, key: "standards" },
+          ]
+          const defaults = createDefaultProductDetail(
+            catName,
+            prodTypeName,
+            [],
+            {},
+            initialSummaryRefs
+          )
+          const newId = `PRD-${String(next.length + 1).padStart(3, "0")}`
+          const created: VezaOneProduct = {
+            ...defaults,
+            id: newId,
+            sku: row.sku,
+            manufacturer: row.manufacturer || "VezaOne",
+            name: row.name,
+            model: row.model || row.sku,
+            categoryId: categoryObj?.id ?? "cat-head",
+            category: catName,
+            subcategoryId: subObj?.id ?? "sub-helmets",
+            subcategory: subName,
+            productType: prodTypeName,
+            countryOfOrigin: row.countryOfOrigin,
+            industries:
+              row.industries && row.industries.length > 0
+                ? row.industries
+                : defaults.industries,
+            standards: row.standards ?? [],
+            stewardship: row.stewardship ?? "VezaOne Managed",
+            lifecycle: row.lifecycle ?? "Draft",
+            featured: row.featured ?? defaults.featured,
+            updatedAt: "Just now",
+          }
+          next.unshift(created)
+          indexBySku.set(key, 0)
+          next.forEach((p, idx) =>
+            indexBySku.set(p.sku.trim().toLowerCase(), idx)
+          )
+          createdCount++
+        }
+      }
+      return next
+    })
+
+    setSelectedIds([])
+    toast.success(
+      `Imported ${rows.length} ${rows.length === 1 ? "product" : "products"} (${updatedCount} updated, ${createdCount} added)`
+    )
+    onRecordAudit?.(
+      "Bulk imported catalog products",
+      `${updatedCount} updated, ${createdCount} added`
+    )
   }
 
   if (editingProduct) {
@@ -1015,15 +1217,13 @@ export function CatalogSpecsView({
             onSavePreferences={persistPreferences}
             rightExtras={
               visibleSelectedIds.length > 0 ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setPendingBulkDeleteIds(visibleSelectedIds)}
-                  className="h-9 px-3 whitespace-nowrap shrink-0"
-                >
-                  <span>Delete selected</span>
-                  <TabCount count={visibleSelectedIds.length} active />
-                </Button>
+                <CatalogBulkActionsDropdown
+                  selectedCount={visibleSelectedIds.length}
+                  onExport={handleBulkExport}
+                  onImport={() => setBulkImportOpen(true)}
+                  onDelete={() => setPendingBulkDeleteIds(visibleSelectedIds)}
+                  onArchive={handleBulkArchive}
+                />
               ) : undefined
             }
           />
@@ -1244,6 +1444,17 @@ export function CatalogSpecsView({
         onCreate={handleCreateProduct}
       />
 
+      <ImportProductsCsvDialog
+        open={bulkImportOpen}
+        onOpenChange={setBulkImportOpen}
+        selectedProducts={products.filter(
+          (p) =>
+            visibleRowIdSet.has(p.id) && visibleSelectedIds.includes(p.id)
+        )}
+        existingProducts={products}
+        onImport={handleBulkImport}
+      />
+
       <ConfirmRemoveDialog
         open={pendingBulkDeleteIds !== null}
         onOpenChange={(open) => {
@@ -1269,6 +1480,10 @@ export function CatalogSpecsView({
           setProducts((prev) => prev.filter((p) => !ids.includes(p.id)))
           setSelectedIds([])
           toast.success(`Removed ${ids.length} product(s) from catalog`)
+          onRecordAudit?.(
+            "Deleted catalog products",
+            `${ids.length} selected ${ids.length === 1 ? "product" : "products"}`
+          )
           setPendingBulkDeleteIds(null)
         }}
       />
