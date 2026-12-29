@@ -86,8 +86,16 @@ export function ApiKeysWebhooksBlock({
     null
   )
   const [newKeyName, setNewKeyName] = React.useState("")
-  const [newKeyScope, setNewKeyScope] =
-    React.useState<ApiKeyRecord["scope"]>("Read & Write")
+  const [newKeyScope, setNewKeyScope] = React.useState<
+    ApiKeyRecord["scope"] | ""
+  >("")
+
+  React.useEffect(() => {
+    if (createOpen) {
+      setNewKeyName("")
+      setNewKeyScope("")
+    }
+  }, [createOpen])
 
   function toggleReveal(id: string) {
     setRevealedIds((prev) =>
@@ -97,9 +105,15 @@ export function ApiKeysWebhooksBlock({
 
   function handleCreate(e: React.FormEvent) {
     e.preventDefault()
-    if (!newKeyName.trim()) return
+    if (!newKeyName.trim() || !newKeyScope) {
+      if (!newKeyScope) {
+        toast.error("Select a permission scope")
+      }
+      return
+    }
     onCreateKey(newKeyName.trim(), newKeyScope)
     setNewKeyName("")
+    setNewKeyScope("")
     setCreateOpen(false)
   }
 
@@ -268,7 +282,7 @@ export function ApiKeysWebhooksBlock({
                 onValueChange={(v) => setNewKeyScope(v as ApiKeyRecord["scope"])}
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Select permission scope..." />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Read-Only">Read-Only</SelectItem>

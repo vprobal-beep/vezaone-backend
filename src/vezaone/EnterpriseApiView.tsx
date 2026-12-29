@@ -799,9 +799,9 @@ export function EnterpriseApiView({
         initialValues={{
           id: "",
           organization: "",
-          industry: activeIndustries[0] ?? "Manufacturing",
+          industry: "",
           contactEmail: "",
-          planTier: "Enterprise",
+          planTier: "" as BusinessAccountRecord["planTier"],
           activeSeats: 1,
           seatLimit: 100,
           status: "Active",
@@ -874,10 +874,10 @@ export function EnterpriseApiView({
         initialValues={{
           id: "",
           name: "",
-          accountName: accounts[0]?.organization ?? "",
-          format: "CSV",
-          exportType: "Catalog Snapshot",
-          schedule: "Weekly · Mon 04:00 UTC",
+          accountName: "",
+          format: "" as BulkExportRecord["format"],
+          exportType: "" as BulkExportRecord["exportType"],
+          schedule: "" as BulkExportRecord["schedule"],
           recordCount: 0,
           status: "Scheduled",
           lastRunAt: "Pending first run",
@@ -1703,10 +1703,8 @@ function CreateApiKeyDialog({
   const [accountPickerOpen, setAccountPickerOpen] = React.useState(false)
   const [accountSearch, setAccountSearch] = React.useState("")
   const [accountError, setAccountError] = React.useState<string | null>(null)
-  const [scope, setScope] = React.useState<ApiKeyRecord["scope"]>(
-    "Catalog + Compliance"
-  )
-  const [rateLimit, setRateLimit] = React.useState<string>("600 req/min")
+  const [scope, setScope] = React.useState<ApiKeyRecord["scope"] | "">("")
+  const [rateLimit, setRateLimit] = React.useState<string>("")
   const searchInputRef = React.useRef<HTMLInputElement>(null)
 
   React.useEffect(() => {
@@ -1716,8 +1714,8 @@ function CreateApiKeyDialog({
       setAccountPickerOpen(false)
       setAccountSearch("")
       setAccountError(null)
-      setScope("Catalog + Compliance")
-      setRateLimit("600 req/min")
+      setScope("")
+      setRateLimit("")
     }
   }, [open])
 
@@ -1754,6 +1752,14 @@ function CreateApiKeyDialog({
     }
     if (!selectedAccount) {
       setAccountError("Select a valid API subscriber before creating the key.")
+      return
+    }
+    if (!scope) {
+      toast.error("Select an access scope")
+      return
+    }
+    if (!rateLimit) {
+      toast.error("Select a rate limit")
       return
     }
     onSubmit({
@@ -1944,7 +1950,7 @@ function CreateApiKeyDialog({
                 id="create-key-scope"
                 className="w-full min-w-0 shadow-none"
               >
-                <SelectValue />
+                <SelectValue placeholder="Select access scope..." />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="Read-only catalog">
@@ -1959,7 +1965,9 @@ function CreateApiKeyDialog({
               </SelectContent>
             </Select>
             <p className="text-xs text-slate-500 mt-1">
-              {API_SCOPE_HELPERS[scope]}
+              {scope
+                ? API_SCOPE_HELPERS[scope]
+                : "Choose which catalog and compliance endpoints this key can access."}
             </p>
           </div>
 
@@ -1973,7 +1981,7 @@ function CreateApiKeyDialog({
                 id="create-key-rate-limit"
                 className="w-full min-w-0 tabular-nums shadow-none"
               >
-                <SelectValue />
+                <SelectValue placeholder="Select rate limit..." />
               </SelectTrigger>
               <SelectContent>
                 {API_RATE_LIMIT_OPTIONS.map((opt) => (
@@ -1996,7 +2004,10 @@ function CreateApiKeyDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={!selectedAccount}>
+            <Button
+              type="submit"
+              disabled={!selectedAccount || !scope || !rateLimit}
+            >
               Create key
             </Button>
           </DialogFooter>

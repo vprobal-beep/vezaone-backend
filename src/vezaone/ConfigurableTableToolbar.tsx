@@ -5,6 +5,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  FilterIcon,
   GripVerticalIcon,
   LockIcon,
   PinIcon,
@@ -12,7 +13,6 @@ import {
   RotateCcwIcon,
   SearchIcon,
   SettingsIcon,
-  SlidersHorizontalIcon,
   Trash2Icon,
   XIcon,
 } from "lucide-react"
@@ -48,6 +48,7 @@ import { cn } from "@/lib/utils"
 import {
   countAppliedRules,
   createBlankRule,
+  createSeededRuleForField,
   formatRuleSummary,
   getDefaultOperatorForField,
   getDefaultValueForOperator,
@@ -294,6 +295,7 @@ interface PinnedQuickFilterProps<T> {
   rows: T[]
   rule: FilterRule | undefined
   onChangeRule: (next: FilterRule | null) => void
+  onRemovePin: () => void
 }
 
 function PinnedQuickFilter<T>({
@@ -301,6 +303,7 @@ function PinnedQuickFilter<T>({
   rows,
   rule,
   onChangeRule,
+  onRemovePin,
 }: PinnedQuickFilterProps<T>) {
   const [dateOpen, setDateOpen] = React.useState(false)
   const options = React.useMemo(
@@ -308,6 +311,33 @@ function PinnedQuickFilter<T>({
     [field, rows]
   )
   const isActive = rule ? hasRuleValue(rule, field) : false
+
+  const removePinButton = (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        onRemovePin()
+      }}
+      aria-label={`Remove pinned filter ${field.label}`}
+      title={`Remove ${field.label} from toolbar`}
+      className={cn(
+        "inline-flex h-full w-7 shrink-0 items-center justify-center rounded-r-[calc(var(--radius-field)-1px)] border-l transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/25",
+        isActive
+          ? "border-blue-200/80 text-blue-600/80 hover:bg-blue-100/80 hover:text-blue-900"
+          : "border-[var(--border-subtle)] text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+      )}
+    >
+      <XIcon className="size-3.5" />
+    </button>
+  )
+
+  const wrapperClass = cn(
+    "inline-flex h-9 items-center rounded-[var(--radius-field)] border transition-colors",
+    isActive
+      ? "border-blue-200 bg-blue-50/70 text-blue-700 hover:border-blue-300"
+      : "border-[var(--border-field)] bg-white text-[var(--text-primary)] hover:border-[#b5cde8]"
+  )
 
   if (field.type === "select" || field.type === "multiselect") {
     const selectedValues: string[] = (() => {
@@ -332,51 +362,55 @@ function PinnedQuickFilter<T>({
           : `${format(selectedValues[0])} +${selectedValues.length - 1}`
 
     return (
-      <MultiSelectControl
-        compact
-        active={isActive}
-        options={options}
-        value={selectedValues}
-        ariaLabel={`${field.label}: ${summaryText}`}
-        triggerLabel={
-          <span className="inline-flex items-center gap-1 whitespace-nowrap">
-            <span
-              className={cn(
-                "font-normal",
-                isActive ? "text-blue-600/80" : "text-slate-500"
-              )}
-            >
-              {field.label}:
+      <div className={wrapperClass}>
+        <MultiSelectControl
+          compact
+          active={isActive}
+          options={options}
+          value={selectedValues}
+          ariaLabel={`${field.label}: ${summaryText}`}
+          className="h-full border-0 rounded-none rounded-l-[calc(var(--radius-field)-1px)] bg-transparent hover:bg-transparent pl-3 pr-2"
+          triggerLabel={
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <span
+                className={cn(
+                  "font-normal",
+                  isActive ? "text-blue-600/80" : "text-slate-500"
+                )}
+              >
+                {field.label}:
+              </span>
+              <span
+                className={cn(
+                  "font-medium",
+                  isActive ? "text-blue-700" : "text-slate-800"
+                )}
+              >
+                {summaryText}
+              </span>
             </span>
-            <span
-              className={cn(
-                "font-medium",
-                isActive ? "text-blue-700" : "text-slate-800"
-              )}
-            >
-              {summaryText}
-            </span>
-          </span>
-        }
-        onChange={(nextVals) => {
-          if (nextVals.length === 0) {
-            onChangeRule(null)
-            return
           }
-          const operator: FilterOperator =
-            rule &&
-            (rule.operator === "is_none_of" ||
-              rule.operator === "is_any_of")
-              ? rule.operator
-              : "is_any_of"
-          onChangeRule({
-            id: rule?.id ?? `pin-${field.key}`,
-            fieldKey: field.key,
-            operator,
-            value: nextVals,
-          })
-        }}
-      />
+          onChange={(nextVals) => {
+            if (nextVals.length === 0) {
+              onChangeRule(null)
+              return
+            }
+            const operator: FilterOperator =
+              rule &&
+              (rule.operator === "is_none_of" ||
+                rule.operator === "is_any_of")
+                ? rule.operator
+                : "is_any_of"
+            onChangeRule({
+              id: rule?.id ?? `pin-${field.key}`,
+              fieldKey: field.key,
+              operator,
+              value: nextVals,
+            })
+          }}
+        />
+        {removePinButton}
+      </div>
     )
   }
 
@@ -387,61 +421,64 @@ function PinnedQuickFilter<T>({
         ? "yes"
         : "no"
     return (
-      <Select
-        value={current}
-        onValueChange={(v) => {
-          if (v === "all") {
-            onChangeRule(null)
-          } else {
-            onChangeRule({
-              id: rule?.id ?? `pin-${field.key}`,
-              fieldKey: field.key,
-              operator: v === "yes" ? "is_true" : "is_false",
-              value: "",
-            })
-          }
-        }}
-      >
-        <SelectTrigger
-          aria-label={`${field.label}: ${current === "all" ? "All" : current === "yes" ? "Yes" : "No"}`}
-          className={cn(
-            "h-9 data-[size=default]:h-9 w-auto min-w-fit gap-1.5 rounded-[var(--radius-field)] border px-3 text-xs shadow-none whitespace-nowrap transition-colors cursor-pointer",
-            isActive
-              ? "border-blue-200 bg-blue-50/70 text-blue-700 hover:border-blue-300 [&_svg]:text-blue-600"
-              : "border-[var(--border-field)] bg-white text-[var(--text-primary)] hover:border-[#b5cde8]"
-          )}
+      <div className={wrapperClass}>
+        <Select
+          value={current}
+          onValueChange={(v) => {
+            if (v === "all") {
+              onChangeRule(null)
+            } else {
+              onChangeRule({
+                id: rule?.id ?? `pin-${field.key}`,
+                fieldKey: field.key,
+                operator: v === "yes" ? "is_true" : "is_false",
+                value: "",
+              })
+            }
+          }}
         >
-          <span className="inline-flex items-center gap-1 whitespace-nowrap">
-            <span
-              className={cn(
-                "font-normal",
-                isActive ? "text-blue-600/80" : "text-slate-500"
-              )}
-            >
-              {field.label}:
+          <SelectTrigger
+            aria-label={`${field.label}: ${current === "all" ? "All" : current === "yes" ? "Yes" : "No"}`}
+            className={cn(
+              "h-full data-[size=default]:h-full w-auto min-w-fit gap-1.5 border-0 rounded-none rounded-l-[calc(var(--radius-field)-1px)] bg-transparent pl-3 pr-2 text-xs shadow-none whitespace-nowrap transition-colors cursor-pointer focus-visible:ring-0 focus-visible:border-transparent",
+              isActive
+                ? "text-blue-700 [&_svg]:text-blue-600"
+                : "text-[var(--text-primary)]"
+            )}
+          >
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <span
+                className={cn(
+                  "font-normal",
+                  isActive ? "text-blue-600/80" : "text-slate-500"
+                )}
+              >
+                {field.label}:
+              </span>
+              <span
+                className={cn(
+                  "font-medium",
+                  isActive ? "text-blue-700" : "text-slate-800"
+                )}
+              >
+                <SelectValue />
+              </span>
             </span>
-            <span
-              className={cn(
-                "font-medium",
-                isActive ? "text-blue-700" : "text-slate-800"
-              )}
-            >
-              <SelectValue />
-            </span>
-          </span>
-        </SelectTrigger>
-        <SelectContent position="popper" align="start" sideOffset={4}>
-          <SelectItem value="all" className="text-xs">
-            All
-          </SelectItem>
-          <SelectItem value="yes" className="text-xs">
-            Yes
-          </SelectItem>
-          <SelectItem value="no" className="text-xs">
-            No
-          </SelectItem>
-        </SelectContent>
-      </Select>
+          </SelectTrigger>
+          <SelectContent position="popper" align="start" sideOffset={4}>
+            <SelectItem value="all" className="text-xs">
+              All
+            </SelectItem>
+            <SelectItem value="yes" className="text-xs">
+              Yes
+            </SelectItem>
+            <SelectItem value="no" className="text-xs">
+              No
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        {removePinButton}
+      </div>
     )
   }
 
@@ -450,141 +487,139 @@ function PinnedQuickFilter<T>({
     const op = rule?.operator ?? "last_30_days"
     const opMeta = getOperatorMeta(field, op)
     return (
-      <Popover open={dateOpen} onOpenChange={setDateOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={summary}
-            className={cn(
-              "inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-field)] border px-3 text-xs whitespace-nowrap transition-colors cursor-pointer",
-              isActive
-                ? "border-blue-200 bg-blue-50/70 text-blue-700 hover:border-blue-300"
-                : "border-[var(--border-field)] bg-white text-[var(--text-primary)] hover:border-[#b5cde8]"
-            )}
+      <div className={wrapperClass}>
+        <Popover open={dateOpen} onOpenChange={setDateOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={summary}
+              className="inline-flex h-full items-center gap-1.5 rounded-l-[calc(var(--radius-field)-1px)] bg-transparent pl-3 pr-2 text-xs whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/25"
+            >
+              {isActive ? (
+                <span className="font-medium">{summary}</span>
+              ) : (
+                <span className="inline-flex items-center gap-1">
+                  <span className="text-slate-500">{field.label}:</span>
+                  <span className="font-medium text-slate-800">Any</span>
+                </span>
+              )}
+              <ChevronDownIcon className="size-3.5 opacity-70" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            sideOffset={4}
+            collisionPadding={16}
+            className={cn("w-72 p-0 gap-0", BOUNDED_POPOVER_CLASS)}
           >
-            {isActive ? (
-              <span className="font-medium">{summary}</span>
-            ) : (
-              <span className="inline-flex items-center gap-1">
-                <span className="text-slate-500">{field.label}:</span>
-                <span className="font-medium text-slate-800">Any</span>
+            <div className="shrink-0 flex items-center justify-between px-3 pt-3 pb-2 border-b border-[var(--border-subtle)]">
+              <span className="text-xs font-semibold text-foreground">
+                {field.label}
               </span>
-            )}
-            <ChevronDownIcon className="size-3.5 opacity-70" />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          sideOffset={4}
-          collisionPadding={16}
-          className={cn("w-72 p-0 gap-0", BOUNDED_POPOVER_CLASS)}
-        >
-          <div className="shrink-0 flex items-center justify-between px-3 pt-3 pb-2 border-b border-[var(--border-subtle)]">
-            <span className="text-xs font-semibold text-foreground">
-              {field.label}
-            </span>
-            {isActive && (
-              <button
-                type="button"
-                onClick={() => {
-                  onChangeRule(null)
-                  setDateOpen(false)
-                }}
-                className="text-xs text-blue-600 hover:underline cursor-pointer"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-          <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-2.5">
-          <Select
-            value={op}
-            onValueChange={(nextOp) => {
-              const casted = nextOp as FilterOperator
-              const val = getDefaultValueForOperator(field, casted)
-              onChangeRule({
-                id: rule?.id ?? `pin-${field.key}`,
-                fieldKey: field.key,
-                operator: casted,
-                value: val,
-              })
-            }}
-          >
-            <SelectTrigger className="h-8 w-full text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper">
-              {getOperatorsForField(field).map((o) => (
-                <SelectItem key={o.value} value={o.value} className="text-xs">
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          {opMeta?.valueMode === "date" && (
-            <Input
-              type="date"
-              value={typeof rule?.value === "string" ? rule.value : ""}
-              onChange={(e) =>
-                onChangeRule({
-                  id: rule?.id ?? `pin-${field.key}`,
-                  fieldKey: field.key,
-                  operator: op,
-                  value: e.target.value,
-                })
-              }
-              className="h-8 text-xs"
-            />
-          )}
-
-          {opMeta?.valueMode === "date_range" && (
-            <div className="grid grid-cols-2 gap-2">
-              <Input
-                type="date"
-                aria-label="Start date"
-                value={
-                  rule && isDateRangeValue(rule.value) ? rule.value.from : ""
-                }
-                onChange={(e) => {
-                  const prev: DateRangeFilterValue =
-                    rule && isDateRangeValue(rule.value)
-                      ? rule.value
-                      : { from: "", to: "" }
-                  onChangeRule({
-                    id: rule?.id ?? `pin-${field.key}`,
-                    fieldKey: field.key,
-                    operator: op,
-                    value: { ...prev, from: e.target.value },
-                  })
-                }}
-                className="h-8 text-xs"
-              />
-              <Input
-                type="date"
-                aria-label="End date"
-                value={
-                  rule && isDateRangeValue(rule.value) ? rule.value.to : ""
-                }
-                onChange={(e) => {
-                  const prev: DateRangeFilterValue =
-                    rule && isDateRangeValue(rule.value)
-                      ? rule.value
-                      : { from: "", to: "" }
-                  onChangeRule({
-                    id: rule?.id ?? `pin-${field.key}`,
-                    fieldKey: field.key,
-                    operator: op,
-                    value: { ...prev, to: e.target.value },
-                  })
-                }}
-                className="h-8 text-xs"
-              />
+              {isActive && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangeRule(null)
+                    setDateOpen(false)
+                  }}
+                  className="text-xs text-blue-600 hover:underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
             </div>
-          )}
-          </div>
-        </PopoverContent>
-      </Popover>
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-2.5">
+              <Select
+                value={op}
+                onValueChange={(nextOp) => {
+                  const casted = nextOp as FilterOperator
+                  const val = getDefaultValueForOperator(field, casted)
+                  onChangeRule({
+                    id: rule?.id ?? `pin-${field.key}`,
+                    fieldKey: field.key,
+                    operator: casted,
+                    value: val,
+                  })
+                }}
+              >
+                <SelectTrigger className="h-8 w-full text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {getOperatorsForField(field).map((o) => (
+                    <SelectItem key={o.value} value={o.value} className="text-xs">
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {opMeta?.valueMode === "date" && (
+                <Input
+                  type="date"
+                  value={typeof rule?.value === "string" ? rule.value : ""}
+                  onChange={(e) =>
+                    onChangeRule({
+                      id: rule?.id ?? `pin-${field.key}`,
+                      fieldKey: field.key,
+                      operator: op,
+                      value: e.target.value,
+                    })
+                  }
+                  className="h-8 text-xs"
+                />
+              )}
+
+              {opMeta?.valueMode === "date_range" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <Input
+                    type="date"
+                    aria-label="Start date"
+                    value={
+                      rule && isDateRangeValue(rule.value) ? rule.value.from : ""
+                    }
+                    onChange={(e) => {
+                      const prev: DateRangeFilterValue =
+                        rule && isDateRangeValue(rule.value)
+                          ? rule.value
+                          : { from: "", to: "" }
+                      onChangeRule({
+                        id: rule?.id ?? `pin-${field.key}`,
+                        fieldKey: field.key,
+                        operator: op,
+                        value: { ...prev, from: e.target.value },
+                      })
+                    }}
+                    className="h-8 text-xs"
+                  />
+                  <Input
+                    type="date"
+                    aria-label="End date"
+                    value={
+                      rule && isDateRangeValue(rule.value) ? rule.value.to : ""
+                    }
+                    onChange={(e) => {
+                      const prev: DateRangeFilterValue =
+                        rule && isDateRangeValue(rule.value)
+                          ? rule.value
+                          : { from: "", to: "" }
+                      onChangeRule({
+                        id: rule?.id ?? `pin-${field.key}`,
+                        fieldKey: field.key,
+                        operator: op,
+                        value: { ...prev, to: e.target.value },
+                      })
+                    }}
+                    className="h-8 text-xs"
+                  />
+                </div>
+              )}
+            </div>
+          </PopoverContent>
+        </Popover>
+        {removePinButton}
+      </div>
     )
   }
 
@@ -592,45 +627,47 @@ function PinnedQuickFilter<T>({
   const isNumber = field.type === "number"
   const textVal = typeof rule?.value === "string" ? rule.value : ""
   return (
-    <div className="relative flex items-center">
-      <Input
-        type={isNumber ? "number" : "text"}
-        value={textVal}
-        onChange={(e) => {
-          const val = e.target.value
-          if (!val) {
-            onChangeRule(null)
-            return
-          }
-          onChangeRule({
-            id: rule?.id ?? `pin-${field.key}`,
-            fieldKey: field.key,
-            operator:
-              rule?.operator ??
-              field.pinnedOperator ??
-              (isNumber ? "gte" : "contains"),
-            value: val,
-          })
-        }}
-        placeholder={`${field.label}${isNumber ? " (≥)" : "..."}`}
-        aria-label={`Filter by ${field.label}`}
-        className={cn(
-          "h-9 w-36 rounded-[var(--radius-field)] text-xs md:text-xs shadow-none",
-          isActive
-            ? "border-blue-200 bg-blue-50/70 pr-7 text-blue-700"
-            : "border-[var(--border-field)] bg-white pr-3"
+    <div className={wrapperClass}>
+      <div className="relative flex h-full items-center">
+        <Input
+          type={isNumber ? "number" : "text"}
+          value={textVal}
+          onChange={(e) => {
+            const val = e.target.value
+            if (!val) {
+              onChangeRule(null)
+              return
+            }
+            onChangeRule({
+              id: rule?.id ?? `pin-${field.key}`,
+              fieldKey: field.key,
+              operator:
+                rule?.operator ??
+                field.pinnedOperator ??
+                (isNumber ? "gte" : "contains"),
+              value: val,
+            })
+          }}
+          placeholder={`${field.label}${isNumber ? " (≥)" : "..."}`}
+          aria-label={`Filter by ${field.label}`}
+          className={cn(
+            "h-full w-32 border-0 rounded-none rounded-l-[calc(var(--radius-field)-1px)] bg-transparent text-xs md:text-xs shadow-none focus-visible:ring-0",
+            textVal ? "pl-2.5 pr-6" : "px-2.5",
+            isActive && "text-blue-700"
+          )}
+        />
+        {textVal && (
+          <button
+            type="button"
+            onClick={() => onChangeRule(null)}
+            aria-label={`Clear ${field.label}`}
+            className="absolute right-1 inline-flex size-5 items-center justify-center rounded text-slate-400 hover:text-slate-700 cursor-pointer"
+          >
+            <XIcon className="size-3" />
+          </button>
         )}
-      />
-      {textVal && (
-        <button
-          type="button"
-          onClick={() => onChangeRule(null)}
-          aria-label={`Clear ${field.label}`}
-          className="absolute right-1.5 inline-flex size-5 items-center justify-center rounded text-slate-400 hover:text-slate-700 cursor-pointer"
-        >
-          <XIcon className="size-3.5" />
-        </button>
-      )}
+      </div>
+      {removePinButton}
     </div>
   )
 }
@@ -852,8 +889,11 @@ export function ConfigurableTableToolbar<T>({
     capabilities.enablePins ||
     simpleQuickFields.length > 0
 
-  function openFilters() {
-    const cloned = appliedRules.map((r) => ({
+  function buildInitialDraftRules(
+    currentAppliedRules: FilterRule[],
+    pinnedKeys: string[]
+  ): FilterRule[] {
+    const cloned = currentAppliedRules.map((r) => ({
       ...r,
       value: Array.isArray(r.value)
         ? [...r.value]
@@ -861,9 +901,48 @@ export function ConfigurableTableToolbar<T>({
           ? { ...r.value }
           : r.value,
     }))
-    // Ensure pinned fields with no active rule are visible only when no rules exist?
-    // Keep applied rules as-is, and ensure at least one blank row when opening empty.
-    setDraftRules(cloned.length > 0 ? cloned : [createBlankRule()])
+
+    const rows: FilterRule[] = []
+    const usedRuleIds = new Set<string>()
+
+    if (capabilities.enablePins) {
+      for (const pinnedKey of pinnedKeys) {
+        const field = fieldMap.get(pinnedKey)
+        if (!field) continue
+        const matching = cloned.filter((r) => r.fieldKey === pinnedKey)
+        if (matching.length > 0) {
+          for (const m of matching) {
+            rows.push(m)
+            usedRuleIds.add(m.id)
+          }
+        } else {
+          rows.push(createSeededRuleForField(field, `pin-draft-${field.key}`))
+        }
+      }
+    }
+
+    for (const r of cloned) {
+      if (!usedRuleIds.has(r.id)) {
+        rows.push(r)
+      }
+    }
+
+    return rows.length > 0 ? rows : [createBlankRule()]
+  }
+
+  function handleUnpinFromToolbar(fieldKey: string) {
+    const nextPinned = preferences.pinnedFields.filter((k) => k !== fieldKey)
+    onSavePreferences({
+      ...preferences,
+      pinnedFields: nextPinned,
+    })
+    onUpdatePinnedRule(fieldKey, null)
+  }
+
+  function openFilters() {
+    setDraftRules(
+      buildInitialDraftRules(appliedRules, preferences.pinnedFields)
+    )
     setDraftPinned([...preferences.pinnedFields])
     setRowErrors({})
     setFiltersOpen(true)
@@ -880,7 +959,7 @@ export function ConfigurableTableToolbar<T>({
   }
 
   function handleResetDraftFilters() {
-    setDraftRules([createBlankRule()])
+    setDraftRules(buildInitialDraftRules([], draftPinned))
     setRowErrors({})
   }
 
@@ -988,10 +1067,15 @@ export function ConfigurableTableToolbar<T>({
   }
 
   function removeDraftRow(rowId: string) {
-    setDraftRules((prev) => {
-      const next = prev.filter((r) => r.id !== rowId)
-      return next.length > 0 ? next : [createBlankRule()]
-    })
+    const targetRule = draftRules.find((r) => r.id === rowId)
+    const remaining = draftRules.filter((r) => r.id !== rowId)
+    setDraftRules(remaining.length > 0 ? remaining : [createBlankRule()])
+    if (
+      targetRule?.fieldKey &&
+      !remaining.some((r) => r.fieldKey === targetRule.fieldKey)
+    ) {
+      setDraftPinned((prev) => prev.filter((k) => k !== targetRule.fieldKey))
+    }
     setRowErrors((prev) => {
       if (!prev[rowId]) return prev
       const copy = { ...prev }
@@ -1108,23 +1192,46 @@ export function ConfigurableTableToolbar<T>({
 
                 {/* Operator selector */}
                 <Select
-                  value={field ? rule.operator : "__none__"}
+                  value={field && opMeta ? rule.operator : "__none__"}
                   disabled={!field}
                   onValueChange={(v) => {
-                    if (v === "__none__") return
+                    if (v === "__none__") {
+                      if (field?.type === "boolean") {
+                        handleChangeDraftOperator(rule.id, "is")
+                      }
+                      return
+                    }
                     handleChangeDraftOperator(rule.id, v as FilterOperator)
                   }}
                 >
                   <SelectTrigger
                     aria-label="Filter operator"
-                    className="h-9 w-full text-xs shadow-none"
+                    className={cn(
+                      "h-9 w-full text-xs shadow-none",
+                      err && !opMeta && "border-destructive"
+                    )}
                   >
-                    <SelectValue placeholder="Operator" />
+                    <SelectValue
+                      placeholder={
+                        field?.type === "boolean"
+                          ? "Any (no filter)"
+                          : "Operator"
+                      }
+                    />
                   </SelectTrigger>
                   <SelectContent position="popper" align="start">
                     {!field && (
                       <SelectItem value="__none__" disabled className="text-xs">
                         Select attribute first
+                      </SelectItem>
+                    )}
+                    {field?.type === "boolean" && (isPinned || !opMeta) && (
+                      <SelectItem
+                        value="__none__"
+                        disabled={!isPinned}
+                        className="text-xs text-muted-foreground"
+                      >
+                        Any (no filter)
                       </SelectItem>
                     )}
                     {operators.map((op) => (
@@ -1147,7 +1254,11 @@ export function ConfigurableTableToolbar<T>({
                       placeholder="Select attribute first"
                       className="h-9 text-xs shadow-none"
                     />
-                  ) : !opMeta?.needsValue ? (
+                  ) : !opMeta ? (
+                    <div className="flex h-9 items-center rounded-[var(--radius-field)] border border-dashed border-[var(--border-subtle)] bg-muted/40 px-3 text-xs text-muted-foreground">
+                      Any (not filtering)
+                    </div>
+                  ) : !opMeta.needsValue ? (
                     <div className="flex h-9 items-center rounded-[var(--radius-field)] border border-dashed border-[var(--border-subtle)] bg-muted/40 px-3 text-xs text-muted-foreground">
                       No value required
                     </div>
@@ -1717,26 +1828,36 @@ export function ConfigurableTableToolbar<T>({
             {capabilities.enableAdvancedFilters &&
               (isCompactViewport ? (
                 <>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={openFilters}
-                    aria-expanded={filtersOpen}
-                    className={cn(
-                      "h-9 gap-1.5 rounded-[var(--radius-field)] px-3 text-xs font-medium shadow-none whitespace-nowrap shrink-0",
-                      appliedCount > 0
-                        ? "border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-50"
-                        : "border-[var(--border-field)] bg-white text-[var(--text-primary)]"
-                    )}
-                  >
-                    <SlidersHorizontalIcon className="size-3.5" />
-                    <span>Filters</span>
-                    {appliedCount > 0 && (
-                      <span className="ml-0.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-[var(--blue)] px-1 text-[10px] font-semibold text-white tabular-nums">
-                        {appliedCount}
-                      </span>
-                    )}
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size={appliedCount > 0 ? "default" : "icon"}
+                        onClick={openFilters}
+                        aria-expanded={filtersOpen}
+                        aria-label={
+                          appliedCount > 0
+                            ? `Filters (${appliedCount} active)`
+                            : "Filters"
+                        }
+                        className={cn(
+                          "h-9 rounded-[var(--radius-field)] text-xs font-medium shadow-none whitespace-nowrap shrink-0",
+                          appliedCount > 0
+                            ? "gap-1.5 px-2.5 border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-50"
+                            : "size-9 px-0 border-[var(--border-field)] bg-white text-[var(--text-primary)]"
+                        )}
+                      >
+                        <FilterIcon className="size-4" />
+                        {appliedCount > 0 && (
+                          <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-[var(--blue)] px-1 text-[10px] font-semibold text-white tabular-nums">
+                            {appliedCount}
+                          </span>
+                        )}
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Filters</TooltipContent>
+                  </Tooltip>
                   <Sheet
                     open={filtersOpen}
                     onOpenChange={handleFiltersOpenChange}
@@ -1763,27 +1884,37 @@ export function ConfigurableTableToolbar<T>({
                   open={filtersOpen}
                   onOpenChange={handleFiltersOpenChange}
                 >
-                  <PopoverTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      aria-expanded={filtersOpen}
-                      className={cn(
-                        "h-9 gap-1.5 rounded-[var(--radius-field)] px-3 text-xs font-medium shadow-none whitespace-nowrap shrink-0",
-                        appliedCount > 0
-                          ? "border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-50 hover:border-blue-300"
-                          : "border-[var(--border-field)] bg-white text-[var(--text-primary)] hover:border-[#b5cde8]"
-                      )}
-                    >
-                      <SlidersHorizontalIcon className="size-3.5" />
-                      <span>Filters</span>
-                      {appliedCount > 0 && (
-                        <span className="ml-0.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-[var(--blue)] px-1 text-[10px] font-semibold text-white tabular-nums">
-                          {appliedCount}
-                        </span>
-                      )}
-                    </Button>
-                  </PopoverTrigger>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <PopoverTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size={appliedCount > 0 ? "default" : "icon"}
+                          aria-expanded={filtersOpen}
+                          aria-label={
+                            appliedCount > 0
+                              ? `Filters (${appliedCount} active)`
+                              : "Filters"
+                          }
+                          className={cn(
+                            "h-9 rounded-[var(--radius-field)] text-xs font-medium shadow-none whitespace-nowrap shrink-0",
+                            appliedCount > 0
+                              ? "gap-1.5 px-2.5 border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-50 hover:border-blue-300"
+                              : "size-9 px-0 border-[var(--border-field)] bg-white text-[var(--text-primary)] hover:border-[#b5cde8]"
+                          )}
+                        >
+                          <FilterIcon className="size-4" />
+                          {appliedCount > 0 && (
+                            <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-[var(--blue)] px-1 text-[10px] font-semibold text-white tabular-nums">
+                              {appliedCount}
+                            </span>
+                          )}
+                        </Button>
+                      </PopoverTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent>Filters</TooltipContent>
+                  </Tooltip>
                   <PopoverContent
                     align="start"
                     sideOffset={6}
@@ -1824,6 +1955,7 @@ export function ConfigurableTableToolbar<T>({
                     onChangeRule={(next) =>
                       onUpdatePinnedRule(field.key, next)
                     }
+                    onRemovePin={() => handleUnpinFromToolbar(field.key)}
                   />
                 )
               })}

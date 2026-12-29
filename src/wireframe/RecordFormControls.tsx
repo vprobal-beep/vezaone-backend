@@ -1,5 +1,6 @@
 import * as React from "react"
 import { CalendarIcon, Trash2Icon } from "lucide-react"
+import { toast } from "sonner"
 
 import {
   AlertDialog,
@@ -115,7 +116,7 @@ export function SchemaFieldRenderer({
       )
 
     case "date": {
-      const iso = String(value ?? formatIsoDate(new Date()))
+      const iso = typeof value === "string" ? value : ""
       return (
         <div className="flex flex-col gap-2">
           <Label>{field.label}</Label>
@@ -127,13 +128,19 @@ export function SchemaFieldRenderer({
                 className="justify-start text-left font-normal text-xs tabular-nums"
               >
                 <CalendarIcon className="size-3.5 text-muted-foreground" />
-                {iso}
+                {iso ? (
+                  <span>{iso}</span>
+                ) : (
+                  <span className="text-muted-foreground">
+                    {field.placeholder ?? "Select date..."}
+                  </span>
+                )}
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="start">
               <Calendar
                 mode="single"
-                selected={parseIsoDate(iso)}
+                selected={iso ? parseIsoDate(iso) : undefined}
                 onSelect={(date) => {
                   if (date) onChange(formatIsoDate(date))
                 }}
@@ -392,6 +399,24 @@ export function RecordDialog<T extends Record<string, unknown>>({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    for (const field of fields) {
+      if (!field.required) continue
+      const raw = values[field.name]
+      const empty =
+        raw === undefined ||
+        raw === null ||
+        (typeof raw === "string" && raw.trim() === "")
+      if (empty) {
+        const verb =
+          field.type === "select" ||
+          field.type === "radio" ||
+          field.type === "date"
+            ? "select"
+            : "enter"
+        toast.error(`Please ${verb} ${field.label.toLowerCase()}`)
+        return
+      }
+    }
     onSubmit(values)
     onOpenChange(false)
   }

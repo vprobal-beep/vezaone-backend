@@ -4,7 +4,12 @@ import {
   ArchiveIcon,
   ArrowDownIcon,
   ArrowUpIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CopyIcon,
+  LockIcon,
   PlusIcon,
+  RotateCcwIcon,
   Trash2Icon,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -29,6 +34,7 @@ import {
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
+import { cn } from "@/lib/utils"
 import {
   ATTRIBUTE_INPUT_TYPE_META,
   ATTRIBUTE_INPUT_TYPES,
@@ -42,6 +48,32 @@ import {
   type SpecDefinitionStatus,
   type SpecTemplate,
 } from "@/src/vezaone/spec-data"
+
+export const ATTRIBUTE_KEY_REGEX = /^[a-z0-9]+(?:_[a-z0-9]+)*$/
+
+export function validateAttributeKey(
+  rawKey: string,
+  attributes: SpecAttributeDefinition[],
+  excludeId?: string
+): string | null {
+  if (!rawKey.trim()) {
+    return "Attribute Key is required. Enter a lowercase snake_case key or reset to automatic."
+  }
+  if (!ATTRIBUTE_KEY_REGEX.test(rawKey)) {
+    return "Use lowercase letters, numbers, and single underscores only (e.g., operating_pressure). Cannot start or end with an underscore."
+  }
+  const conflict = attributes.find(
+    (attr) =>
+      attr.id !== excludeId &&
+      attr.key.toLowerCase() === rawKey.toLowerCase()
+  )
+  if (conflict) {
+    return conflict.status === "Archived"
+      ? `Attribute Key "${rawKey}" is already used by archived attribute "${conflict.name}".`
+      : `Attribute Key "${rawKey}" is already in use by "${conflict.name}".`
+  }
+  return null
+}
 
 interface AttributeDrawerProps {
   open: boolean
@@ -62,8 +94,8 @@ function makeEmptyAttribute(initialName = ""): SpecAttributeDefinition {
     key: slugifyAttributeKey(initialName),
     name: initialName,
     description: "",
-    inputType: "short_text",
-    status: "Active",
+    inputType: "" as AttributeInputType,
+    status: "" as SpecDefinitionStatus,
     updatedAt: "Just now",
   }
 }
@@ -87,8 +119,19 @@ export function AttributeDrawer({
   const [keyManuallyEdited, setKeyManuallyEdited] = React.useState(
     mode === "edit"
   )
+  const [advancedOpen, setAdvancedOpen] = React.useState(false)
+  const [keyError, setKeyError] = React.useState<string | null>(null)
+  const [copiedKey, setCopiedKey] = React.useState(false)
+
+  const keyInputRef = React.useRef<HTMLInputElement | null>(null)
+  const shouldFocusKeyRef = React.useRef(false)
+  const copyTimerRef = React.useRef<number | null>(null)
 
   React.useEffect(() => {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = null
+    }
     if (open) {
       if (mode === "edit" && initialAttribute) {
         setDraft({
@@ -103,8 +146,32 @@ export function AttributeDrawer({
         setKeyManuallyEdited(false)
       }
       setNewOptionLabel("")
+      setAdvancedOpen(false)
+      setKeyError(null)
+      setCopiedKey(false)
+      shouldFocusKeyRef.current = false
+    } else {
+      setAdvancedOpen(false)
+      setKeyError(null)
+      setCopiedKey(false)
+      shouldFocusKeyRef.current = false
     }
   }, [open, mode, initialAttribute, initialName])
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
+
+  React.useEffect(() => {
+    if (advancedOpen && shouldFocusKeyRef.current) {
+      shouldFocusKeyRef.current = false
+      keyInputRef.current?.focus()
+    }
+  }, [advancedOpen])
 
   const usage = React.useMemo(
     () =>
@@ -130,6 +197,8 @@ export function AttributeDrawer({
     [draft.name, attributes, mode, draft.id]
   )
 
+  const isEditMode = mode === "edit"
+  const lockedKey = initialAttribute?.key ?? draft.key
   const isOptionType =
     draft.inputType === "select" || draft.inputType === "multiselect"
   const isNumberType = draft.inputType === "number"
@@ -139,8 +208,42 @@ export function AttributeDrawer({
     setDraft((prev) => ({
       ...prev,
       name: nextName,
-      key: keyManuallyEdited ? prev.key : slugifyAttributeKey(nextName),
+      key:
+        isEditMode || keyManuallyEdited
+          ? prev.key
+          : slugifyAttributeKey(nextName),
     }))
+    if (!isEditMode && !keyManuallyEdited) {
+      setKeyError(null)
+    }
+  }
+
+  function handleResetKeyToAutomatic() {
+    if (isEditMode) return
+    setKeyManuallyEdited(false)
+    setKeyError(null)
+    setDraft((prev) => ({
+      ...prev,
+      key: slugifyAttributeKey(prev.name),
+    }))
+    keyInputRef.current?.focus()
+  }
+
+  function handleCopyKey() {
+    const valueToCopy = isEditMode ? lockedKey : draft.key
+    if (!valueToCopy) return
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(valueToCopy)
+    }
+    setCopiedKey(true)
+    toast.success("Attribute key copied")
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current)
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedKey(false)
+      copyTimerRef.current = null
+    }, 1600)
   }
 
   function handleAddOption() {
@@ -207,6 +310,31 @@ export function AttributeDrawer({
       toast.error("Enter an attribute name")
       return
     }
+
+    if (!draft.inputType) {
+      toast.error("Select an input type")
+      return
+    }
+
+    if (!draft.status) {
+      toast.error("Select a status")
+      return
+    }
+
+    if (!isEditMode) {
+      const validationError = validateAttributeKey(draft.key, attributes)
+      if (validationError) {
+        setKeyError(validationError)
+        if (advancedOpen) {
+          keyInputRef.current?.focus()
+        } else {
+          shouldFocusKeyRef.current = true
+          setAdvancedOpen(true)
+        }
+        return
+      }
+    }
+
     if (isOptionType && (!draft.options || draft.options.length === 0)) {
       toast.error("Add at least one dropdown option")
       return
@@ -223,10 +351,15 @@ export function AttributeDrawer({
 
     const cleaned: SpecAttributeDefinition = {
       ...draft,
+      inputType: draft.inputType,
+      status: draft.status,
       name: draft.name.trim(),
-      key: draft.key.trim() || slugifyAttributeKey(draft.name),
+      key: isEditMode && initialAttribute ? initialAttribute.key : draft.key,
       description: draft.description.trim(),
-      unit: isNumberType || isRangeType ? draft.unit?.trim() || undefined : undefined,
+      unit:
+        isNumberType || isRangeType
+          ? draft.unit?.trim() || undefined
+          : undefined,
       min: isNumberType || isRangeType ? draft.min : undefined,
       max: isNumberType || isRangeType ? draft.max : undefined,
       precision: isNumberType ? draft.precision : undefined,
@@ -267,34 +400,15 @@ export function AttributeDrawer({
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="attr-name">Attribute name</Label>
-              <Input
-                id="attr-name"
-                value={draft.name}
-                onChange={(e) => handleNameChange(e.target.value)}
-                placeholder="e.g., Operating Pressure"
-                required
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="attr-key">Stable key</Label>
-              <Input
-                id="attr-key"
-                value={draft.key}
-                onChange={(e) => {
-                  setKeyManuallyEdited(true)
-                  setDraft((prev) => ({
-                    ...prev,
-                    key: slugifyAttributeKey(e.target.value),
-                  }))
-                }}
-                placeholder="operating_pressure"
-                className="font-mono text-xs"
-              />
-            </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="attr-name">Attribute name</Label>
+            <Input
+              id="attr-name"
+              value={draft.name}
+              onChange={(e) => handleNameChange(e.target.value)}
+              placeholder="e.g., Operating Pressure"
+              required
+            />
           </div>
 
           {similarAttributes.length > 0 && (
@@ -338,7 +452,7 @@ export function AttributeDrawer({
                 }
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Select input type..." />
                 </SelectTrigger>
                 <SelectContent>
                   {ATTRIBUTE_INPUT_TYPES.map((typeKey) => (
@@ -351,7 +465,9 @@ export function AttributeDrawer({
               <span className="text-[11px] text-muted-foreground">
                 {mode === "edit" && usage.productCount > 0
                   ? "Locked while products store values for this attribute."
-                  : ATTRIBUTE_INPUT_TYPE_META[draft.inputType].description}
+                  : draft.inputType
+                    ? ATTRIBUTE_INPUT_TYPE_META[draft.inputType].description
+                    : "Choose how product values for this attribute are entered."}
               </span>
             </div>
 
@@ -367,7 +483,7 @@ export function AttributeDrawer({
                 }
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Select status..." />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Draft">Draft</SelectItem>
@@ -571,6 +687,134 @@ export function AttributeDrawer({
               </div>
             </>
           )}
+
+          {/* Collapsed Advanced Settings (Attribute Key) */}
+          <div className="rounded-md border border-border bg-muted/20 mb-1">
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((prev) => !prev)}
+              aria-expanded={advancedOpen}
+              aria-controls="attr-advanced-settings"
+              className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-foreground hover:bg-muted/40 transition-colors cursor-pointer rounded-md"
+            >
+              <span>Advanced Settings</span>
+              <ChevronDownIcon
+                className={cn(
+                  "size-4 text-muted-foreground transition-transform duration-150",
+                  advancedOpen && "rotate-180"
+                )}
+              />
+            </button>
+
+            {advancedOpen && (
+              <div
+                id="attr-advanced-settings"
+                className="border-t border-border px-3.5 py-3 flex flex-col gap-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="attr-key">Attribute Key</Label>
+                  {isEditMode ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <LockIcon className="size-3" />
+                      Locked after creation
+                    </span>
+                  ) : keyManuallyEdited ? (
+                    <button
+                      type="button"
+                      onClick={handleResetKeyToAutomatic}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-link)] hover:underline underline-offset-2 cursor-pointer"
+                    >
+                      <RotateCcwIcon className="size-3" />
+                      Reset to automatic
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground">
+                      Auto-generated
+                    </span>
+                  )}
+                </div>
+
+                {isEditMode ? (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      ref={keyInputRef}
+                      id="attr-key"
+                      value={lockedKey}
+                      readOnly
+                      aria-readonly="true"
+                      aria-describedby="attr-key-help"
+                      className="flex-1 font-mono text-xs bg-muted/50 text-muted-foreground cursor-text"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleCopyKey}
+                      aria-label="Copy attribute key"
+                      className="whitespace-nowrap shrink-0"
+                    >
+                      {copiedKey ? (
+                        <>
+                          <CheckIcon className="size-3.5 text-emerald-600" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <CopyIcon className="size-3.5" />
+                          Copy
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                ) : (
+                  <Input
+                    ref={keyInputRef}
+                    id="attr-key"
+                    value={draft.key}
+                    onChange={(e) => {
+                      setKeyManuallyEdited(true)
+                      setKeyError(null)
+                      setDraft((prev) => ({
+                        ...prev,
+                        key: e.target.value,
+                      }))
+                    }}
+                    placeholder="operating_pressure"
+                    aria-invalid={Boolean(keyError)}
+                    aria-describedby={
+                      keyError
+                        ? "attr-key-error attr-key-help"
+                        : "attr-key-help"
+                    }
+                    className={cn(
+                      "font-mono text-xs bg-white",
+                      keyError &&
+                        "border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20"
+                    )}
+                  />
+                )}
+
+                {keyError && !isEditMode && (
+                  <p
+                    id="attr-key-error"
+                    role="alert"
+                    className="text-xs font-medium text-destructive leading-snug"
+                  >
+                    {keyError}
+                  </p>
+                )}
+
+                <p
+                  id="attr-key-help"
+                  className="text-[11px] text-muted-foreground leading-relaxed"
+                >
+                  {isEditMode
+                    ? "Auto-generated on creation and permanently locked once saved. Used by APIs and exports, so renaming Attribute name keeps existing integrations and stored values intact."
+                    : "Auto-generated from Attribute name until customized. Used by APIs and exports, and permanently locked after creation."}
+                </p>
+              </div>
+            )}
+          </div>
 
           <DialogFooter className="flex items-center justify-between gap-2 sm:justify-between">
             <div>

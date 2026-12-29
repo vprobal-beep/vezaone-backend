@@ -2489,17 +2489,17 @@ function AddSectionDialog({
   }) => void
 }) {
   const [title, setTitle] = React.useState("")
-  const [type, setType] = React.useState<ConfiguratorControlType>("single_cards")
-  const [required, setRequired] = React.useState(true)
-  const [unit, setUnit] = React.useState("mm")
+  const [type, setType] = React.useState<ConfiguratorControlType | "">("")
+  const [required, setRequired] = React.useState(false)
+  const [unit, setUnit] = React.useState("")
   const [placeholder, setPlaceholder] = React.useState("")
 
   React.useEffect(() => {
     if (open) {
       setTitle("")
-      setType("single_cards")
-      setRequired(true)
-      setUnit("mm")
+      setType("")
+      setRequired(false)
+      setUnit("")
       setPlaceholder("")
     }
   }, [open])
@@ -2510,6 +2510,10 @@ function AddSectionDialog({
     const cleanTitle = title.trim()
     if (!cleanTitle) {
       toast.error("Enter a section title")
+      return
+    }
+    if (!type) {
+      toast.error("Select a control type")
       return
     }
     onSubmit({
@@ -2523,7 +2527,7 @@ function AddSectionDialog({
     onOpenChange(false)
   }
 
-  const selectedMeta = getControlTypeMeta(type)
+  const selectedMeta = type ? getControlTypeMeta(type) : null
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -2559,7 +2563,7 @@ function AddSectionDialog({
                 id="modal-cfg-section-type"
                 className="w-full min-w-0 shadow-none"
               >
-                <SelectValue />
+                <SelectValue placeholder="Select control type..." />
               </SelectTrigger>
               <SelectContent>
                 {CONFIGURATOR_CONTROL_TYPES.map((ct) => (
@@ -2569,7 +2573,11 @@ function AddSectionDialog({
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-slate-500">{selectedMeta.description}</p>
+            <p className="text-xs text-slate-500">
+              {selectedMeta
+                ? selectedMeta.description
+                : "Choose how buyers interact with this configuration option."}
+            </p>
           </div>
 
           {type === "number_input" && (
@@ -2660,7 +2668,7 @@ function AddMappingDialog({
     if (open) {
       setSku("")
       setLabel("")
-      setChoices({ ...initialSelections.values })
+      setChoices({})
     }
   }, [open, initialSelections])
 
@@ -2763,14 +2771,17 @@ function AddMappingDialog({
                       value={
                         typeof choices[section.id] === "string"
                           ? (choices[section.id] as string)
-                          : "__ANY__"
+                          : ""
                       }
                       onValueChange={(v) =>
-                        setChoices((prev) => ({ ...prev, [section.id]: v }))
+                        setChoices((prev) => ({
+                          ...prev,
+                          [section.id]: v === "__ANY__" ? "" : v,
+                        }))
                       }
                     >
                       <SelectTrigger className="w-full min-w-0 shadow-none">
-                        <SelectValue />
+                        <SelectValue placeholder="Any option (optional)" />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="__ANY__">Any option</SelectItem>
@@ -2840,14 +2851,17 @@ function AddMappingDialog({
                       value={
                         typeof choices[field.id] === "string"
                           ? (choices[field.id] as string)
-                          : "__ANY__"
+                          : ""
                       }
                       onValueChange={(v) =>
-                        setChoices((prev) => ({ ...prev, [field.id]: v }))
+                        setChoices((prev) => ({
+                          ...prev,
+                          [field.id]: v === "__ANY__" ? "" : v,
+                        }))
                       }
                     >
                       <SelectTrigger className="w-full min-w-0 shadow-none">
-                        <SelectValue />
+                        <SelectValue placeholder="Any option (optional)" />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="__ANY__">Any option</SelectItem>

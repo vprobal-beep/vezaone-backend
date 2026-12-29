@@ -60,33 +60,27 @@ export function CreateProductDialog({
   templates,
   onCreate,
 }: CreateProductDialogProps) {
-  const defaultCat = categories[0]
-  const defaultSub = defaultCat?.subcategories[0]
-
-  const [manufacturer, setManufacturer] = React.useState<string>("3M")
+  const [manufacturer, setManufacturer] = React.useState<string>("")
   const [name, setName] = React.useState("")
   const [model, setModel] = React.useState("")
   const [sku, setSku] = React.useState("")
-  const [categoryId, setCategoryId] = React.useState(defaultCat?.id ?? "")
-  const [subcategoryId, setSubcategoryId] = React.useState(defaultSub?.id ?? "")
+  const [categoryId, setCategoryId] = React.useState("")
+  const [subcategoryId, setSubcategoryId] = React.useState("")
   const [productTypeId, setProductTypeId] = React.useState<string>("")
-  const [stewardship, setStewardship] =
-    React.useState<StewardshipType>("VezaOne Managed")
+  const [stewardship, setStewardship] = React.useState<StewardshipType | "">("")
 
   React.useEffect(() => {
     if (open) {
-      const cat = categories[0]
-      const sub = cat?.subcategories[0]
-      setManufacturer("3M")
+      setManufacturer("")
       setName("")
       setModel("")
       setSku("")
-      setCategoryId(cat?.id ?? "")
-      setSubcategoryId(sub?.id ?? "")
-      setProductTypeId(sub?.productTypes?.[0]?.id ?? "")
-      setStewardship("VezaOne Managed")
+      setCategoryId("")
+      setSubcategoryId("")
+      setProductTypeId("")
+      setStewardship("")
     }
-  }, [open, categories])
+  }, [open])
 
   const selectedCategory = React.useMemo(
     () => categories.find((c) => c.id === categoryId) ?? null,
@@ -116,22 +110,25 @@ export function CreateProductDialog({
 
   function handleCategoryChange(nextCatId: string) {
     setCategoryId(nextCatId)
-    const nextCat = categories.find((c) => c.id === nextCatId)
-    const firstSub = nextCat?.subcategories[0]
-    setSubcategoryId(firstSub?.id ?? "")
-    setProductTypeId(firstSub?.productTypes?.[0]?.id ?? "")
+    setSubcategoryId("")
+    setProductTypeId("")
   }
 
   function handleSubcategoryChange(nextSubId: string) {
     setSubcategoryId(nextSubId)
-    const nextSub = selectedCategory?.subcategories.find(
-      (s) => s.id === nextSubId
-    )
-    setProductTypeId(nextSub?.productTypes?.[0]?.id ?? "")
+    setProductTypeId("")
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (!manufacturer) {
+      toast.error("Select an OEM")
+      return
+    }
+    if (!stewardship) {
+      toast.error("Select stewardship")
+      return
+    }
     if (!name.trim() || !model.trim() || !sku.trim()) {
       toast.error("Enter product name, model, and SKU")
       return
@@ -172,7 +169,7 @@ export function CreateProductDialog({
               <Label>OEM</Label>
               <Select value={manufacturer} onValueChange={setManufacturer}>
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Select OEM..." />
                 </SelectTrigger>
                 <SelectContent>
                   {VEZAONE_MANUFACTURERS.map((m) => (
@@ -191,7 +188,7 @@ export function CreateProductDialog({
                 onValueChange={(v) => setStewardship(v as StewardshipType)}
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Select stewardship..." />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="VezaOne Managed">VezaOne Managed</SelectItem>
@@ -260,9 +257,16 @@ export function CreateProductDialog({
               <Select
                 value={subcategoryId}
                 onValueChange={handleSubcategoryChange}
+                disabled={!selectedCategory}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select subcategory..." />
+                  <SelectValue
+                    placeholder={
+                      selectedCategory
+                        ? "Select subcategory..."
+                        : "Select category first..."
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {(selectedCategory?.subcategories ?? []).map((sub) => (
@@ -280,7 +284,7 @@ export function CreateProductDialog({
               <Label>Product Type</Label>
               <Select value={productTypeId} onValueChange={setProductTypeId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select product type..." />
+                  <SelectValue placeholder="Select product type (optional)..." />
                 </SelectTrigger>
                 <SelectContent>
                   {productTypes.map((pt) => (
@@ -296,12 +300,23 @@ export function CreateProductDialog({
           {/* Auto-resolved Specification Template preview (no manual selector) */}
           <div
             className={`rounded-md border px-3.5 py-3 text-xs flex items-start gap-2.5 ${
-              resolved.template
-                ? "border-[#d6e4f7] bg-[#f4f8fe] text-[#1d3b66]"
-                : "border-amber-200 bg-amber-50/75 text-amber-900"
+              !selectedCategory || !selectedSubcategory
+                ? "border-border bg-muted/30 text-muted-foreground"
+                : resolved.template
+                  ? "border-[#d6e4f7] bg-[#f4f8fe] text-[#1d3b66]"
+                  : "border-amber-200 bg-amber-50/75 text-amber-900"
             }`}
           >
-            {resolved.template ? (
+            {!selectedCategory || !selectedSubcategory ? (
+              <div className="flex flex-col gap-0.5">
+                <span className="font-medium text-foreground">
+                  Specification template preview
+                </span>
+                <span className="text-[11px]">
+                  Select a Category and Subcategory to preview the automatically assigned specification template.
+                </span>
+              </div>
+            ) : resolved.template ? (
               <>
                 <CheckCircle2Icon className="size-4 shrink-0 text-[#0754ca] mt-0.5" />
                 <div className="flex flex-col gap-0.5">

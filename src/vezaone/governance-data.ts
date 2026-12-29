@@ -464,6 +464,7 @@ export function buildNewUserFields(
       name: "role",
       label: "Assigned role",
       type: "select",
+      placeholder: "Select role...",
       options: availableRoles.map((r) => ({ label: r, value: r })),
       required: true,
     },

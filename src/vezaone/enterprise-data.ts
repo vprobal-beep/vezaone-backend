@@ -450,6 +450,7 @@ export function buildNewAccountFields(activeIndustries: string[]): FieldConfig[]
       name: "industry",
       label: "Primary industry",
       type: "select",
+      placeholder: "Select primary industry...",
       options: activeIndustries.map((ind) => ({ label: ind, value: ind })),
       required: true,
     },
@@ -464,6 +465,7 @@ export function buildNewAccountFields(activeIndustries: string[]): FieldConfig[]
       name: "planTier",
       label: "Plan tier",
       type: "select",
+      placeholder: "Select plan tier...",
       options: [
         { label: "Enterprise", value: "Enterprise" },
         { label: "Business", value: "Business" },
@@ -533,6 +535,7 @@ export const NEW_EXPORT_FIELDS: FieldConfig[] = [
     name: "format",
     label: "Output format",
     type: "select",
+    placeholder: "Select output format...",
     options: [
       { label: "CSV", value: "CSV" },
       { label: "JSON", value: "JSON" },
@@ -543,6 +546,7 @@ export const NEW_EXPORT_FIELDS: FieldConfig[] = [
     name: "exportType",
     label: "Export type",
     type: "select",
+    placeholder: "Select export type...",
     options: [
       { label: "Catalog Snapshot", value: "Catalog Snapshot" },
       { label: "Compliance Report", value: "Compliance Report" },
@@ -554,6 +558,7 @@ export const NEW_EXPORT_FIELDS: FieldConfig[] = [
     name: "schedule",
     label: "Schedule",
     type: "select",
+    placeholder: "Select schedule...",
     options: [
       { label: "Daily · 02:00 UTC", value: "Daily · 02:00 UTC" },
       { label: "Weekly · Mon 04:00 UTC", value: "Weekly · Mon 04:00 UTC" },

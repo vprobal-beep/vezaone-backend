@@ -982,6 +982,8 @@ export function TaxonomyView({
         name: "categoryId",
         label: "Primary category",
         type: "select",
+        placeholder: "Select primary category...",
+        required: true,
         options: categories.map((c) => ({ label: c.name, value: c.id })),
       },
       {
@@ -2092,7 +2094,7 @@ export function TaxonomyView({
           slug: "",
           iconKey: "package",
           description: "",
-          status: "Active",
+          status: "" as TaxonomyStatus,
           featured: false,
           linkedProducts: 0,
           subcategories: [],
@@ -2129,7 +2131,7 @@ export function TaxonomyView({
           slug: "",
           summary: "",
           bannerFileName: "",
-          status: "Active",
+          status: "" as TaxonomyStatus,
           mappedCategoryIds: [],
           linkedProducts: 0,
           updatedAt: "Just now",
@@ -2165,7 +2167,7 @@ export function TaxonomyView({
         fields={newTemplateFields}
         initialValues={{
           name: "",
-          categoryId: categories[0]?.id ?? "",
+          categoryId: "",
           description: "",
         }}
         submitLabel="Create template"

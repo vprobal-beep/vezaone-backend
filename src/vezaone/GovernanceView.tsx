@@ -148,13 +148,18 @@ const ROLE_GROUP_META: Record<
   },
 }
 
-const DEFAULT_CUSTOM_PERMISSIONS: RolePermissionRecord["permissions"] = {
-  catalog: "Read only",
-  taxonomy: "Read only",
-  manufacturers: "Read only",
-  documents: "Read only",
-  enterprise: "No access",
-  governance: "No access",
+type DraftPermissions = Record<
+  keyof RolePermissionRecord["permissions"],
+  PermissionLevel | ""
+>
+
+const EMPTY_CUSTOM_PERMISSIONS: DraftPermissions = {
+  catalog: "",
+  taxonomy: "",
+  manufacturers: "",
+  documents: "",
+  enterprise: "",
+  governance: "",
 }
 
 function GovStatusBadge({ status }: { status: string }) {
@@ -166,7 +171,7 @@ function PermissionLevelSelect({
   onChange,
   moduleLabel,
 }: {
-  value: PermissionLevel
+  value: PermissionLevel | ""
   onChange: (next: PermissionLevel) => void
   moduleLabel: string
 }) {
@@ -179,7 +184,7 @@ function PermissionLevelSelect({
         aria-label={`${moduleLabel} permission`}
         className="w-full sm:w-56 shrink-0"
       >
-        <SelectValue />
+        <SelectValue placeholder="Select access level..." />
       </SelectTrigger>
       <SelectContent>
         {PERMISSION_LEVELS.map((level) => (
@@ -1831,7 +1836,7 @@ export function GovernanceView({
           id: "",
           name: "",
           email: "",
-          role: internalRoles[0]?.role ?? "Content Editor",
+          role: "",
           scopedManufacturer: "All OEMs",
           status: "Invited",
           lastActive: "Invite pending",
@@ -1950,20 +1955,20 @@ function CreateCustomRoleDialog({
   }) => void
 }) {
   const [roleName, setRoleName] = React.useState("")
-  const [roleGroup, setRoleGroup] = React.useState<RoleGroup>("backend")
+  const [roleGroup, setRoleGroup] = React.useState<RoleGroup | "">("")
   const [description, setDescription] = React.useState("")
   const [brandScoped, setBrandScoped] = React.useState(false)
-  const [permissions, setPermissions] = React.useState<
-    RolePermissionRecord["permissions"]
-  >({ ...DEFAULT_CUSTOM_PERMISSIONS })
+  const [permissions, setPermissions] = React.useState<DraftPermissions>({
+    ...EMPTY_CUSTOM_PERMISSIONS,
+  })
 
   React.useEffect(() => {
     if (open) {
       setRoleName("")
-      setRoleGroup("backend")
+      setRoleGroup("")
       setDescription("")
       setBrandScoped(false)
-      setPermissions({ ...DEFAULT_CUSTOM_PERMISSIONS })
+      setPermissions({ ...EMPTY_CUSTOM_PERMISSIONS })
     }
   }, [open])
 
@@ -1979,6 +1984,10 @@ function CreateCustomRoleDialog({
       toast.error("Enter a role name")
       return
     }
+    if (!roleGroup) {
+      toast.error("Select a role group")
+      return
+    }
     if (
       existingRoleNames.some(
         (existing) => existing.toLowerCase() === trimmed.toLowerCase()
@@ -1987,12 +1996,17 @@ function CreateCustomRoleDialog({
       toast.error(`A role named "${trimmed}" already exists`)
       return
     }
+    const missingPermission = MODULE_LABELS.some((m) => !permissions[m.key])
+    if (missingPermission) {
+      toast.error("Select an access level for every module")
+      return
+    }
     onCreate({
       role: trimmed,
       roleGroup,
       description,
       brandScoped,
-      permissions,
+      permissions: permissions as RolePermissionRecord["permissions"],
     })
   }
 
@@ -2029,7 +2043,7 @@ function CreateCustomRoleDialog({
                   onValueChange={(v) => handleGroupChange(v as RoleGroup)}
                 >
                   <SelectTrigger>
-                    <SelectValue />
+                    <SelectValue placeholder="Select role group..." />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="backend">Backend users</SelectItem>

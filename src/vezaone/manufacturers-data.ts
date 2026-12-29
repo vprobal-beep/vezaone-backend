@@ -434,6 +434,8 @@ export const NEW_GUIDELINE_FIELDS: FieldConfig[] = [
     name: "scope",
     label: "Scope",
     type: "select",
+    placeholder: "Select scope...",
+    required: true,
     options: [
       { label: "Brand assets", value: "Brand assets" },
       { label: "Technical datasheets", value: "Technical datasheets" },
@@ -445,7 +447,7 @@ export const NEW_GUIDELINE_FIELDS: FieldConfig[] = [
     name: "version",
     label: "Version",
     type: "text",
-    placeholder: "v1.0",
+    placeholder: "e.g., v1.0",
     required: true,
   },
   {

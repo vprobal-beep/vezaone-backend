@@ -799,6 +799,8 @@ export const NEW_CATEGORY_FIELDS: FieldConfig[] = [
     name: "status",
     label: "Status",
     type: "select",
+    placeholder: "Select status...",
+    required: true,
     options: [
       { label: "Active", value: "Active" },
       { label: "Draft", value: "Draft" },
@@ -831,6 +833,8 @@ export const NEW_INDUSTRY_FIELDS: FieldConfig[] = [
     name: "status",
     label: "Status",
     type: "select",
+    placeholder: "Select status...",
+    required: true,
     options: [
       { label: "Active", value: "Active" },
       { label: "Draft", value: "Draft" },

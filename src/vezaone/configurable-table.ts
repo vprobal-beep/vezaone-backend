@@ -354,6 +354,27 @@ export function createBlankRule(id?: string): FilterRule {
   }
 }
 
+export function createSeededRuleForField<T>(
+  field: FilterFieldConfig<T>,
+  id?: string
+): FilterRule {
+  if (field.type === "boolean") {
+    return {
+      id: id ?? `flt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      fieldKey: field.key,
+      operator: "is",
+      value: "",
+    }
+  }
+  const operator = getDefaultOperatorForField(field)
+  return {
+    id: id ?? `flt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    fieldKey: field.key,
+    operator,
+    value: getDefaultValueForOperator(field, operator),
+  }
+}
+
 export function isDateRangeValue(
   value: FilterRuleValue
 ): value is DateRangeFilterValue {
@@ -418,7 +439,12 @@ export function validateFilterRule<T>(
   const field = fields.find((f) => f.key === rule.fieldKey)
   if (!field) return "Select a valid attribute"
   const meta = getOperatorMeta(field, rule.operator)
-  if (!meta) return "Select a valid operator"
+  if (!meta) {
+    if (field.type === "boolean") {
+      return isPinnedInDraft ? null : "Select Yes or No"
+    }
+    return "Select a valid operator"
+  }
 
   if (!meta.needsValue) return null
 

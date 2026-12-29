@@ -966,8 +966,6 @@ export function DocumentsTrainingView({
 
   // Drill-down 2: Add / Edit External Training Link
   if (creatingLink || editingLink) {
-    const nextOrder =
-      trainingLinks.filter((l) => l.pinToHomepage).length + 1
     const blankDraft: TrainingLinkRecord = {
       id: `TRN-${String(trainingLinks.length + 1).padStart(2, "0")}`,
       title: "",
@@ -976,9 +974,9 @@ export function DocumentsTrainingView({
       durationLabel: "",
       thumbnailUrl: undefined,
       thumbnailSource: "fallback",
-      status: "Active",
+      status: "" as TrainingLinkStatus,
       pinToHomepage: false,
-      homepageOrder: nextOrder,
+      homepageOrder: undefined,
       linkedCategoryNames: [],
       updatedAt: "Just now",
     }
@@ -1706,7 +1704,7 @@ function CreateTechnicalDocumentDialog({
   }) => void
 }) {
   const [title, setTitle] = React.useState("")
-  const [docType, setDocType] = React.useState<TechnicalDocType>("Datasheet")
+  const [docType, setDocType] = React.useState<TechnicalDocType | "">("")
   const [selectedFile, setSelectedFile] = React.useState<{
     name: string
     size: string
@@ -1717,7 +1715,7 @@ function CreateTechnicalDocumentDialog({
   React.useEffect(() => {
     if (open) {
       setTitle("")
-      setDocType("Datasheet")
+      setDocType("")
       setSelectedFile(null)
       setIsDragging(false)
     }
@@ -1740,6 +1738,10 @@ function CreateTechnicalDocumentDialog({
     const trimmedTitle = title.trim()
     if (!trimmedTitle) {
       toast.error("Enter a document title")
+      return
+    }
+    if (!docType) {
+      toast.error("Select a document type")
       return
     }
     if (!selectedFile) {
@@ -1784,7 +1786,7 @@ function CreateTechnicalDocumentDialog({
               onValueChange={(v) => setDocType(v as TechnicalDocType)}
             >
               <SelectTrigger>
-                <SelectValue />
+                <SelectValue placeholder="Select document type..." />
               </SelectTrigger>
               <SelectContent>
                 {TECHNICAL_DOC_TYPES.map((type) => (
@@ -2578,8 +2580,13 @@ function TrainingLinkEditor({
       toast.error("Enter a training card title")
       return
     }
+    if (!draft.status) {
+      toast.error("Select a status")
+      return
+    }
     onSave({
       ...draft,
+      status: draft.status,
       externalUrl: normalizeExternalUrl(draft.externalUrl),
       title: draft.title.trim(),
       summary: draft.summary.trim(),
@@ -2623,8 +2630,12 @@ function TrainingLinkEditor({
               <span>{draft.id}</span>
               <span aria-hidden="true">·</span>
               <span>Build Skills. Work Safer.</span>
-              <span aria-hidden="true">·</span>
-              <StatusIndicator status={draft.status} />
+              {draft.status && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <StatusIndicator status={draft.status} />
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -2907,7 +2918,7 @@ function TrainingLinkEditor({
                     }
                   >
                     <SelectTrigger>
-                      <SelectValue />
+                      <SelectValue placeholder="Select status..." />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="Active">Active</SelectItem>
@@ -2956,9 +2967,6 @@ function TrainingLinkEditor({
                       setDraft((prev) => ({
                         ...prev,
                         pinToHomepage: checked,
-                        homepageOrder: checked
-                          ? (prev.homepageOrder ?? 1)
-                          : prev.homepageOrder,
                       }))
                     }
                   />
@@ -2982,6 +2990,7 @@ function TrainingLinkEditor({
                       type="number"
                       min={1}
                       max={20}
+                      placeholder="e.g., 1"
                       value={draft.homepageOrder ?? ""}
                       onChange={(e) => {
                         const val = e.target.value

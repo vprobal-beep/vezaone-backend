@@ -187,7 +187,7 @@ export function ProductDetailEditor({
 
   // Quick-add compliance record
   const [newComplianceFamily, setNewComplianceFamily] =
-    React.useState<CertificationStandard>("ANSI")
+    React.useState<CertificationStandard | "">("")
   const [newComplianceCode, setNewComplianceCode] = React.useState("")
 
   // Quick-add input states
@@ -211,6 +211,8 @@ export function ProductDetailEditor({
     setShowRequiredErrors(false)
     setPendingClassification(null)
     setPromotingAdditional(null)
+    setNewComplianceFamily("")
+    setNewComplianceCode("")
     setAddSparePartOpen(false)
     setAddPhotoOpen(false)
     setAddDocOpen(false)
@@ -475,9 +477,13 @@ export function ProductDetailEditor({
   }
 
   function handleAddComplianceRecord(
-    family: CertificationStandard,
+    family: CertificationStandard | "",
     code: string
   ) {
+    if (!family) {
+      toast.error("Select a standard family")
+      return
+    }
     const trimmed = code.trim()
     if (!trimmed) {
       toast.error("Enter a standard code (e.g., ANSI Z89.1)")
@@ -505,6 +511,7 @@ export function ProductDetailEditor({
         standards: syncStandardsSummary(nextRecords),
       }
     })
+    setNewComplianceFamily("")
     setNewComplianceCode("")
   }
 
@@ -1640,8 +1647,8 @@ export function ProductDetailEditor({
                       setNewComplianceFamily(v as CertificationStandard)
                     }
                   >
-                    <SelectTrigger className="h-9 w-28 shrink-0">
-                      <SelectValue />
+                    <SelectTrigger className="h-9 w-36 shrink-0">
+                      <SelectValue placeholder="Standard..." />
                     </SelectTrigger>
                     <SelectContent>
                       {CERTIFICATION_STANDARDS.map((fam) => (
@@ -2647,17 +2654,17 @@ function AddProductSparePartDialog({
   const [name, setName] = React.useState("")
   const [role, setRole] = React.useState("")
   const [compatibility, setCompatibility] = React.useState("")
-  const [available, setAvailable] = React.useState(true)
+  const [available, setAvailable] = React.useState(false)
 
   React.useEffect(() => {
     if (open) {
       setPartNumber("")
       setName("")
       setRole("")
-      setCompatibility(defaultCompatibility)
-      setAvailable(true)
+      setCompatibility("")
+      setAvailable(false)
     }
-  }, [open, defaultCompatibility])
+  }, [open])
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -2897,10 +2904,10 @@ function AddProductPhotoDialog({
   }) => void
 }) {
   const [title, setTitle] = React.useState("")
-  const [dimensions, setDimensions] = React.useState("2000 × 2000 px")
-  const [format, setFormat] = React.useState<ProductPhoto["format"]>("PNG")
+  const [dimensions, setDimensions] = React.useState("")
+  const [format, setFormat] = React.useState<ProductPhoto["format"] | "">("")
   const [assetUrl, setAssetUrl] = React.useState("")
-  const [setPrimary, setSetPrimary] = React.useState(!hasExistingPhotos)
+  const [setPrimary, setSetPrimary] = React.useState(false)
   const [selectedFile, setSelectedFile] = React.useState<{
     name: string
     size: string
@@ -2916,10 +2923,10 @@ function AddProductPhotoDialog({
   React.useEffect(() => {
     if (open) {
       setTitle("")
-      setDimensions("2000 × 2000 px")
-      setFormat("PNG")
+      setDimensions("")
+      setFormat("")
       setAssetUrl("")
-      setSetPrimary(!hasExistingPhotos)
+      setSetPrimary(false)
       setSelectedFile(null)
       setUploadError(null)
       setIsDragging(false)
@@ -3009,7 +3016,7 @@ function AddProductPhotoDialog({
     onSubmit({
       title: trimmedTitle,
       dimensions: dimensions.trim() || "2000 × 2000 px",
-      format,
+      format: format || "PNG",
       url: selectedFile?.dataUrl || assetUrl.trim(),
       isPrimary: setPrimary,
     })
@@ -3241,8 +3248,9 @@ function AddProductDocumentDialog({
   }) => void
 }) {
   const [title, setTitle] = React.useState("")
-  const [docType, setDocType] =
-    React.useState<ProductDocumentLink["docType"]>("Technical Datasheet")
+  const [docType, setDocType] = React.useState<
+    ProductDocumentLink["docType"] | ""
+  >("")
   const [selectedFile, setSelectedFile] = React.useState<{
     name: string
     format: ProductDocumentLink["format"]
@@ -3254,7 +3262,7 @@ function AddProductDocumentDialog({
   React.useEffect(() => {
     if (open) {
       setTitle("")
-      setDocType("Technical Datasheet")
+      setDocType("")
       setSelectedFile(null)
       setIsDragging(false)
     }
@@ -3279,6 +3287,10 @@ function AddProductDocumentDialog({
     const trimmedTitle = title.trim()
     if (!trimmedTitle) {
       toast.error("Enter a document title")
+      return
+    }
+    if (!docType) {
+      toast.error("Select a document type")
       return
     }
     onSubmit({
@@ -3321,7 +3333,7 @@ function AddProductDocumentDialog({
               }
             >
               <SelectTrigger>
-                <SelectValue />
+                <SelectValue placeholder="Select document type..." />
               </SelectTrigger>
               <SelectContent>
                 {PRODUCT_DOC_TYPES.map((type) => (
@@ -3462,7 +3474,7 @@ function AddProductTrainingDialog({
   const [externalUrl, setExternalUrl] = React.useState("")
   const [durationLabel, setDurationLabel] = React.useState("")
   const [summary, setSummary] = React.useState("")
-  const [status, setStatus] = React.useState<TrainingLinkStatus>("Active")
+  const [status, setStatus] = React.useState<TrainingLinkStatus | "">("")
 
   React.useEffect(() => {
     if (open) {
@@ -3470,7 +3482,7 @@ function AddProductTrainingDialog({
       setExternalUrl("")
       setDurationLabel("")
       setSummary("")
-      setStatus("Active")
+      setStatus("")
     }
   }, [open])
 
@@ -3484,6 +3496,10 @@ function AddProductTrainingDialog({
     const normalizedUrl = normalizeExternalUrl(externalUrl.trim())
     if (!normalizedUrl) {
       toast.error("Enter a valid external URL")
+      return
+    }
+    if (!status) {
+      toast.error("Select a status")
       return
     }
     onSubmit({
@@ -3557,7 +3573,7 @@ function AddProductTrainingDialog({
                 onValueChange={(v) => setStatus(v as TrainingLinkStatus)}
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Select status..." />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Active">Active</SelectItem>

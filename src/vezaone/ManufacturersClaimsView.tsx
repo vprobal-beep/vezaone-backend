@@ -2205,8 +2205,8 @@ export function ManufacturersClaimsView({
         initialValues={{
           id: "",
           title: "",
-          scope: "Brand assets",
-          version: "v1.0",
+          scope: "" as BrandGuidelineRecord["scope"],
+          version: "",
           status: "Draft",
           summary: "",
           rules: [],
@@ -2509,8 +2509,8 @@ function CreateManufacturerDialog({
       coverBannerFileName: "",
       coverBannerUrl: undefined,
       totalProducts: 0,
-      stewardship: "VezaOne Managed",
-      status: "Active",
+      stewardship: "" as StewardshipType,
+      status: "" as ManufacturerStatus,
       assignedUsers: [],
       updatedAt: "Just now",
     }),
@@ -2531,6 +2531,14 @@ function CreateManufacturerDialog({
     }
     if (!form.website.trim()) {
       toast.error("Enter a corporate website")
+      return
+    }
+    if (!form.stewardship) {
+      toast.error("Select stewardship")
+      return
+    }
+    if (!form.status) {
+      toast.error("Select a status")
       return
     }
     onSubmit(form)
@@ -2600,7 +2608,7 @@ function CreateManufacturerDialog({
                 }
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Select stewardship..." />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="VezaOne Managed">VezaOne Managed</SelectItem>
@@ -2620,7 +2628,7 @@ function CreateManufacturerDialog({
                 }
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Select status..." />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Active">Active</SelectItem>
@@ -2704,7 +2712,7 @@ function BrandProfileEditor({
   const [draft, setDraft] = React.useState<ManufacturerRecord>(manufacturer)
   const [newUserName, setNewUserName] = React.useState("")
   const [newUserEmail, setNewUserEmail] = React.useState("")
-  const [newUserRole, setNewUserRole] = React.useState("OEM Catalog Lead")
+  const [newUserRole, setNewUserRole] = React.useState("")
   const [pendingUserRemove, setPendingUserRemove] = React.useState<{
     id: string
     name: string
@@ -2713,6 +2721,9 @@ function BrandProfileEditor({
 
   React.useEffect(() => {
     setDraft(manufacturer)
+    setNewUserName("")
+    setNewUserEmail("")
+    setNewUserRole("")
     setPendingUserRemove(null)
   }, [manufacturer])
 
@@ -2733,8 +2744,8 @@ function BrandProfileEditor({
   }
 
   function handleAddUser() {
-    if (!newUserName.trim() || !newUserEmail.trim()) {
-      toast.error("Enter both user name and corporate email")
+    if (!newUserName.trim() || !newUserEmail.trim() || !newUserRole.trim()) {
+      toast.error("Enter user name, corporate email, and role title")
       return
     }
     setDraft((prev) => ({
@@ -2745,12 +2756,13 @@ function BrandProfileEditor({
           id: `u-${Date.now()}`,
           name: newUserName.trim(),
           email: newUserEmail.trim(),
-          role: newUserRole.trim() || "OEM Editor",
+          role: newUserRole.trim(),
         },
       ],
     }))
     setNewUserName("")
     setNewUserEmail("")
+    setNewUserRole("")
     toast.success("Assigned OEM user")
   }
 
