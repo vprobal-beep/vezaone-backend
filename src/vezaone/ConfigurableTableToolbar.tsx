@@ -2064,6 +2064,8 @@ export function ConfigurableTableToolbar<T>({
 
             {/* Table Settings: Desktop Popover (~330px right-aligned) vs Mobile / Ultra-short Scrollable Drawer */}
             {capabilities.enableColumnSettings &&
+              (columns.length > 0 ||
+                (capabilities.enableGrouping && groupingOptions.length > 0)) &&
               (isCompactViewport ? (
                 <>
                   <Tooltip>

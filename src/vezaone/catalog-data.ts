@@ -498,45 +498,17 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
       {
         id: "ph-1",
         title: "Helmet — front profile",
-        dimensions: "2000 × 2000 px",
-        format: "PNG",
-        url: "https://vezaone-demo.pages.dev/products/helmet-front.png",
+        dimensions: "2000 × 1500 px",
+        format: "JPG",
+        url: "/src/assets/images/helmet_front_profile_1798526335822.jpg",
         isPrimary: true,
       },
       {
         id: "ph-2",
         title: "Helmet — side profile",
         dimensions: "2000 × 1500 px",
-        format: "PNG",
-        url: "https://vezaone-demo.pages.dev/products/helmet-side.png",
-      },
-      {
-        id: "ph-3",
-        title: "Available colour range",
-        dimensions: "1920 × 2215 px",
         format: "JPG",
-        url: "https://vezaone-demo.pages.dev/products/helmet-colours.jpg",
-      },
-      {
-        id: "ph-4",
-        title: "Bulk storage view",
-        dimensions: "3743 × 2277 px",
-        format: "JPG",
-        url: "https://vezaone-demo.pages.dev/products/helmet-storage.jpg",
-      },
-      {
-        id: "ph-5",
-        title: "PPE equipment set",
-        dimensions: "1024 × 1024 px",
-        format: "JPG",
-        url: "https://vezaone-demo.pages.dev/products/helmet-ppe-set.jpg",
-      },
-      {
-        id: "ph-6",
-        title: "Helmet in use",
-        dimensions: "3000 × 2001 px",
-        format: "JPG",
-        url: "https://vezaone-demo.pages.dev/products/helmet-in-use.jpg",
+        url: "/src/assets/images/helmet_side_profile_1798526334606.jpg",
       },
     ],
     applications: [
@@ -812,6 +784,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         { id: "sr-9-4", kind: "universal", key: "standards" },
       ]
     ),
+    photos: [
+      {
+        id: "ph-9-1",
+        title: "Clear lens — three-quarter view",
+        dimensions: "2000 × 1500 px",
+        format: "JPG",
+        url: "/src/assets/images/safety_glasses_clear_1798526334814.jpg",
+        isPrimary: true,
+      },
+    ],
     featured: true,
   },
   {
@@ -843,6 +825,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         { id: "sr-10-3", kind: "attribute", key: "attr-weight" },
       ]
     ),
+    photos: [
+      {
+        id: "ph-10-1",
+        title: "Half-mask with P100 cartridges",
+        dimensions: "2000 × 1500 px",
+        format: "JPG",
+        url: "/src/assets/images/half_mask_respirator_1798526334771.jpg",
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-011",
@@ -947,6 +939,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         { id: "sr-13-5", kind: "attribute", key: "attr-weight" },
       ]
     ),
+    photos: [
+      {
+        id: "ph-13-1",
+        title: "Portable extinguisher — front profile",
+        dimensions: "2000 × 1500 px",
+        format: "JPG",
+        url: "/src/assets/images/fire_extinguisher_abc_1798526335743.jpg",
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-014",
@@ -1017,6 +1019,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         { id: "sr-15-4", kind: "attribute", key: "attr-weight" },
       ]
     ),
+    photos: [
+      {
+        id: "ph-15-1",
+        title: "4-Gas detector — LCD display",
+        dimensions: "2000 × 1500 px",
+        format: "JPG",
+        url: "/src/assets/images/multi_gas_detector_1798526338298.jpg",
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-016",

@@ -4,6 +4,7 @@ import {
   Building2Icon,
   FileTextIcon,
   FolderTreeIcon,
+  ImagesIcon,
   KeyRoundIcon,
   LayoutDashboardIcon,
   LockIcon,
@@ -65,11 +66,12 @@ import {
   type ManufacturersTab,
 } from "@/src/vezaone/ManufacturersClaimsView"
 import {
-  INITIAL_BRAND_CLAIMS,
   INITIAL_MANUFACTURERS,
+  INITIAL_BRAND_CLAIMS,
   type BrandClaimRecord,
   type ManufacturerRecord,
 } from "@/src/vezaone/manufacturers-data"
+import { MediaLibraryView } from "@/src/vezaone/MediaLibraryView"
 import {
   INITIAL_SPEC_ATTRIBUTES,
   INITIAL_SPEC_TEMPLATES,
@@ -101,6 +103,7 @@ type BackendSectionId =
   | "taxonomy"
   | "manufacturers"
   | "documents"
+  | "media"
   | "enterprise"
   | "governance"
   | "settings"
@@ -175,6 +178,12 @@ const NAV_ITEMS: NavItemConfig[] = [
     label: "Documents & Training",
     group: "Platform Data",
     icon: FileTextIcon,
+  },
+  {
+    id: "media",
+    label: "Media",
+    group: "Platform Data",
+    icon: ImagesIcon,
   },
   ...(ENABLE_API_FEATURE
     ? [
@@ -664,6 +673,12 @@ export default function App() {
           setTrainingLinks={setTrainingLinks}
           initialTab={jumpDocumentsTab}
           onClearInitialTab={clearJumpDocumentsTab}
+          onOpenProduct={handleOpenProduct}
+        />
+      ) : activeSection === "media" ? (
+        <MediaLibraryView
+          products={products}
+          setProducts={setProducts}
           onOpenProduct={handleOpenProduct}
         />
       ) : ENABLE_API_FEATURE && activeSection === "enterprise" ? (
