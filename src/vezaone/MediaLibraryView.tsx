@@ -1,12 +1,10 @@
 import * as React from "react"
 import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  ChevronsDownUpIcon,
-  ChevronsUpDownIcon,
+  ArrowLeftIcon,
   ExternalLinkIcon,
   EyeIcon,
   ImageIcon,
+  ImagesIcon,
   PlusIcon,
   StarIcon,
   Trash2Icon,
@@ -16,7 +14,13 @@ import {
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
@@ -41,13 +45,14 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs"
+import { cn } from "@/lib/utils"
 import { ActionOverflowMenu } from "@/src/vezaone/ActionOverflowMenu"
 import {
   formatLifecycleLabel,
+  VEZAONE_LIFECYCLE_OPTIONS,
   type ProductPhoto,
   type VezaOneProduct,
 } from "@/src/vezaone/catalog-data"
-import { CategoryIcon } from "@/src/vezaone/CategoryIcon"
 import { ConfigurableTableToolbar } from "@/src/vezaone/ConfigurableTableToolbar"
 import {
   DEFAULT_TABLE_USER_KEY,
@@ -56,39 +61,36 @@ import {
   type TablePreferencesState,
 } from "@/src/vezaone/configurable-table"
 import { ConfirmRemoveDialog } from "@/src/vezaone/ConfirmRemoveDialog"
+import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
 import { TabDescription } from "@/src/vezaone/TabDescription"
 import { useConfigurableTableState } from "@/src/vezaone/useConfigurableTable"
 import { WorkspaceBreadcrumb } from "@/src/vezaone/WorkspaceBreadcrumb"
 import { MetricStrip, type MetricItem } from "@/src/wireframe"
 
-type MediaFilterTab = "all" | "primary"
+type MediaListTab = "uploaded" | "all"
 
-const MEDIA_TABLE_ID = "platform-media-photos"
+const MEDIA_PRODUCTS_TABLE_ID = "platform-media-products-v2"
 const MIN_PHOTO_LONGEST_EDGE_PX = 800
 const RECOMMENDED_PHOTO_LONGEST_EDGE_PX = 2000
 const MAX_PHOTO_FILE_BYTES = 15 * 1024 * 1024
 
-interface MediaPhotoRow extends Record<string, unknown> {
+interface ProductMediaRow extends Record<string, unknown> {
   id: string
-  photoId: string
-  productId: string
-  productName: string
+  name: string
   sku: string
+  model: string
   manufacturer: string
   category: string
+  subcategory: string
   lifecycle: VezaOneProduct["lifecycle"]
-  title: string
-  dimensions: string
-  format: ProductPhoto["format"]
-  url: string
-  isPrimary: boolean
-  photo: ProductPhoto
+  updatedAt: string
+  photoCount: number
+  hasPhotos: boolean
+  formats: string[]
+  formatsLabel: string
+  primaryPhoto: ProductPhoto | null
+  photos: ProductPhoto[]
   product: VezaOneProduct
-}
-
-interface ProductMediaGroup {
-  product: VezaOneProduct
-  photos: MediaPhotoRow[]
 }
 
 interface MediaLibraryViewProps {
@@ -117,11 +119,13 @@ function PhotoPreviewImage({
   alt,
   className = "h-full w-full object-contain p-2",
   fallbackLabel = "Preview unavailable",
+  compact = false,
 }: {
   url: string
   alt: string
   className?: string
   fallbackLabel?: string
+  compact?: boolean
 }) {
   const [failed, setFailed] = React.useState(false)
 
@@ -131,9 +135,17 @@ function PhotoPreviewImage({
 
   if (!url || failed) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-slate-100/70 px-3 text-center text-muted-foreground">
-        <ImageIcon className="size-7 text-muted-foreground/50" />
-        <span className="text-[11px] font-medium">{fallbackLabel}</span>
+      <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-slate-100/70 text-center text-muted-foreground">
+        <ImageIcon
+          className={
+            compact
+              ? "size-4 text-muted-foreground/60"
+              : "size-7 text-muted-foreground/50"
+          }
+        />
+        {!compact && (
+          <span className="px-3 text-[11px] font-medium">{fallbackLabel}</span>
+        )}
       </div>
     )
   }
@@ -156,10 +168,10 @@ export function MediaLibraryView({
   onOpenProduct,
   currentUserKey = DEFAULT_TABLE_USER_KEY,
 }: MediaLibraryViewProps) {
-  const [activeTab, setActiveTab] = React.useState<MediaFilterTab>("all")
-  const [collapsedProducts, setCollapsedProducts] = React.useState<
-    Record<string, boolean>
-  >({})
+  const [activeTab, setActiveTab] = React.useState<MediaListTab>("uploaded")
+  const [selectedProductId, setSelectedProductId] = React.useState<
+    string | null
+  >(null)
   const [uploadOpen, setUploadOpen] = React.useState(false)
   const [uploadTargetProductId, setUploadTargetProductId] = React.useState<
     string | undefined
@@ -168,43 +180,56 @@ export function MediaLibraryView({
     productId: string
     photoId: string
   } | null>(null)
-  const [pendingRemoval, setPendingRemoval] =
-    React.useState<MediaPhotoRow | null>(null)
+  const [pendingRemoval, setPendingRemoval] = React.useState<{
+    product: VezaOneProduct
+    photo: ProductPhoto
+  } | null>(null)
 
-  const allPhotoRows = React.useMemo<MediaPhotoRow[]>(() => {
-    const rows: MediaPhotoRow[] = []
-    for (const product of products) {
-      for (const photo of product.photos) {
-        rows.push({
-          id: `${product.id}:${photo.id}`,
-          photoId: photo.id,
-          productId: product.id,
-          productName: product.name,
-          sku: product.sku,
-          manufacturer: product.manufacturer,
-          category: product.category,
-          lifecycle: product.lifecycle,
-          title: photo.title,
-          dimensions: photo.dimensions,
-          format: photo.format,
-          url: photo.url,
-          isPrimary: Boolean(photo.isPrimary),
-          photo,
-          product,
-        })
+  const allProductRows = React.useMemo<ProductMediaRow[]>(() => {
+    return products.map((product) => {
+      const primaryPhoto =
+        product.photos.find((p) => p.isPrimary) ?? product.photos[0] ?? null
+      const formats = Array.from(new Set(product.photos.map((p) => p.format)))
+      return {
+        id: product.id,
+        name: product.name,
+        sku: product.sku,
+        model: product.model,
+        manufacturer: product.manufacturer,
+        category: product.category,
+        subcategory: product.subcategory,
+        lifecycle: product.lifecycle,
+        updatedAt: product.updatedAt,
+        photoCount: product.photos.length,
+        hasPhotos: product.photos.length > 0,
+        formats,
+        formatsLabel: formats.join(" · "),
+        primaryPhoto,
+        photos: product.photos,
+        product,
       }
-    }
-    return rows
+    })
   }, [products])
 
-  const tabRows = React.useMemo(() => {
-    if (activeTab === "primary") {
-      return allPhotoRows.filter((row) => row.isPrimary)
-    }
-    return allPhotoRows
-  }, [allPhotoRows, activeTab])
+  const productsWithPhotos = React.useMemo(
+    () => allProductRows.filter((row) => row.hasPhotos),
+    [allProductRows]
+  )
 
-  const filterFields = React.useMemo<FilterFieldConfig<MediaPhotoRow>[]>(
+  const tabRows = React.useMemo(
+    () => (activeTab === "uploaded" ? productsWithPhotos : allProductRows),
+    [activeTab, productsWithPhotos, allProductRows]
+  )
+
+  const selectedProduct = React.useMemo(
+    () =>
+      selectedProductId
+        ? (products.find((p) => p.id === selectedProductId) ?? null)
+        : null,
+    [products, selectedProductId]
+  )
+
+  const filterFields = React.useMemo<FilterFieldConfig<ProductMediaRow>[]>(
     () => [
       {
         key: "manufacturer",
@@ -237,28 +262,41 @@ export function MediaLibraryView({
         allowEmptyChecks: false,
       },
       {
-        key: "format",
-        label: "Format",
+        key: "lifecycle",
+        label: "Lifecycle",
         type: "select",
-        getValue: (r) => r.format,
+        getValue: (r) => r.lifecycle,
+        getOptions: () =>
+          VEZAONE_LIFECYCLE_OPTIONS.map((opt) => ({
+            value: opt.value,
+            label: opt.label,
+          })),
+        formatValue: (v) =>
+          formatLifecycleLabel(v as VezaOneProduct["lifecycle"]),
+        allowEmptyChecks: false,
+      },
+      {
+        key: "formats",
+        label: "Format",
+        type: "multiselect",
+        getValue: (r) => r.formats,
         getOptions: () => [
           { value: "JPG", label: "JPG" },
           { value: "PNG", label: "PNG" },
           { value: "WEBP", label: "WEBP" },
         ],
-        allowEmptyChecks: false,
       },
       {
-        key: "isPrimary",
-        label: "Primary photo",
+        key: "hasPhotos",
+        label: "Has photos",
         type: "boolean",
-        getValue: (r) => r.isPrimary,
+        getValue: (r) => r.hasPhotos,
       },
       {
-        key: "productName",
+        key: "name",
         label: "Product name",
         type: "text",
-        getValue: (r) => r.productName,
+        getValue: (r) => r.name,
       },
       {
         key: "sku",
@@ -267,40 +305,143 @@ export function MediaLibraryView({
         getValue: (r) => r.sku,
       },
       {
-        key: "title",
-        label: "Photo title",
-        type: "text",
-        getValue: (r) => r.title,
+        key: "photoCount",
+        label: "Photo count",
+        type: "number",
+        getValue: (r) => r.photoCount,
       },
     ],
     []
   )
 
-  const columns = React.useMemo<TableColumnDef<MediaPhotoRow>[]>(() => [], [])
+  const columns = React.useMemo<TableColumnDef<ProductMediaRow>[]>(
+    () => [
+      {
+        key: "product",
+        label: "Product",
+        header: "Product",
+        locked: true,
+        gridTemplate: "minmax(260px, 2.7fr)",
+        render: (row) => (
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-10 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-slate-50">
+              {row.primaryPhoto ? (
+                <PhotoPreviewImage
+                  url={row.primaryPhoto.url}
+                  alt={row.name}
+                  className="h-full w-full object-contain p-0.5"
+                  compact
+                />
+              ) : (
+                <ImageIcon className="size-4 text-muted-foreground/50" />
+              )}
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-medium text-foreground truncate">
+                {row.name}
+              </span>
+              <span className="text-xs text-muted-foreground tabular-nums truncate mt-0.5">
+                <span className="font-mono">{row.sku}</span> · Model {row.model}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "manufacturer",
+        label: "OEM",
+        header: "OEM",
+        gridTemplate: "minmax(110px, 1fr)",
+        render: (row) => (
+          <span className="text-sm text-foreground truncate">
+            {row.manufacturer}
+          </span>
+        ),
+      },
+      {
+        key: "category",
+        label: "Category",
+        header: "Category",
+        gridTemplate: "minmax(140px, 1.3fr)",
+        render: (row) => (
+          <div className="flex flex-col min-w-0">
+            <span className="text-sm text-foreground truncate">
+              {row.category}
+            </span>
+            <span className="text-xs text-muted-foreground truncate mt-0.5">
+              {row.subcategory}
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: "media",
+        label: "Uploaded media",
+        header: "Uploaded media",
+        gridTemplate: "minmax(150px, 1.3fr)",
+        render: (row) => (
+          <div className="flex flex-col min-w-0">
+            <span className="text-sm font-medium text-foreground tabular-nums">
+              {row.photoCount} {row.photoCount === 1 ? "photo" : "photos"}
+            </span>
+            <span className="text-xs text-muted-foreground truncate mt-0.5 tabular-nums">
+              {row.primaryPhoto
+                ? `${row.primaryPhoto.title}${row.formatsLabel ? ` · ${row.formatsLabel}` : ""}`
+                : "No photos uploaded"}
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: "lifecycle",
+        label: "Lifecycle",
+        header: "Lifecycle",
+        gridTemplate: "minmax(120px, 1fr)",
+        render: (row) => (
+          <StatusIndicator status={formatLifecycleLabel(row.lifecycle)} />
+        ),
+      },
+      {
+        key: "updatedAt",
+        label: "Updated",
+        header: "Updated",
+        defaultVisible: false,
+        gridTemplate: "minmax(100px, 0.9fr)",
+        render: (row) => (
+          <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+            {row.updatedAt}
+          </span>
+        ),
+      },
+    ],
+    []
+  )
 
   const defaultPreferences = React.useMemo<TablePreferencesState>(
     () => ({
       pinnedFields: ["manufacturer", "category"],
-      columnOrder: [],
-      visibleColumns: {},
+      columnOrder: columns.map((c) => c.key),
+      visibleColumns: Object.fromEntries(
+        columns.map((c) => [c.key, c.defaultVisible !== false])
+      ),
       groupBy: "none",
     }),
-    []
+    [columns]
   )
 
   const searchPredicate = React.useCallback(
-    (row: MediaPhotoRow, q: string) =>
-      row.title.toLowerCase().includes(q) ||
-      row.productName.toLowerCase().includes(q) ||
+    (row: ProductMediaRow, q: string) =>
+      row.name.toLowerCase().includes(q) ||
       row.sku.toLowerCase().includes(q) ||
+      row.model.toLowerCase().includes(q) ||
       row.manufacturer.toLowerCase().includes(q) ||
       row.category.toLowerCase().includes(q) ||
-      row.format.toLowerCase().includes(q),
+      row.photos.some((p) => p.title.toLowerCase().includes(q)),
     []
   )
 
-  const mediaTable = useConfigurableTableState<MediaPhotoRow>({
-    tableId: MEDIA_TABLE_ID,
+  const mediaTable = useConfigurableTableState<ProductMediaRow>({
+    tableId: MEDIA_PRODUCTS_TABLE_ID,
     currentUserKey,
     level: "standard",
     rows: tabRows,
@@ -311,48 +452,24 @@ export function MediaLibraryView({
     searchPredicate,
   })
 
-  const productGroups = React.useMemo<ProductMediaGroup[]>(() => {
-    const map = new Map<string, ProductMediaGroup>()
-    for (const row of mediaTable.filteredRows) {
-      const existing = map.get(row.productId)
-      if (existing) {
-        existing.photos.push(row)
-      } else {
-        map.set(row.productId, {
-          product: row.product,
-          photos: [row],
-        })
-      }
-    }
-    return Array.from(map.values())
-  }, [mediaTable.filteredRows])
+  const tableGridStyle = React.useMemo(
+    () => mediaTable.buildGridStyle("72px"),
+    [mediaTable]
+  )
 
-  const allGroupsCollapsed =
-    productGroups.length > 0 &&
-    productGroups.every((g) => Boolean(collapsedProducts[g.product.id]))
-
-  function toggleProductCollapsed(productId: string) {
-    setCollapsedProducts((prev) => ({
-      ...prev,
-      [productId]: !prev[productId],
-    }))
-  }
-
-  function toggleAllGroups() {
-    if (allGroupsCollapsed) {
-      setCollapsedProducts({})
-    } else {
-      setCollapsedProducts(
-        Object.fromEntries(productGroups.map((g) => [g.product.id, true]))
-      )
-    }
-  }
-
-  const totalPhotosCount = allPhotoRows.length
-  const productsWithPhotosCount = products.filter(
-    (p) => p.photos.length > 0
-  ).length
-  const primaryPhotosCount = allPhotoRows.filter((r) => r.isPrimary).length
+  const totalPhotosCount = React.useMemo(
+    () => products.reduce((sum, p) => sum + p.photos.length, 0),
+    [products]
+  )
+  const productsWithPhotosCount = productsWithPhotos.length
+  const primaryPhotosCount = React.useMemo(
+    () =>
+      products.reduce(
+        (sum, p) => sum + p.photos.filter((ph) => ph.isPrimary).length,
+        0
+      ),
+    [products]
+  )
   const productsWithoutPhotosCount = products.length - productsWithPhotosCount
 
   const metrics: MetricItem[] = [
@@ -382,59 +499,53 @@ export function MediaLibraryView({
     },
   ]
 
-  const livePreviewRow = React.useMemo(() => {
+  const livePreviewTarget = React.useMemo(() => {
     if (!previewTarget) return null
-    return (
-      allPhotoRows.find(
-        (row) =>
-          row.productId === previewTarget.productId &&
-          row.photoId === previewTarget.photoId
-      ) ?? null
-    )
-  }, [allPhotoRows, previewTarget])
+    const product = products.find((p) => p.id === previewTarget.productId)
+    if (!product) return null
+    const photo = product.photos.find((ph) => ph.id === previewTarget.photoId)
+    if (!photo) return null
+    return { product, photo }
+  }, [products, previewTarget])
 
-  function handleSetPrimaryPhoto(row: MediaPhotoRow) {
+  function handleSetPrimaryPhoto(product: VezaOneProduct, photo: ProductPhoto) {
     setProducts((prev) =>
-      prev.map((product) =>
-        product.id === row.productId
+      prev.map((item) =>
+        item.id === product.id
           ? {
-              ...product,
+              ...item,
               updatedAt: "Just now",
-              photos: product.photos.map((photo) => ({
-                ...photo,
-                isPrimary: photo.id === row.photoId,
+              photos: item.photos.map((p) => ({
+                ...p,
+                isPrimary: p.id === photo.id,
               })),
             }
-          : product
+          : item
       )
     )
-    toast.success(
-      `Set "${row.title}" as primary photo for ${row.productName}`
-    )
+    toast.success(`Set "${photo.title}" as primary photo for ${product.name}`)
   }
 
-  function handleRemovePhoto(row: MediaPhotoRow) {
+  function handleRemovePhoto(product: VezaOneProduct, photo: ProductPhoto) {
     setProducts((prev) =>
-      prev.map((product) =>
-        product.id === row.productId
+      prev.map((item) =>
+        item.id === product.id
           ? {
-              ...product,
+              ...item,
               updatedAt: "Just now",
-              photos: product.photos.filter(
-                (photo) => photo.id !== row.photoId
-              ),
+              photos: item.photos.filter((p) => p.id !== photo.id),
             }
-          : product
+          : item
       )
     )
     if (
       previewTarget &&
-      previewTarget.productId === row.productId &&
-      previewTarget.photoId === row.photoId
+      previewTarget.productId === product.id &&
+      previewTarget.photoId === photo.id
     ) {
       setPreviewTarget(null)
     }
-    toast.success(`Removed "${row.title}" from ${row.productName}`)
+    toast.success(`Removed "${photo.title}" from ${product.name}`)
   }
 
   function handleUploadPhoto(payload: {
@@ -474,407 +585,60 @@ export function MediaLibraryView({
         }
       })
     )
-    setCollapsedProducts((prev) => ({
-      ...prev,
-      [payload.productId]: false,
-    }))
     toast.success(
       `Uploaded "${payload.title}" to ${targetProduct.manufacturer} ${targetProduct.name}`
     )
   }
 
-  return (
-    <div className="flex flex-col gap-6">
-      {/* 1. Section Header */}
-      <div className="flex flex-col gap-2">
-        <WorkspaceBreadcrumb items={[{ label: "Media" }]} />
-        <div>
-          <div className="flex items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="w-1 h-6 shrink-0 rounded-full bg-[var(--accent-yellow)]"
-            />
-            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
-              Media
-            </h1>
-          </div>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Browse, verify, and manage all uploaded product photos grouped by product across the catalog.
-          </p>
-        </div>
-      </div>
-
-      {/* 2. KPI Strip */}
-      <MetricStrip metrics={metrics} />
-
-      {/* 3. Tabs + Primary Action */}
-      <div className="flex flex-col gap-4">
-        <Tabs
-          value={activeTab}
-          onValueChange={(v) => setActiveTab(v as MediaFilterTab)}
-          className="w-full"
-        >
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-[var(--border-subtle)]">
-            <TabsList className="flex-wrap h-auto w-auto border-b-0 -mb-px">
-              <TabsTrigger value="all" className="whitespace-nowrap shrink-0">
-                <span>Uploaded photos</span>
-                <TabCount count={totalPhotosCount} />
-              </TabsTrigger>
-              <TabsTrigger
-                value="primary"
-                className="whitespace-nowrap shrink-0"
-              >
-                <span>Primary only</span>
-                <TabCount count={primaryPhotosCount} />
-              </TabsTrigger>
-            </TabsList>
-
-            <Button
-              type="button"
-              onClick={() => {
-                setUploadTargetProductId(undefined)
-                setUploadOpen(true)
-              }}
-              className="self-start sm:self-auto mb-2 whitespace-nowrap shrink-0"
-            >
-              <PlusIcon className="size-4" />
-              Upload photo
-            </Button>
-          </div>
-
-          <TabDescription className="pt-1">
-            {activeTab === "primary"
-              ? "Primary hero images displayed in search results and category shelves, grouped by product."
-              : "All uploaded packshots and product gallery imagery organized by catalog product."}
-          </TabDescription>
-        </Tabs>
-
-        {/* 4. Filterable Grouped Photo Gallery */}
-        <Card className="overflow-hidden py-0 gap-0">
-          <ConfigurableTableToolbar<MediaPhotoRow>
-            level={mediaTable.level}
-            fields={filterFields}
-            allRows={tabRows}
-            appliedRules={mediaTable.appliedRules}
-            onApplyRules={mediaTable.handleApplyRules}
-            onUpdatePinnedRule={mediaTable.handleUpdatePinnedRule}
-            onRemoveRule={mediaTable.handleRemoveRule}
-            onClearFilters={mediaTable.handleClearFilters}
-            search={mediaTable.search}
-            onSearchChange={mediaTable.setSearch}
-            searchPlaceholder="Search photo title, product, SKU, or OEM..."
-            shownCount={mediaTable.filteredRows.length}
-            totalCount={tabRows.length}
-            entitySingular="photo"
-            entityPlural="photos"
-            preferences={mediaTable.preferences}
-            defaultPreferences={defaultPreferences}
-            columns={columns}
-            groupingOptions={[]}
-            onSavePreferences={mediaTable.persistPreferences}
-          />
-
-          {productGroups.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-[var(--surface-tint)]/55 px-4 py-2 text-xs text-muted-foreground">
-              <span className="tabular-nums">
-                Grouped by product ·{" "}
-                <span className="font-medium text-foreground">
-                  {productGroups.length}{" "}
-                  {productGroups.length === 1 ? "product" : "products"}
-                </span>{" "}
-                · {mediaTable.filteredRows.length}{" "}
-                {mediaTable.filteredRows.length === 1 ? "photo" : "photos"}
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={toggleAllGroups}
-                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground whitespace-nowrap shrink-0"
-              >
-                {allGroupsCollapsed ? (
-                  <>
-                    <ChevronsUpDownIcon className="size-3.5" />
-                    Expand all
-                  </>
-                ) : (
-                  <>
-                    <ChevronsDownUpIcon className="size-3.5" />
-                    Collapse all
-                  </>
-                )}
-              </Button>
-            </div>
-          )}
-
-          {productGroups.length === 0 ? (
-            <CardContent className="flex flex-col items-center justify-center py-14 text-center">
-              <div className="mb-3 flex size-10 items-center justify-center rounded-full border border-border bg-muted/40 text-muted-foreground">
-                <ImageIcon className="size-5" />
-              </div>
-              <p className="font-heading text-base font-medium text-foreground">
-                {mediaTable.isFiltered
-                  ? "No uploaded photos match the active filters"
-                  : "No product photos uploaded yet"}
-              </p>
-              <p className="text-xs text-muted-foreground mt-1 max-w-md">
-                {mediaTable.isFiltered
-                  ? "Reset your search or filter selections to inspect uploaded product photos."
-                  : "Upload studio packshots or product imagery to associate them with catalog SKUs."}
-              </p>
-              <div className="mt-4 flex items-center gap-2">
-                {mediaTable.isFiltered && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={mediaTable.handleClearFilters}
-                  >
-                    Clear filters
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setUploadTargetProductId(undefined)
-                    setUploadOpen(true)
-                  }}
-                >
-                  <PlusIcon className="size-4" />
-                  Upload photo
-                </Button>
-              </div>
-            </CardContent>
-          ) : (
-            <div className="divide-y divide-border">
-              {productGroups.map(({ product, photos }) => {
-                const isCollapsed = Boolean(collapsedProducts[product.id])
-                return (
-                  <section
-                    key={product.id}
-                    aria-label={`${product.manufacturer} ${product.name} photos`}
-                  >
-                    {/* Product Group Header */}
-                    <div className="flex flex-col gap-2.5 bg-[var(--surface-tint)]/75 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                      <button
-                        type="button"
-                        onClick={() => toggleProductCollapsed(product.id)}
-                        aria-expanded={!isCollapsed}
-                        className="flex flex-1 items-center gap-3 min-w-0 text-left cursor-pointer group"
-                      >
-                        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground group-hover:bg-white/80 group-hover:text-foreground transition-colors">
-                          {isCollapsed ? (
-                            <ChevronRightIcon className="size-4" />
-                          ) : (
-                            <ChevronDownIcon className="size-4" />
-                          )}
-                        </span>
-                        <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-white">
-                          <CategoryIcon
-                            categoryName={product.category}
-                            className="size-4"
-                          />
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                            <span className="text-sm font-semibold text-foreground truncate">
-                              {product.name}
-                            </span>
-                            <span className="text-xs text-muted-foreground tabular-nums">
-                              {photos.length}{" "}
-                              {photos.length === 1 ? "photo" : "photos"}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground mt-0.5">
-                            <span className="font-medium text-foreground/80">
-                              {product.manufacturer}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-mono tabular-nums">
-                              {product.sku}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{product.category}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{formatLifecycleLabel(product.lifecycle)}</span>
-                          </div>
-                        </div>
-                      </button>
-
-                      <div className="flex items-center gap-2 pl-9 sm:pl-0 shrink-0">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setUploadTargetProductId(product.id)
-                            setUploadOpen(true)
-                          }}
-                          className="h-8 bg-white text-xs whitespace-nowrap shrink-0"
-                        >
-                          <PlusIcon className="size-3.5" />
-                          Add photo
-                        </Button>
-                        {onOpenProduct && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => onOpenProduct(product.id)}
-                            className="h-8 text-xs text-[var(--text-link)] hover:text-[var(--blue)] whitespace-nowrap shrink-0"
-                          >
-                            <span>Open product</span>
-                            <ExternalLinkIcon className="size-3.5" />
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Grouped Photo Grid */}
-                    {!isCollapsed && (
-                      <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 bg-white">
-                        {photos.map((row) => (
-                          <div
-                            key={row.id}
-                            className="flex flex-col justify-between overflow-hidden rounded-md border border-border bg-white transition-colors hover:border-[#b5cde8]"
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPreviewTarget({
-                                  productId: row.productId,
-                                  photoId: row.photoId,
-                                })
-                              }
-                              aria-label={`Preview ${row.title} for ${row.productName}`}
-                              className="group relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden border-b border-border bg-slate-50/75 cursor-pointer"
-                            >
-                              <PhotoPreviewImage
-                                url={row.url}
-                                alt={`${row.productName} — ${row.title}`}
-                                className="h-full w-full object-contain p-2 transition-transform duration-200 group-hover:scale-[1.02]"
-                              />
-                            </button>
-
-                            <div className="flex items-start justify-between gap-2 p-3">
-                              <div className="flex flex-col min-w-0">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setPreviewTarget({
-                                      productId: row.productId,
-                                      photoId: row.photoId,
-                                    })
-                                  }
-                                  className="text-left text-sm font-medium text-foreground truncate hover:text-[var(--blue)] transition-colors cursor-pointer"
-                                  title={row.title}
-                                >
-                                  {row.title}
-                                </button>
-                                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
-                                  <span>{row.dimensions}</span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>{row.format}</span>
-                                  {row.isPrimary && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="font-medium text-[var(--blue)]">
-                                        Primary
-                                      </span>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-
-                              <ActionOverflowMenu
-                                buttonSize="size-7"
-                                triggerAriaLabel={`Actions for ${row.title}`}
-                                triggerTitle="Photo actions"
-                                actions={[
-                                  {
-                                    key: "preview",
-                                    label: "Preview photo",
-                                    icon: <EyeIcon className="size-3.5" />,
-                                    onSelect: () =>
-                                      setPreviewTarget({
-                                        productId: row.productId,
-                                        photoId: row.photoId,
-                                      }),
-                                  },
-                                  !row.isPrimary && {
-                                    key: "primary",
-                                    label: "Set as primary",
-                                    icon: <StarIcon className="size-3.5" />,
-                                    onSelect: () => handleSetPrimaryPhoto(row),
-                                  },
-                                  onOpenProduct && {
-                                    key: "open-product",
-                                    label: "Open product",
-                                    icon: (
-                                      <ExternalLinkIcon className="size-3.5" />
-                                    ),
-                                    onSelect: () =>
-                                      onOpenProduct(row.productId),
-                                  },
-                                  {
-                                    key: "remove",
-                                    label: "Remove photo",
-                                    icon: <Trash2Icon className="size-3.5" />,
-                                    destructive: true,
-                                    onSelect: () => setPendingRemoval(row),
-                                  },
-                                ]}
-                              />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-                )
-              })}
-            </div>
-          )}
-        </Card>
-      </div>
-
+  const sharedOverlays = (
+    <>
       {/* Photo Preview Lightbox Dialog */}
       <Dialog
-        open={Boolean(livePreviewRow)}
+        open={Boolean(livePreviewTarget)}
         onOpenChange={(open) => {
           if (!open) setPreviewTarget(null)
         }}
       >
         <DialogContent className="sm:max-w-2xl">
-          {livePreviewRow && (
+          {livePreviewTarget && (
             <>
               <DialogHeader>
                 <DialogTitle className="pr-6">
-                  {livePreviewRow.title}
+                  {livePreviewTarget.photo.title}
                 </DialogTitle>
                 <DialogDescription className="tabular-nums">
-                  {livePreviewRow.manufacturer} · {livePreviewRow.productName} (
-                  {livePreviewRow.sku}) · {livePreviewRow.dimensions} ·{" "}
-                  {livePreviewRow.format}
-                  {livePreviewRow.isPrimary ? " · Primary photo" : ""}
+                  {livePreviewTarget.product.manufacturer} ·{" "}
+                  {livePreviewTarget.product.name} (
+                  {livePreviewTarget.product.sku}) ·{" "}
+                  {livePreviewTarget.photo.dimensions} ·{" "}
+                  {livePreviewTarget.photo.format}
+                  {livePreviewTarget.photo.isPrimary
+                    ? " · Primary photo"
+                    : ""}
                 </DialogDescription>
               </DialogHeader>
 
               <div className="flex max-h-[60vh] min-h-[260px] w-full items-center justify-center overflow-hidden rounded-md border border-border bg-slate-50/80">
                 <PhotoPreviewImage
-                  url={livePreviewRow.url}
-                  alt={`${livePreviewRow.productName} — ${livePreviewRow.title}`}
+                  url={livePreviewTarget.photo.url}
+                  alt={`${livePreviewTarget.product.name} — ${livePreviewTarget.photo.title}`}
                   className="max-h-[58vh] w-full object-contain p-4"
                 />
               </div>
 
               <DialogFooter className="flex-wrap justify-between gap-2 sm:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
-                  {!livePreviewRow.isPrimary && (
+                  {!livePreviewTarget.photo.isPrimary && (
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => handleSetPrimaryPhoto(livePreviewRow)}
+                      onClick={() =>
+                        handleSetPrimaryPhoto(
+                          livePreviewTarget.product,
+                          livePreviewTarget.photo
+                        )
+                      }
                     >
                       <StarIcon className="size-3.5" />
                       Set as primary
@@ -886,7 +650,7 @@ export function MediaLibraryView({
                       variant="outline"
                       size="sm"
                       onClick={() => {
-                        const productId = livePreviewRow.productId
+                        const productId = livePreviewTarget.product.id
                         setPreviewTarget(null)
                         onOpenProduct(productId)
                       }}
@@ -900,7 +664,12 @@ export function MediaLibraryView({
                     variant="outline"
                     size="sm"
                     className="text-destructive hover:text-destructive"
-                    onClick={() => setPendingRemoval(livePreviewRow)}
+                    onClick={() =>
+                      setPendingRemoval({
+                        product: livePreviewTarget.product,
+                        photo: livePreviewTarget.photo,
+                      })
+                    }
                   >
                     <Trash2Icon className="size-3.5" />
                     Remove photo
@@ -944,10 +713,11 @@ export function MediaLibraryView({
             <>
               Remove{" "}
               <span className="inline-block rounded bg-[var(--surface-tint)] px-1.5 py-0.5 font-semibold text-[#081b49] border border-[var(--border-subtle)]">
-                {pendingRemoval.title}
+                {pendingRemoval.photo.title}
               </span>{" "}
-              from {pendingRemoval.manufacturer} {pendingRemoval.productName}?
-              {pendingRemoval.isPrimary
+              from {pendingRemoval.product.manufacturer}{" "}
+              {pendingRemoval.product.name}?
+              {pendingRemoval.photo.isPrimary
                 ? " Another photo should be marked as primary afterward."
                 : ""}
             </>
@@ -956,11 +726,493 @@ export function MediaLibraryView({
         confirmLabel="Remove photo"
         onConfirm={() => {
           if (pendingRemoval) {
-            handleRemovePhoto(pendingRemoval)
+            handleRemovePhoto(pendingRemoval.product, pendingRemoval.photo)
             setPendingRemoval(null)
           }
         }}
       />
+    </>
+  )
+
+  /* ==================== DETAILED VIEW: ALL MEDIA FOR SELECTED PRODUCT ==================== */
+  if (selectedProduct) {
+    return (
+      <>
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-2 min-w-0">
+              <WorkspaceBreadcrumb
+                items={[
+                  {
+                    label: "Media",
+                    onClick: () => setSelectedProductId(null),
+                  },
+                  { label: selectedProduct.name },
+                ]}
+              />
+              <div className="flex items-start gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedProductId(null)}
+                  className="mt-0.5 whitespace-nowrap shrink-0"
+                >
+                  <ArrowLeftIcon className="size-4" />
+                  <span>Back to Media</span>
+                </Button>
+                <div className="min-w-0">
+                  <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+                    {selectedProduct.name}
+                  </h1>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                    <span className="font-medium text-foreground/85">
+                      {selectedProduct.manufacturer}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono">{selectedProduct.sku}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{selectedProduct.category}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {selectedProduct.photos.length}{" "}
+                      {selectedProduct.photos.length === 1 ? "photo" : "photos"}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <StatusIndicator
+                      status={formatLifecycleLabel(selectedProduct.lifecycle)}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onOpenProduct && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => onOpenProduct(selectedProduct.id)}
+                  className="whitespace-nowrap shrink-0"
+                >
+                  <ExternalLinkIcon className="size-4" />
+                  Open product
+                </Button>
+              )}
+              <Button
+                type="button"
+                onClick={() => {
+                  setUploadTargetProductId(selectedProduct.id)
+                  setUploadOpen(true)
+                }}
+                className="whitespace-nowrap shrink-0"
+              >
+                <PlusIcon className="size-4" />
+                Upload photo
+              </Button>
+            </div>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <div className="flex flex-col gap-1">
+                <CardTitle className="font-heading text-base font-semibold">
+                  Product media ({selectedProduct.photos.length})
+                </CardTitle>
+                <CardDescription>
+                  All photos uploaded for {selectedProduct.manufacturer}{" "}
+                  {selectedProduct.name}. Click any photo to inspect full
+                  resolution or manage primary status.
+                </CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {selectedProduct.photos.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-md border border-dashed py-12 px-4 text-center">
+                  <div className="mb-3 flex size-10 items-center justify-center rounded-full border border-border bg-muted/40 text-muted-foreground">
+                    <ImageIcon className="size-5" />
+                  </div>
+                  <p className="font-heading text-base font-medium text-foreground">
+                    No photos uploaded for this product
+                  </p>
+                  <p className="mt-1 max-w-md text-xs text-muted-foreground">
+                    Upload packshots or gallery imagery for{" "}
+                    {selectedProduct.name} to display it in the catalog.
+                  </p>
+                  <Button
+                    type="button"
+                    className="mt-4"
+                    onClick={() => {
+                      setUploadTargetProductId(selectedProduct.id)
+                      setUploadOpen(true)
+                    }}
+                  >
+                    <PlusIcon className="size-4" />
+                    Upload photo
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {selectedProduct.photos.map((photo) => (
+                    <div
+                      key={photo.id}
+                      className="flex flex-col justify-between overflow-hidden rounded-md border border-border bg-white transition-colors hover:border-[#b5cde8]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewTarget({
+                            productId: selectedProduct.id,
+                            photoId: photo.id,
+                          })
+                        }
+                        aria-label={`Preview ${photo.title}`}
+                        className="group relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden border-b border-border bg-slate-50/75 cursor-pointer"
+                      >
+                        <PhotoPreviewImage
+                          url={photo.url}
+                          alt={`${selectedProduct.name} — ${photo.title}`}
+                          className="h-full w-full object-contain p-2 transition-transform duration-200 group-hover:scale-[1.02]"
+                        />
+                      </button>
+
+                      <div className="flex items-start justify-between gap-2 p-3">
+                        <div className="flex flex-col min-w-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewTarget({
+                                productId: selectedProduct.id,
+                                photoId: photo.id,
+                              })
+                            }
+                            className="text-left text-sm font-medium text-foreground truncate hover:text-[var(--blue)] transition-colors cursor-pointer"
+                            title={photo.title}
+                          >
+                            {photo.title}
+                          </button>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+                            <span>{photo.dimensions}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{photo.format}</span>
+                            {photo.isPrimary && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-medium text-[var(--blue)]">
+                                  Primary
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <ActionOverflowMenu
+                          buttonSize="size-7"
+                          triggerAriaLabel={`Actions for ${photo.title}`}
+                          triggerTitle="Photo actions"
+                          actions={[
+                            {
+                              key: "preview",
+                              label: "Preview photo",
+                              icon: <EyeIcon className="size-3.5" />,
+                              onSelect: () =>
+                                setPreviewTarget({
+                                  productId: selectedProduct.id,
+                                  photoId: photo.id,
+                                }),
+                            },
+                            !photo.isPrimary && {
+                              key: "primary",
+                              label: "Set as primary",
+                              icon: <StarIcon className="size-3.5" />,
+                              onSelect: () =>
+                                handleSetPrimaryPhoto(selectedProduct, photo),
+                            },
+                            {
+                              key: "remove",
+                              label: "Remove photo",
+                              icon: <Trash2Icon className="size-3.5" />,
+                              destructive: true,
+                              onSelect: () =>
+                                setPendingRemoval({
+                                  product: selectedProduct,
+                                  photo,
+                                }),
+                            },
+                          ]}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {sharedOverlays}
+      </>
+    )
+  }
+
+  function renderRowActions(row: ProductMediaRow) {
+    return (
+      <ActionOverflowMenu
+        triggerAriaLabel={`Actions for ${row.name}`}
+        triggerTitle="Product media actions"
+        actions={[
+          {
+            key: "view-media",
+            label: "View all media",
+            icon: <ImagesIcon className="size-3.5" />,
+            onSelect: () => setSelectedProductId(row.id),
+          },
+          {
+            key: "upload-photo",
+            label: "Upload photo",
+            icon: <PlusIcon className="size-3.5" />,
+            onSelect: () => {
+              setUploadTargetProductId(row.id)
+              setUploadOpen(true)
+            },
+          },
+          onOpenProduct && {
+            key: "open-product",
+            label: "Open product",
+            icon: <ExternalLinkIcon className="size-3.5" />,
+            onSelect: () => onOpenProduct(row.id),
+          },
+        ]}
+      />
+    )
+  }
+
+  function renderProductRow(row: ProductMediaRow) {
+    return (
+      <div
+        key={row.id}
+        onClick={() => setSelectedProductId(row.id)}
+        className="hover:bg-muted/35 transition-colors cursor-pointer"
+      >
+        {/* Mobile / tablet stacked row */}
+        <div className="flex flex-col gap-3 p-4 lg:hidden">
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-11 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-slate-50">
+                {row.primaryPhoto ? (
+                  <PhotoPreviewImage
+                    url={row.primaryPhoto.url}
+                    alt={row.name}
+                    className="h-full w-full object-contain p-0.5"
+                    compact
+                  />
+                ) : (
+                  <ImageIcon className="size-4 text-muted-foreground/50" />
+                )}
+              </div>
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm font-medium text-foreground truncate">
+                  {row.name}
+                </span>
+                <span className="text-xs text-muted-foreground tabular-nums truncate mt-0.5">
+                  {row.manufacturer} ·{" "}
+                  <span className="font-mono">{row.sku}</span>
+                </span>
+              </div>
+            </div>
+            {renderRowActions(row)}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+            <span>
+              {row.category} · {row.photoCount}{" "}
+              {row.photoCount === 1 ? "photo" : "photos"}
+            </span>
+            <StatusIndicator status={formatLifecycleLabel(row.lifecycle)} />
+          </div>
+        </div>
+
+        {/* Desktop grid row */}
+        <div
+          style={tableGridStyle}
+          className="hidden lg:grid items-center gap-3 px-4 py-3.5"
+        >
+          {mediaTable.visibleColumns.map((col) => (
+            <div
+              key={col.key}
+              className={cn(
+                "min-w-0",
+                col.align === "right" && "text-right",
+                col.className
+              )}
+            >
+              {col.render(row)}
+            </div>
+          ))}
+          <div className="min-w-0 flex justify-end">{renderRowActions(row)}</div>
+        </div>
+      </div>
+    )
+  }
+
+  /* ==================== LIST VIEW FIRST ==================== */
+  return (
+    <div className="flex flex-col gap-6">
+      {/* 1. Section Header */}
+      <div className="flex flex-col gap-2">
+        <WorkspaceBreadcrumb items={[{ label: "Media" }]} />
+        <div>
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="w-1 h-6 shrink-0 rounded-full bg-[var(--accent-yellow)]"
+            />
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
+              Media
+            </h1>
+          </div>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Browse uploaded product imagery by catalog SKU. Select any product row to view all of its uploaded photos.
+          </p>
+        </div>
+      </div>
+
+      {/* 2. KPI Strip */}
+      <MetricStrip metrics={metrics} />
+
+      {/* 3. Tabs + Primary Action */}
+      <div className="flex flex-col gap-4">
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as MediaListTab)}
+          className="w-full"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-[var(--border-subtle)]">
+            <TabsList className="flex-wrap h-auto w-auto border-b-0 -mb-px">
+              <TabsTrigger
+                value="uploaded"
+                className="whitespace-nowrap shrink-0"
+              >
+                <span>Products with photos</span>
+                <TabCount count={productsWithPhotos.length} />
+              </TabsTrigger>
+              <TabsTrigger value="all" className="whitespace-nowrap shrink-0">
+                <span>All catalog products</span>
+                <TabCount count={allProductRows.length} />
+              </TabsTrigger>
+            </TabsList>
+
+            <Button
+              type="button"
+              onClick={() => {
+                setUploadTargetProductId(undefined)
+                setUploadOpen(true)
+              }}
+              className="self-start sm:self-auto mb-2 whitespace-nowrap shrink-0"
+            >
+              <PlusIcon className="size-4" />
+              Upload photo
+            </Button>
+          </div>
+
+          <TabDescription className="pt-1">
+            {activeTab === "uploaded"
+              ? "Products with uploaded packshots or gallery imagery. Click a product to open its full media gallery."
+              : "Every catalog product, including SKUs missing imagery. Click any row to view or upload product photos."}
+          </TabDescription>
+        </Tabs>
+
+        {/* 4. Product Media List Table */}
+        <Card className="overflow-hidden py-0 gap-0">
+          <ConfigurableTableToolbar<ProductMediaRow>
+            level={mediaTable.level}
+            fields={filterFields}
+            allRows={tabRows}
+            appliedRules={mediaTable.appliedRules}
+            onApplyRules={mediaTable.handleApplyRules}
+            onUpdatePinnedRule={mediaTable.handleUpdatePinnedRule}
+            onRemoveRule={mediaTable.handleRemoveRule}
+            onClearFilters={mediaTable.handleClearFilters}
+            search={mediaTable.search}
+            onSearchChange={mediaTable.setSearch}
+            searchPlaceholder="Search product, SKU, OEM, or photo title..."
+            shownCount={mediaTable.filteredRows.length}
+            totalCount={tabRows.length}
+            entitySingular="product"
+            entityPlural="products"
+            preferences={mediaTable.preferences}
+            defaultPreferences={defaultPreferences}
+            columns={columns}
+            groupingOptions={[]}
+            onSavePreferences={mediaTable.persistPreferences}
+          />
+
+          {mediaTable.filteredRows.length === 0 ? (
+            <CardContent className="flex flex-col items-center justify-center py-14 text-center">
+              <div className="mb-3 flex size-10 items-center justify-center rounded-full border border-border bg-muted/40 text-muted-foreground">
+                <ImageIcon className="size-5" />
+              </div>
+              <p className="font-heading text-base font-medium text-foreground">
+                {mediaTable.isFiltered
+                  ? "No products match the active filters"
+                  : "No product photos uploaded yet"}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1 max-w-md">
+                {mediaTable.isFiltered
+                  ? "Reset your search or filter selections to view matching catalog products."
+                  : "Upload studio packshots or product imagery to associate them with catalog SKUs."}
+              </p>
+              <div className="mt-4 flex items-center gap-2">
+                {mediaTable.isFiltered && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={mediaTable.handleClearFilters}
+                  >
+                    Clear filters
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setUploadTargetProductId(undefined)
+                    setUploadOpen(true)
+                  }}
+                >
+                  <PlusIcon className="size-4" />
+                  Upload photo
+                </Button>
+              </div>
+            </CardContent>
+          ) : (
+            <div className="overflow-x-auto">
+              <div
+                style={tableGridStyle}
+                className="hidden lg:grid items-center gap-3 border-b bg-[var(--surface-tint)]/80 px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                {mediaTable.visibleColumns.map((col) => (
+                  <div
+                    key={col.key}
+                    className={cn(
+                      "min-w-0 truncate",
+                      col.align === "right" && "text-right",
+                      col.headerClassName
+                    )}
+                  >
+                    {col.header}
+                  </div>
+                ))}
+                <div className="text-right">Actions</div>
+              </div>
+
+              <div className="divide-y divide-border">
+                {mediaTable.filteredRows.map(renderProductRow)}
+              </div>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {sharedOverlays}
     </div>
   )
 }
