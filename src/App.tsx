@@ -31,6 +31,7 @@ import {
 import { CatalogSpecsView } from "@/src/vezaone/CatalogSpecsView"
 import {
   INITIAL_VEZAONE_PRODUCTS,
+  type ProductLifecycleStatus,
   type VezaOneProduct,
 } from "@/src/vezaone/catalog-data"
 import { DashboardView } from "@/src/vezaone/DashboardView"
@@ -263,6 +264,8 @@ export default function App() {
   const [jumpCatalogTemplateId, setJumpCatalogTemplateId] = React.useState<
     string | null
   >(null)
+  const [jumpCatalogLifecycle, setJumpCatalogLifecycle] =
+    React.useState<ProductLifecycleStatus | null>(null)
   const [jumpTaxonomyTemplateId, setJumpTaxonomyTemplateId] = React.useState<
     string | null
   >(null)
@@ -294,6 +297,8 @@ export default function App() {
   )
 
   const handleViewTemplateProducts = React.useCallback((templateId: string) => {
+    setJumpCatalogLifecycle(null)
+    setJumpProductId(null)
     setJumpCatalogTemplateId(templateId)
     setActiveSection("catalog")
   }, [])
@@ -307,9 +312,28 @@ export default function App() {
   )
 
   const handleOpenProduct = React.useCallback((productId: string) => {
+    setJumpCatalogLifecycle(null)
+    setJumpCatalogTemplateId(null)
     setJumpProductId(productId)
     setActiveSection("catalog")
   }, [])
+
+  const handleNavigateCatalogUnfiltered = React.useCallback(() => {
+    setJumpCatalogLifecycle(null)
+    setJumpCatalogTemplateId(null)
+    setJumpProductId(null)
+    setActiveSection("catalog")
+  }, [])
+
+  const handleNavigateCatalogLifecycle = React.useCallback(
+    (status: ProductLifecycleStatus) => {
+      setJumpCatalogTemplateId(null)
+      setJumpProductId(null)
+      setJumpCatalogLifecycle(status)
+      setActiveSection("catalog")
+    },
+    []
+  )
 
   const handleOpenManufacturer = React.useCallback((manufacturerId: string) => {
     setJumpManufacturerId(manufacturerId)
@@ -363,6 +387,10 @@ export default function App() {
   const clearJumpProduct = React.useCallback(() => setJumpProductId(null), [])
   const clearJumpCatalogTemplate = React.useCallback(
     () => setJumpCatalogTemplateId(null),
+    []
+  )
+  const clearJumpCatalogLifecycle = React.useCallback(
+    () => setJumpCatalogLifecycle(null),
     []
   )
   const clearJumpTaxonomyTemplate = React.useCallback(
@@ -604,7 +632,8 @@ export default function App() {
           onOpenProduct={handleOpenProduct}
           onOpenClaim={handleOpenClaim}
           onOpenRegistration={handleOpenRegistration}
-          onNavigateCatalog={() => setActiveSection("catalog")}
+          onNavigateCatalog={handleNavigateCatalogUnfiltered}
+          onNavigateCatalogLifecycle={handleNavigateCatalogLifecycle}
           onNavigateTaxonomy={() => setActiveSection("taxonomy")}
           onNavigateDocuments={handleNavigateDocuments}
           onNavigateTrainingLinks={handleNavigateTrainingLinks}
@@ -629,6 +658,8 @@ export default function App() {
           onClearInitialEditingProductId={clearJumpProduct}
           initialTemplateFilterId={jumpCatalogTemplateId}
           onClearInitialTemplateFilterId={clearJumpCatalogTemplate}
+          initialLifecycleFilter={jumpCatalogLifecycle}
+          onClearInitialLifecycleFilter={clearJumpCatalogLifecycle}
           onManageTrainingLinks={handleNavigateTrainingLinks}
         />
       ) : activeSection === "taxonomy" ? (

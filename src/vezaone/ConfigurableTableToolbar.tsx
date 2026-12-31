@@ -75,7 +75,7 @@ import {
   FilterSelect,
   ResultCountSummary,
 } from "@/src/vezaone/TableFilterToolbar"
-import { TabCount } from "@/components/ui/tabs"
+import { TabCount, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 const BOUNDED_POPOVER_CLASS =
   "flex flex-col min-h-0 overflow-hidden max-h-[min(var(--radix-popover-content-available-height),calc(100dvh-2rem))]"
@@ -837,10 +837,15 @@ export function ConfigurableTableToolbar<T>({
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [draftPrefs, setDraftPrefs] =
     React.useState<TablePreferencesState>(preferences)
-  const [groupingSectionOpen, setGroupingSectionOpen] = React.useState(true)
-  const [columnsSectionOpen, setColumnsSectionOpen] = React.useState(true)
+  const [settingsTab, setSettingsTab] = React.useState<"grouping" | "columns">(
+    "grouping"
+  )
   const [dragColKey, setDragColKey] = React.useState<string | null>(null)
   const [dropColKey, setDropColKey] = React.useState<string | null>(null)
+
+  const hasGroupingSettings =
+    capabilities.enableGrouping && groupingOptions.length > 0
+  const hasColumnsSettings = columns.length > 0
 
   const visibleAppliedRules = React.useMemo(() => {
     if (capabilities.enableAdvancedFilters) {
@@ -1091,6 +1096,7 @@ export function ConfigurableTableToolbar<T>({
       visibleColumns: { ...preferences.visibleColumns },
       groupBy: preferences.groupBy,
     })
+    setSettingsTab(hasGroupingSettings ? "grouping" : "columns")
     setSettingsOpen(true)
   }
 
@@ -1567,199 +1573,214 @@ export function ConfigurableTableToolbar<T>({
     </div>
   )
 
+  const groupingSettingsContent = hasGroupingSettings ? (
+    <div className="flex flex-col gap-2">
+      <p className="text-[11px] text-muted-foreground">
+        Choose a field to group matching rows under section headers.
+      </p>
+      <div
+        role="radiogroup"
+        aria-label="Row grouping"
+        className="flex flex-col gap-1"
+      >
+        {[
+          { key: "none", label: "No grouping" },
+          ...groupingOptions.map((opt) => ({
+            key: opt.key,
+            label: opt.label,
+          })),
+        ].map((option) => {
+          const isSelected = draftPrefs.groupBy === option.key
+          return (
+            <button
+              key={option.key}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              onClick={() =>
+                setDraftPrefs((prev) => ({ ...prev, groupBy: option.key }))
+              }
+              className={cn(
+                "flex w-full items-center justify-between gap-2 rounded-[var(--radius-small)] border px-2.5 py-2 text-left text-xs transition-colors cursor-pointer",
+                isSelected
+                  ? "border-blue-200 bg-blue-50/70 font-medium text-[var(--blue)]"
+                  : "border-transparent text-foreground hover:bg-muted/50"
+              )}
+            >
+              <span className="truncate">{option.label}</span>
+              {isSelected && (
+                <CheckIcon className="size-3.5 shrink-0 text-[var(--blue)]" />
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  ) : null
+
+  const columnsSettingsContent = (
+    <div className="flex flex-col gap-1">
+      {draftPrefs.columnOrder.map((colKey, idx) => {
+        const col = columnMap.get(colKey)
+        if (!col) return null
+        const checked = col.locked
+          ? true
+          : Boolean(draftPrefs.visibleColumns[colKey])
+        const isDragging = dragColKey === colKey
+        const isDropTarget = dropColKey === colKey && dragColKey !== colKey
+
+        return (
+          <div
+            key={colKey}
+            draggable
+            onDragStart={(e) => {
+              setDragColKey(colKey)
+              e.dataTransfer.effectAllowed = "move"
+              e.dataTransfer.setData("text/plain", colKey)
+            }}
+            onDragOver={(e) => {
+              e.preventDefault()
+              if (dropColKey !== colKey) setDropColKey(colKey)
+            }}
+            onDragLeave={() => {
+              if (dropColKey === colKey) setDropColKey(null)
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              const source = dragColKey || e.dataTransfer.getData("text/plain")
+              reorderDraftColumnByDrop(source, colKey)
+              setDragColKey(null)
+              setDropColKey(null)
+            }}
+            onDragEnd={() => {
+              setDragColKey(null)
+              setDropColKey(null)
+            }}
+            className={cn(
+              "flex items-center gap-2 rounded-[var(--radius-small)] border px-2 py-1.5 text-xs transition-colors",
+              isDragging
+                ? "opacity-45 border-blue-300 bg-blue-50/40"
+                : isDropTarget
+                  ? "border-blue-500 bg-blue-50/60"
+                  : "border-transparent hover:bg-muted/50"
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className="cursor-grab text-slate-400 hover:text-slate-600 shrink-0"
+            >
+              <GripVerticalIcon className="size-3.5" />
+            </span>
+
+            <Checkbox
+              checked={checked}
+              disabled={col.locked}
+              aria-label={
+                col.locked
+                  ? `${col.label} (locked visible)`
+                  : `Show ${col.label} column`
+              }
+              onCheckedChange={(next) => {
+                if (col.locked) return
+                setDraftPrefs((prev) => ({
+                  ...prev,
+                  visibleColumns: {
+                    ...prev.visibleColumns,
+                    [colKey]: Boolean(next),
+                  },
+                }))
+              }}
+              className="shrink-0"
+            />
+
+            <span className="flex-1 truncate text-foreground">{col.label}</span>
+
+            {col.locked && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <LockIcon
+                    aria-label="Locked column"
+                    className="size-3 text-muted-foreground shrink-0"
+                  />
+                </TooltipTrigger>
+                <TooltipContent>Always visible</TooltipContent>
+              </Tooltip>
+            )}
+
+            <div className="flex items-center shrink-0">
+              <button
+                type="button"
+                disabled={idx === 0}
+                onClick={() => moveDraftColumn(colKey, -1)}
+                aria-label={`Move ${col.label} up`}
+                className="inline-flex size-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ArrowUpIcon className="size-3" />
+              </button>
+              <button
+                type="button"
+                disabled={idx === draftPrefs.columnOrder.length - 1}
+                onClick={() => moveDraftColumn(colKey, 1)}
+                aria-label={`Move ${col.label} down`}
+                className="inline-flex size-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ArrowDownIcon className="size-3" />
+              </button>
+            </div>
+          </div>
+        )
+      })}
+      <p className="pt-1.5 text-[11px] text-muted-foreground">
+        Selection checkboxes and row actions remain fixed.
+      </p>
+    </div>
+  )
+
   const tableSettingsBody = capabilities.enableColumnSettings ? (
     <div className="flex flex-col min-h-0 flex-1 overflow-hidden">
-      <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[var(--border-subtle)]">
-        {/* Section 1: Row grouping (advanced level only) */}
-        {capabilities.enableGrouping && groupingOptions.length > 0 && (
-          <div className="px-4 py-3">
-            <button
-              type="button"
-              onClick={() => setGroupingSectionOpen((o) => !o)}
-              aria-expanded={groupingSectionOpen}
-              className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-foreground cursor-pointer"
+      {hasGroupingSettings && hasColumnsSettings ? (
+        <Tabs
+          value={settingsTab}
+          onValueChange={(v) => setSettingsTab(v as "grouping" | "columns")}
+          className="flex flex-col min-h-0 flex-1 overflow-hidden gap-0"
+        >
+          <TabsList className="min-h-10 shrink-0 gap-1 px-4">
+            <TabsTrigger
+              value="grouping"
+              className="min-h-10 flex-1 px-3 py-2 text-xs whitespace-nowrap"
             >
-              <span>Row grouping</span>
-              <ChevronDownIcon
-                className={cn(
-                  "size-3.5 text-muted-foreground transition-transform",
-                  groupingSectionOpen && "rotate-180"
-                )}
-              />
-            </button>
-            {groupingSectionOpen && (
-              <div className="pt-2.5">
-                <Select
-                  value={draftPrefs.groupBy}
-                  onValueChange={(v) =>
-                    setDraftPrefs((prev) => ({ ...prev, groupBy: v }))
-                  }
-                >
-                  <SelectTrigger
-                    aria-label="Row grouping"
-                    className="h-9 w-full text-xs shadow-none"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent position="popper" align="end">
-                    <SelectItem value="none" className="text-xs">
-                      No grouping
-                    </SelectItem>
-                    {groupingOptions.map((opt) => (
-                      <SelectItem
-                        key={opt.key}
-                        value={opt.key}
-                        className="text-xs"
-                      >
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-          </div>
-        )}
+              Row grouping
+            </TabsTrigger>
+            <TabsTrigger
+              value="columns"
+              className="min-h-10 flex-1 px-3 py-2 text-xs whitespace-nowrap"
+            >
+              Columns
+            </TabsTrigger>
+          </TabsList>
 
-        {/* Section 2: Manage columns */}
-        <div className="px-4 py-3">
-          <button
-            type="button"
-            onClick={() => setColumnsSectionOpen((o) => !o)}
-            aria-expanded={columnsSectionOpen}
-            className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-foreground cursor-pointer"
+          <TabsContent
+            value="grouping"
+            className="min-h-0 flex-1 overflow-y-auto px-4 py-3 mt-0"
           >
-            <span>Manage columns</span>
-            <ChevronDownIcon
-              className={cn(
-                "size-3.5 text-muted-foreground transition-transform",
-                columnsSectionOpen && "rotate-180"
-              )}
-            />
-          </button>
-          {columnsSectionOpen && (
-            <div className="pt-2.5 flex flex-col gap-1">
-              {draftPrefs.columnOrder.map((colKey, idx) => {
-                const col = columnMap.get(colKey)
-                if (!col) return null
-                const checked = col.locked
-                  ? true
-                  : Boolean(draftPrefs.visibleColumns[colKey])
-                const isDragging = dragColKey === colKey
-                const isDropTarget =
-                  dropColKey === colKey && dragColKey !== colKey
-
-                return (
-                  <div
-                    key={colKey}
-                    draggable
-                    onDragStart={(e) => {
-                      setDragColKey(colKey)
-                      e.dataTransfer.effectAllowed = "move"
-                      e.dataTransfer.setData("text/plain", colKey)
-                    }}
-                    onDragOver={(e) => {
-                      e.preventDefault()
-                      if (dropColKey !== colKey) setDropColKey(colKey)
-                    }}
-                    onDragLeave={() => {
-                      if (dropColKey === colKey) setDropColKey(null)
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault()
-                      const source =
-                        dragColKey || e.dataTransfer.getData("text/plain")
-                      reorderDraftColumnByDrop(source, colKey)
-                      setDragColKey(null)
-                      setDropColKey(null)
-                    }}
-                    onDragEnd={() => {
-                      setDragColKey(null)
-                      setDropColKey(null)
-                    }}
-                    className={cn(
-                      "flex items-center gap-2 rounded-[var(--radius-small)] border px-2 py-1.5 text-xs transition-colors",
-                      isDragging
-                        ? "opacity-45 border-blue-300 bg-blue-50/40"
-                        : isDropTarget
-                          ? "border-blue-500 bg-blue-50/60"
-                          : "border-transparent hover:bg-muted/50"
-                    )}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="cursor-grab text-slate-400 hover:text-slate-600 shrink-0"
-                    >
-                      <GripVerticalIcon className="size-3.5" />
-                    </span>
-
-                    <Checkbox
-                      checked={checked}
-                      disabled={col.locked}
-                      aria-label={
-                        col.locked
-                          ? `${col.label} (locked visible)`
-                          : `Show ${col.label} column`
-                      }
-                      onCheckedChange={(next) => {
-                        if (col.locked) return
-                        setDraftPrefs((prev) => ({
-                          ...prev,
-                          visibleColumns: {
-                            ...prev.visibleColumns,
-                            [colKey]: Boolean(next),
-                          },
-                        }))
-                      }}
-                      className="shrink-0"
-                    />
-
-                    <span className="flex-1 truncate text-foreground">
-                      {col.label}
-                    </span>
-
-                    {col.locked && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <LockIcon
-                            aria-label="Locked column"
-                            className="size-3 text-muted-foreground shrink-0"
-                          />
-                        </TooltipTrigger>
-                        <TooltipContent>Always visible</TooltipContent>
-                      </Tooltip>
-                    )}
-
-                    <div className="flex items-center shrink-0">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => moveDraftColumn(colKey, -1)}
-                        aria-label={`Move ${col.label} up`}
-                        className="inline-flex size-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        <ArrowUpIcon className="size-3" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === draftPrefs.columnOrder.length - 1}
-                        onClick={() => moveDraftColumn(colKey, 1)}
-                        aria-label={`Move ${col.label} down`}
-                        className="inline-flex size-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        <ArrowDownIcon className="size-3" />
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-              <p className="pt-1.5 text-[11px] text-muted-foreground">
-                Selection checkboxes and row actions remain fixed.
-              </p>
-            </div>
-          )}
+            {groupingSettingsContent}
+          </TabsContent>
+          <TabsContent
+            value="columns"
+            className="min-h-0 flex-1 overflow-y-auto px-4 py-3 mt-0"
+          >
+            {columnsSettingsContent}
+          </TabsContent>
+        </Tabs>
+      ) : hasGroupingSettings ? (
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3">
+          {groupingSettingsContent}
         </div>
-      </div>
+      ) : (
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3">
+          {columnsSettingsContent}
+        </div>
+      )}
 
       {/* Pinned Footer */}
       <div className="shrink-0 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-muted/60 px-3 py-2.5">

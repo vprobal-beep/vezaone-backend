@@ -61,6 +61,7 @@ import {
   createDefaultProductDetail,
   formatLifecycleLabel,
   INITIAL_VEZAONE_PRODUCTS,
+  type ProductLifecycleStatus,
   type StewardshipType,
   type VezaOneProduct,
 } from "@/src/vezaone/catalog-data"
@@ -402,6 +403,8 @@ interface CatalogSpecsViewProps {
   onClearInitialEditingProductId?: () => void
   initialTemplateFilterId?: string | null
   onClearInitialTemplateFilterId?: () => void
+  initialLifecycleFilter?: ProductLifecycleStatus | null
+  onClearInitialLifecycleFilter?: () => void
   onManageTrainingLinks?: () => void
   onRecordAudit?: (action: string, target: string) => void
   currentUserKey?: string
@@ -421,6 +424,8 @@ export function CatalogSpecsView({
   onClearInitialEditingProductId,
   initialTemplateFilterId,
   onClearInitialTemplateFilterId,
+  initialLifecycleFilter,
+  onClearInitialLifecycleFilter,
   onManageTrainingLinks,
   onRecordAudit,
   currentUserKey = DEFAULT_USER_KEY,
@@ -479,9 +484,20 @@ export function CatalogSpecsView({
   )
   const [activeTab, setActiveTab] = React.useState<StewardshipTab>("all")
   const [search, setSearch] = React.useState("")
-  const [appliedRules, setAppliedRules] = React.useState<FilterRule[]>([])
+  const [appliedRules, setAppliedRules] = React.useState<FilterRule[]>(() =>
+    initialLifecycleFilter
+      ? [
+          {
+            id: "pin-lifecycle",
+            fieldKey: "lifecycle",
+            operator: "is_any_of",
+            value: [initialLifecycleFilter],
+          },
+        ]
+      : []
+  )
   const [templateFilterId, setTemplateFilterId] = React.useState<string | null>(
-    initialTemplateFilterId ?? null
+    initialLifecycleFilter ? null : (initialTemplateFilterId ?? null)
   )
   const [selectedIds, setSelectedIds] = React.useState<string[]>([])
   const [collapsedGroups, setCollapsedGroups] = React.useState<
@@ -509,6 +525,25 @@ export function CatalogSpecsView({
       onClearInitialTemplateFilterId?.()
     }
   }, [initialTemplateFilterId, onClearInitialTemplateFilterId])
+
+  React.useEffect(() => {
+    if (initialLifecycleFilter) {
+      setActiveTab("all")
+      setSearch("")
+      setTemplateFilterId(null)
+      setEditingProductId(null)
+      setSelectedIds([])
+      setAppliedRules([
+        {
+          id: "pin-lifecycle",
+          fieldKey: "lifecycle",
+          operator: "is_any_of",
+          value: [initialLifecycleFilter],
+        },
+      ])
+      onClearInitialLifecycleFilter?.()
+    }
+  }, [initialLifecycleFilter, onClearInitialLifecycleFilter])
 
   const editingProduct = React.useMemo(
     () => products.find((p) => p.id === editingProductId) ?? null,
@@ -722,8 +757,19 @@ export function CatalogSpecsView({
   const anyFilterActive =
     appliedRuleCount > 0 || search.trim().length > 0 || Boolean(templateFilterId)
 
+  function generateNextProductId(existing: VezaOneProduct[]): string {
+    const existingIds = new Set(existing.map((p) => p.id))
+    let seq = existing.length + 1
+    let candidate = `PRD-${String(seq).padStart(3, "0")}`
+    while (existingIds.has(candidate)) {
+      seq += 1
+      candidate = `PRD-${String(seq).padStart(3, "0")}`
+    }
+    return candidate
+  }
+
   function handleCreateProduct(payload: CreateProductPayload) {
-    const nextId = `PRD-${String(products.length + 1).padStart(3, "0")}`
+    const nextId = generateNextProductId(products)
     const resolved = resolveEffectiveTemplate(templates, categories, {
       categoryId: payload.categoryId,
       subcategoryId: payload.subcategoryId,
@@ -918,7 +964,7 @@ export function CatalogSpecsView({
             {},
             initialSummaryRefs
           )
-          const newId = `PRD-${String(next.length + 1).padStart(3, "0")}`
+          const newId = generateNextProductId(next)
           const created: VezaOneProduct = {
             ...defaults,
             id: newId,

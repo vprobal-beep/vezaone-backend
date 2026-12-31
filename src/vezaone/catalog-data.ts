@@ -9,6 +9,7 @@ import type {
   SpecAttributeValue,
   SummaryRef,
 } from "@/src/vezaone/spec-data"
+import { EXTENDED_VEZAONE_PRODUCTS } from "@/src/vezaone/catalog-fixtures"
 
 export type StewardshipType = "OEM Managed" | "VezaOne Managed"
 export type ProductLifecycleStatus =
@@ -1134,4 +1135,5 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
       ]
     ),
   },
+  ...EXTENDED_VEZAONE_PRODUCTS,
 ]
