@@ -7,7 +7,6 @@ import {
   ArrowRightIcon,
   ArrowUpIcon,
   ArrowUpRightIcon,
-  BarChart3Icon,
   BookOpenIcon,
   BoxIcon,
   CheckCircle2Icon,
@@ -17,7 +16,6 @@ import {
   FactoryIcon,
   FileSearchIcon,
   HistoryIcon,
-  InfoIcon,
   LayoutGridIcon,
   PinIcon,
   PlayIcon,
@@ -175,7 +173,6 @@ type DashboardWidgetKey =
   | "kpis"
   | "attention"
   | "lifecycle"
-  | "completeness"
   | "audit"
   | "merchandising"
 
@@ -188,7 +185,6 @@ const DEFAULT_WIDGET_VISIBILITY: Record<DashboardWidgetKey, boolean> = {
   kpis: true,
   attention: true,
   lifecycle: true,
-  completeness: true,
   audit: true,
   merchandising: true,
 }
@@ -219,11 +215,6 @@ const WIDGET_SETTINGS_ITEMS: Array<{
     description: "Donut breakdown of Active, In review, Draft, and other statuses.",
   },
   {
-    key: "completeness",
-    label: "Catalog completeness",
-    description: "Documentation and specification readiness across leading categories.",
-  },
-  {
     key: "audit",
     label: "Recent audit activity",
     description: "Latest governance, stewardship, and lifecycle actions timeline.",
@@ -248,7 +239,7 @@ const DASHBOARD_LAYOUT_OPTIONS: LayoutOption[] = [
     id: "bento",
     label: "Compact bento (Default)",
     shortLabel: "Compact bento",
-    description: "Balanced 3-row command grid with queues, lifecycle, and insights.",
+    description: "Balanced command grid with queues, lifecycle, and insights.",
     icon: LayoutGridIcon,
   },
   {
@@ -262,7 +253,7 @@ const DASHBOARD_LAYOUT_OPTIONS: LayoutOption[] = [
     id: "split",
     label: "Split command (60 / 40)",
     shortLabel: "Split command",
-    description: "Queues, completeness, and audit log beside a merchandising rail.",
+    description: "Queues and audit log beside a merchandising rail.",
     icon: Columns2Icon,
   },
   {
@@ -754,66 +745,6 @@ export function DashboardView({
       },
     ]
   }, [products])
-
-  // Catalog completeness per category from live product data
-  const categoryCompletenessTop4 = React.useMemo(() => {
-    const grouped = new Map<string, VezaOneProduct[]>()
-    for (const product of products) {
-      const list = grouped.get(product.category) ?? []
-      list.push(product)
-      grouped.set(product.category, list)
-    }
-
-    const rows: Array<{
-      id: string
-      name: string
-      percent: number
-      skuCount: number
-      linkedProducts: number
-    }> = []
-
-    for (const cat of categories) {
-      if (cat.status !== "Active") continue
-      const catProducts = grouped.get(cat.name) ?? []
-      if (catProducts.length === 0) continue
-
-      let totalScore = 0
-      for (const p of catProducts) {
-        let score = 0
-        if (p.photos.length > 0) score += 25
-        if (p.documents.some((d) => d.docType === "Technical Datasheet")) {
-          score += 25
-        }
-        if (p.complianceStandards.some((c) => c.status === "Verified")) {
-          score += 25
-        }
-        if (
-          Object.keys(p.specValues).length >= 3 &&
-          p.summary.trim().length > 0
-        ) {
-          score += 25
-        }
-        totalScore += score
-      }
-
-      rows.push({
-        id: cat.id,
-        name: cat.name,
-        percent: Math.round(totalScore / catProducts.length),
-        skuCount: catProducts.length,
-        linkedProducts: cat.linkedProducts,
-      })
-    }
-
-    return rows
-      .sort(
-        (a, b) =>
-          b.linkedProducts - a.linkedProducts ||
-          b.skuCount - a.skuCount ||
-          b.percent - a.percent
-      )
-      .slice(0, 4)
-  }, [categories, products])
 
   const mfrDelta = manufacturers.length - INITIAL_MANUFACTURERS.length
   const activeManufacturersDisplay = 1240 + mfrDelta
@@ -1611,64 +1542,6 @@ export function DashboardView({
               )}
             </div>
           ))}
-        </div>
-      </Card>
-    )
-  }
-
-  function renderCatalogCompletenessCard() {
-    return (
-      <Card className="h-full flex flex-col py-0 gap-0 overflow-hidden rounded-[var(--radius-card)] border-[var(--border-subtle)] bg-white min-w-0">
-        <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-tint)] px-4 py-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <BarChart3Icon className="size-4 text-[var(--blue)] shrink-0" />
-            <h2 className="font-heading text-sm font-semibold text-[var(--text-primary)] truncate">
-              Catalog completeness
-            </h2>
-          </div>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label="How catalog completeness is calculated"
-                className="inline-flex size-6 items-center justify-center rounded-[var(--radius-small)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--blue)] transition-colors cursor-pointer"
-              >
-                <InfoIcon className="size-3.5" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-xs text-xs leading-relaxed">
-              Average SKU completeness per category across 4 signals (25% each):
-              primary photo, technical datasheet, verified compliance standard,
-              and 3+ specification values with summary.
-            </TooltipContent>
-          </Tooltip>
-        </div>
-
-        <div className="px-4 py-3.5 flex-1 flex flex-col justify-center gap-3">
-          {categoryCompletenessTop4.length === 0 ? (
-            <div className="py-6 text-center text-xs text-[var(--text-muted)]">
-              No active categories with catalog SKUs yet.
-            </div>
-          ) : (
-            categoryCompletenessTop4.map((cat) => (
-              <div key={cat.id} className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[var(--text-primary)] truncate">
-                    {cat.name}
-                  </span>
-                  <span className="text-xs font-semibold text-[var(--blue)] tabular-nums shrink-0">
-                    {cat.percent}%
-                  </span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#e6effa]">
-                  <div
-                    className="h-full rounded-full bg-[var(--blue)] transition-all duration-200"
-                    style={{ width: `${cat.percent}%` }}
-                  />
-                </div>
-              </div>
-            ))
-          )}
         </div>
       </Card>
     )
@@ -2831,21 +2704,11 @@ export function DashboardView({
   const showRow2Right = visibleWidgets.lifecycle
   const showRow2Left = visibleWidgets.attention
   const row3VisibleCount =
-    (visibleWidgets.completeness ? 1 : 0) +
-    (visibleWidgets.audit ? 1 : 0) +
-    (visibleWidgets.merchandising ? 1 : 0)
+    (visibleWidgets.audit ? 1 : 0) + (visibleWidgets.merchandising ? 1 : 0)
   const row3BentoGridClass =
-    visibleWidgets.completeness &&
-    visibleWidgets.audit &&
-    visibleWidgets.merchandising
-      ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,5fr)]"
-      : visibleWidgets.completeness && visibleWidgets.audit
-        ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,4fr)]"
-        : visibleWidgets.completeness && visibleWidgets.merchandising
-          ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,5fr)]"
-          : visibleWidgets.audit && visibleWidgets.merchandising
-            ? "lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]"
-            : ""
+    visibleWidgets.audit && visibleWidgets.merchandising
+      ? "lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]"
+      : ""
   const allWidgetsHidden =
     !visibleWidgets.kpis &&
     !showRow2Left &&
@@ -2948,7 +2811,6 @@ export function DashboardView({
             <div
               className={`grid grid-cols-1 gap-4 items-stretch ${row3BentoGridClass}`}
             >
-              {visibleWidgets.completeness && renderCatalogCompletenessCard()}
               {visibleWidgets.audit && renderRecentAuditTimelineCard()}
               {visibleWidgets.merchandising &&
                 renderHomepageMerchandisingSummaryCard()}
@@ -2961,12 +2823,15 @@ export function DashboardView({
       {layout === "stacked" && (
         <div className="flex flex-col gap-4">
           {visibleWidgets.attention && renderAttentionInbox()}
-          {(visibleWidgets.lifecycle ||
-            visibleWidgets.completeness ||
-            visibleWidgets.audit) && (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 items-stretch">
+          {(visibleWidgets.lifecycle || visibleWidgets.audit) && (
+            <div
+              className={`grid grid-cols-1 gap-4 items-stretch ${
+                visibleWidgets.lifecycle && visibleWidgets.audit
+                  ? "lg:grid-cols-2"
+                  : ""
+              }`}
+            >
               {visibleWidgets.lifecycle && renderProductLifecycleCard()}
-              {visibleWidgets.completeness && renderCatalogCompletenessCard()}
               {visibleWidgets.audit && renderRecentAuditTimelineCard()}
             </div>
           )}
@@ -2979,7 +2844,6 @@ export function DashboardView({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-start">
           <div className="lg:col-span-7 min-w-0 flex flex-col gap-4">
             {visibleWidgets.attention && renderAttentionInbox()}
-            {visibleWidgets.completeness && renderCatalogCompletenessCard()}
             {visibleWidgets.audit && renderRecentAuditTimelineCard()}
           </div>
 
@@ -3021,18 +2885,13 @@ export function DashboardView({
           <TabDescription className="-mt-1">
             {workspaceView === "merchandising"
               ? "Curate featured products and promotional shelves on the storefront."
-              : "Product lifecycle breakdown, completeness, and pending items requiring admin review."}
+              : "Product lifecycle breakdown and pending items requiring admin review."}
           </TabDescription>
 
           <TabsContent value="operations" className="mt-0 flex flex-col gap-4">
             {visibleWidgets.lifecycle && renderProductLifecycleCard()}
             {visibleWidgets.attention && renderAttentionInbox()}
-            {(visibleWidgets.completeness || visibleWidgets.audit) && (
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-stretch">
-                {visibleWidgets.completeness && renderCatalogCompletenessCard()}
-                {visibleWidgets.audit && renderRecentAuditTimelineCard()}
-              </div>
-            )}
+            {visibleWidgets.audit && renderRecentAuditTimelineCard()}
           </TabsContent>
 
           <TabsContent value="merchandising" className="mt-0">
