@@ -35,17 +35,53 @@ interface ExtendedProductSeed {
 }
 
 const ASSET_HELMET_FRONT =
-  "/src/assets/images/helmet_front_profile_1798526335822.jpg"
+  "https://vezaone-demo.pages.dev/images/products/helmet-photo.jpg"
 const ASSET_HELMET_SIDE =
-  "/src/assets/images/helmet_side_profile_1798526334606.jpg"
+  "https://vezaone-demo.pages.dev/images/homepage/cat-safety-helmet.jpg"
 const ASSET_GLASSES =
-  "/src/assets/images/safety_glasses_clear_1798526334814.jpg"
+  "https://vezaone-demo.pages.dev/images/products/securefit-eyewear.jpg"
 const ASSET_RESPIRATOR =
-  "/src/assets/images/half_mask_respirator_1798526334771.jpg"
+  "https://vezaone-demo.pages.dev/images/products/profile-resp.jpg"
 const ASSET_EXTINGUISHER =
   "/src/assets/images/fire_extinguisher_abc_1798526335743.jpg"
 const ASSET_MULTIGAS =
   "/src/assets/images/multi_gas_detector_1798526338298.jpg"
+const ASSET_BUMP_CAP =
+  "https://vezaone-demo.pages.dev/images/homepage/cat-bump-cap.jpg"
+const ASSET_GOGGLES =
+  "https://vezaone-demo.pages.dev/images/products/profile-eye.jpg"
+const ASSET_WELDING_HELMET =
+  "https://vezaone-demo.pages.dev/images/homepage/cat-welding-shield.jpg"
+const ASSET_FULL_FACE_MASK =
+  "https://vezaone-demo.pages.dev/images/homepage/cat-full-face-mask.jpg"
+const ASSET_DUST_MASK =
+  "https://vezaone-demo.pages.dev/images/homepage/cat-dust-mask.jpg"
+const ASSET_FILTER_CARTRIDGE =
+  "https://vezaone-demo.pages.dev/images/homepage/cat-filter-cartridge.jpg"
+const ASSET_CHEMICAL_GLOVES =
+  "https://vezaone-demo.pages.dev/images/homepage/cat-chemical-gloves.jpg"
+const ASSET_WORK_GLOVES =
+  "https://vezaone-demo.pages.dev/images/products/profile-hand.jpg"
+const ASSET_HARNESS =
+  "https://vezaone-demo.pages.dev/images/products/harness-photo.jpg"
+const ASSET_LIFELINE =
+  "https://vezaone-demo.pages.dev/images/homepage/cat-retractable-lifeline.jpg"
+const ASSET_LANYARD =
+  "https://vezaone-demo.pages.dev/images/homepage/cat-safety-lanyard.jpg"
+const ASSET_EARMUFF =
+  "https://vezaone-demo.pages.dev/images/products/profile-hearing.jpg"
+const ASSET_EARPLUGS =
+  "https://vezaone-demo.pages.dev/images/homepage/cat-earplugs.jpg"
+const ASSET_CORDED_EARPLUGS =
+  "https://vezaone-demo.pages.dev/images/homepage/cat-corded-earplugs.jpg"
+const ASSET_COVERALLS =
+  "https://vezaone-demo.pages.dev/images/homepage/cat-coveralls.jpg"
+const ASSET_FR_WEAR =
+  "https://vezaone-demo.pages.dev/images/homepage/cat-fr-wear.jpg"
+const ASSET_VEST =
+  "https://vezaone-demo.pages.dev/images/products/profile-vest.jpg"
+const ASSET_LOTO =
+  "https://vezaone-demo.pages.dev/images/homepage/cat-lockout-device.jpg"
 
 function buildExtendedProduct(seed: ExtendedProductSeed): VezaOneProduct {
   const specs = seed.specValues ?? {}
@@ -228,6 +264,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-ventilation": true,
       "attr-weight": 0.16,
     },
+    photos: [
+      {
+        id: "ph-22-1",
+        title: "HardCap A1+ — bump cap profile",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_BUMP_CAP,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-023",
@@ -290,6 +336,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-lens-tint": "clear",
       "attr-anti-fog": true,
     },
+    photos: [
+      {
+        id: "ph-24-1",
+        title: "Uvex Stealth — chemical splash goggle",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_GOGGLES,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-025",
@@ -315,6 +371,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-lens-tint": "clear",
       "attr-anti-fog": true,
     },
+    photos: [
+      {
+        id: "ph-25-1",
+        title: "Ultrasonic — indirect-vent goggle",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_GOGGLES,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-026",
@@ -341,6 +407,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-lens-tint": "ir-shade-5",
       "attr-weight": 0.56,
     },
+    photos: [
+      {
+        id: "ph-26-1",
+        title: "Speedglas 9100X — welding helmet",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_WELDING_HELMET,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-027",
@@ -402,6 +478,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-apf": 50,
       "attr-weight": 0.59,
     },
+    photos: [
+      {
+        id: "ph-28-1",
+        title: "AV-3000 — full-face respirator",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_FULL_FACE_MASK,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-029",
@@ -427,6 +513,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-apf": 10,
       "attr-weight": 0.02,
     },
+    photos: [
+      {
+        id: "ph-29-1",
+        title: "Aura 9205+ — N95 flat-fold mask",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_DUST_MASK,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-030",
@@ -490,6 +586,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-cuff-style": "gauntlet",
       "attr-thickness": 0.38,
     },
+    photos: [
+      {
+        id: "ph-31-1",
+        title: "AlphaTec 37-175 — chemical gauntlet",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_CHEMICAL_GLOVES,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-032",
@@ -545,6 +651,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-cuff-style": "knit-wrist",
       "attr-touchscreen": true,
     },
+    photos: [
+      {
+        id: "ph-33-1",
+        title: "Phynomic AirLite C — assembly glove",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_WORK_GLOVES,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-034",
@@ -573,6 +689,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-buckle-style": "quick-connect",
       "attr-weight": 1.82,
     },
+    photos: [
+      {
+        id: "ph-34-1",
+        title: "ExoFit X300 — full-body harness",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_HARNESS,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-035",
@@ -628,6 +754,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-max-user-weight": 181,
       "attr-weight": 0.91,
     },
+    photos: [
+      {
+        id: "ph-36-1",
+        title: "TurboLite™ — personal fall limiter",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_LIFELINE,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-037",
@@ -655,6 +791,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-primary-material": "Kernmantle polyamide rope",
       "attr-energy-absorber": false,
     },
+    photos: [
+      {
+        id: "ph-37-1",
+        title: "FarPoint — positioning lanyard",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_LANYARD,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-038",
@@ -681,6 +827,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-snr": 33,
       "attr-weight": 0.23,
     },
+    photos: [
+      {
+        id: "ph-38-1",
+        title: "PELTOR™ X4A — headband earmuff",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_EARMUFF,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-039",
@@ -707,6 +863,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-snr": 37,
       "attr-weight": 0.01,
     },
+    photos: [
+      {
+        id: "ph-39-1",
+        title: "Howard Leight MAX-1 — foam earplugs",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_EARPLUGS,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-040",
@@ -805,6 +971,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-primary-material": "Multi-layer chemical barrier laminate",
       "attr-flame-resistant": false,
     },
+    photos: [
+      {
+        id: "ph-43-1",
+        title: "AlphaTec 4000 — chemical protective suit",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_COVERALLS,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-044",
@@ -830,6 +1006,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-visibility-class": "class-1",
       "attr-flame-resistant": true,
     },
+    photos: [
+      {
+        id: "ph-44-1",
+        title: "Salisbury FR — arc-flash coverall",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_FR_WEAR,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-045",
@@ -970,6 +1156,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-primary-material": "Non-conductive nylon lock bodies & brass hasps",
       "attr-weight": 1.9,
     },
+    photos: [
+      {
+        id: "ph-49-1",
+        title: "Lockout-tagout maintenance kit",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_LOTO,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-050",
@@ -1163,6 +1359,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-snr": 37,
       "attr-weight": 0.01,
     },
+    photos: [
+      {
+        id: "ph-55-1",
+        title: "x-fit Pro — corded earplugs",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_CORDED_EARPLUGS,
+        isPrimary: true,
+      },
+    ],
   },
 
   // ==================== IN PROGRESS (5 records -> total 6) ====================
@@ -1350,7 +1556,7 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
         title: "V-Gard Fas-Trac III front view",
         dimensions: "2000 × 1500 px",
         format: "JPG",
-        url: ASSET_HELMET_FRONT,
+        url: "https://vezaone-demo.pages.dev/images/products/msa-v-gard-cap-workshop.jpg",
         isPrimary: true,
       },
     ],
@@ -1484,6 +1690,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
     specValues: {
       "attr-visibility-class": "class-2",
     },
+    photos: [
+      {
+        id: "ph-66-1",
+        title: "MACS Hi-Vis — mesh vest",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_VEST,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-067",
@@ -1505,6 +1721,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
     specValues: {
       "attr-filter-class": "p100",
     },
+    photos: [
+      {
+        id: "ph-67-1",
+        title: "7580P100 — particulate filter cartridge",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_FILTER_CARTRIDGE,
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-068",
@@ -1628,6 +1854,16 @@ const EXTENDED_PRODUCT_SEEDS: ExtendedProductSeed[] = [
       "attr-visibility-class": "class-1",
       "attr-flame-resistant": false,
     },
+    photos: [
+      {
+        id: "ph-72-1",
+        title: "ProGuard Hi-Vis — breakaway vest",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: ASSET_VEST,
+        isPrimary: true,
+      },
+    ],
   },
 ]
 

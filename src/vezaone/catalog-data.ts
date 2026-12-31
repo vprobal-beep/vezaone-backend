@@ -498,18 +498,18 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     photos: [
       {
         id: "ph-1",
-        title: "Helmet — front profile",
+        title: "SecureFit™ Safety Helmet — front profile",
         dimensions: "2000 × 1500 px",
         format: "JPG",
-        url: "/src/assets/images/helmet_front_profile_1798526335822.jpg",
+        url: "https://vezaone-demo.pages.dev/images/products/helmet-photo.jpg",
         isPrimary: true,
       },
       {
         id: "ph-2",
-        title: "Helmet — side profile",
+        title: "Safety Helmet — studio angle",
         dimensions: "2000 × 1500 px",
         format: "JPG",
-        url: "/src/assets/images/helmet_side_profile_1798526334606.jpg",
+        url: "https://vezaone-demo.pages.dev/images/homepage/cat-safety-helmet.jpg",
       },
     ],
     applications: [
@@ -562,6 +562,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         { id: "sr-2-4", kind: "attribute", key: "attr-electrical-rating" },
       ]
     ),
+    photos: [
+      {
+        id: "ph-2-1",
+        title: "North Peak A79R — workshop profile",
+        dimensions: "1600 × 1200 px",
+        format: "JPG",
+        url: "https://vezaone-demo.pages.dev/images/products/honeywell-north-peak-a79r-workshop.jpg",
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-003",
@@ -601,6 +611,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         { id: "sr-3-4", kind: "universal", key: "standards" },
       ]
     ),
+    photos: [
+      {
+        id: "ph-3-1",
+        title: "V-Gard Safety Helmet — cap profile",
+        dimensions: "1600 × 1200 px",
+        format: "JPG",
+        url: "https://vezaone-demo.pages.dev/images/products/msa-v-gard-cap-workshop.jpg",
+        isPrimary: true,
+      },
+    ],
     featured: true,
   },
   {
@@ -637,6 +657,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         { id: "sr-4-3", kind: "attribute", key: "attr-ventilation" },
       ]
     ),
+    photos: [
+      {
+        id: "ph-4-1",
+        title: "uvex Pheos B-WR — workshop view",
+        dimensions: "1600 × 1200 px",
+        format: "JPG",
+        url: "https://vezaone-demo.pages.dev/images/products/uvex-pheos-b-wr-9772330-workshop.jpg",
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-005",
@@ -668,6 +698,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         { id: "sr-5-3", kind: "attribute", key: "attr-suspension-points" },
       ]
     ),
+    photos: [
+      {
+        id: "ph-5-1",
+        title: "PureFlo PF200 — prototype view",
+        dimensions: "1600 × 1200 px",
+        format: "JPG",
+        url: "https://vezaone-demo.pages.dev/images/products/pureflo-prototype.jpg",
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-006",
@@ -700,6 +740,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         "attr-electrical-rating": "class-e",
       }
     ),
+    photos: [
+      {
+        id: "ph-6-1",
+        title: "Howard Full Brim — shell profile",
+        dimensions: "1600 × 1200 px",
+        format: "JPG",
+        url: "https://vezaone-demo.pages.dev/images/products/howard-full-brim-prototype.jpg",
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-007",
@@ -722,6 +772,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
       "attr-weight": 0.36,
       "attr-ventilation": false,
     }),
+    photos: [
+      {
+        id: "ph-7-1",
+        title: "3M H-700 — workshop profile",
+        dimensions: "1600 × 1200 px",
+        format: "JPG",
+        url: "https://vezaone-demo.pages.dev/images/products/3m-h-703r-workshop.jpg",
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-008",
@@ -753,6 +813,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         "attr-electrical-rating": "class-c",
       }
     ),
+    photos: [
+      {
+        id: "ph-8-1",
+        title: "MSA V-Gard 500 Vented — workshop view",
+        dimensions: "1600 × 1200 px",
+        format: "JPG",
+        url: "https://vezaone-demo.pages.dev/images/products/msa-v-gard-500-vented-workshop.jpg",
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-009",
@@ -788,10 +858,10 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     photos: [
       {
         id: "ph-9-1",
-        title: "Clear lens — three-quarter view",
+        title: "uvex Pheos 9192 — clear lens profile",
         dimensions: "2000 × 1500 px",
         format: "JPG",
-        url: "/src/assets/images/safety_glasses_clear_1798526334814.jpg",
+        url: "https://vezaone-demo.pages.dev/images/products/glasses-photo.jpg",
         isPrimary: true,
       },
     ],
@@ -829,10 +899,10 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
     photos: [
       {
         id: "ph-10-1",
-        title: "Half-mask with P100 cartridges",
+        title: "Advantage® 420 — half-mask profile",
         dimensions: "2000 × 1500 px",
         format: "JPG",
-        url: "/src/assets/images/half_mask_respirator_1798526334771.jpg",
+        url: "https://vezaone-demo.pages.dev/images/products/respirator-photo.jpg",
         isPrimary: true,
       },
     ],
@@ -869,6 +939,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         { id: "sr-11-4", kind: "attribute", key: "attr-weight" },
       ]
     ),
+    photos: [
+      {
+        id: "ph-11-1",
+        title: "Titan™ T4500 — full-body harness view",
+        dimensions: "2000 × 1500 px",
+        format: "JPG",
+        url: "https://vezaone-demo.pages.dev/images/products/harness-photo.jpg",
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-012",
@@ -899,6 +979,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         { id: "sr-12-3", kind: "attribute", key: "attr-weight" },
       ]
     ),
+    photos: [
+      {
+        id: "ph-12-1",
+        title: "NoiseBlock™ H200 — passive earmuff",
+        dimensions: "2000 × 1500 px",
+        format: "JPG",
+        url: "https://vezaone-demo.pages.dev/images/products/earmuff-photo.jpg",
+        isPrimary: true,
+      },
+    ],
   },
   // Multi-category showcase products matching required templates
   {
@@ -1100,6 +1190,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         { id: "sr-17-4", kind: "attribute", key: "attr-cuff-style" },
       ]
     ),
+    photos: [
+      {
+        id: "ph-17-1",
+        title: "HyFlex® 11-541 — cut-resistant glove",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: "https://vezaone-demo.pages.dev/images/homepage/cat-cut-gloves.jpg",
+        isPrimary: true,
+      },
+    ],
   },
   {
     id: "PRD-018",
@@ -1134,6 +1234,16 @@ export const INITIAL_VEZAONE_PRODUCTS: VezaOneProduct[] = [
         { id: "sr-18-4", kind: "attribute", key: "attr-energy-absorber" },
       ]
     ),
+    photos: [
+      {
+        id: "ph-18-1",
+        title: "Shock-absorbing safety lanyard",
+        dimensions: "1440 × 1080 px",
+        format: "JPG",
+        url: "https://vezaone-demo.pages.dev/images/homepage/cat-safety-lanyard.jpg",
+        isPrimary: true,
+      },
+    ],
   },
   ...EXTENDED_VEZAONE_PRODUCTS,
 ]

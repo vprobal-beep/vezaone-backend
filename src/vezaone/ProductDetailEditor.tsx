@@ -2096,6 +2096,7 @@ export function ProductDetailEditor({
                           <img
                             src={photo.url}
                             alt={photo.title}
+                            referrerPolicy="no-referrer"
                             className="h-full w-full object-contain p-2"
                             loading="lazy"
                           />

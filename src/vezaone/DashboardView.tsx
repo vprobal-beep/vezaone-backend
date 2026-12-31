@@ -3,22 +3,29 @@ import {
   AlertTriangleIcon,
   AppWindowIcon,
   ArrowDownIcon,
+  ArrowLeftIcon,
   ArrowRightIcon,
   ArrowUpIcon,
+  ArrowUpRightIcon,
   BarChart3Icon,
+  BookOpenIcon,
   BoxIcon,
   CheckCircle2Icon,
   CheckIcon,
   Columns2Icon,
+  ExternalLinkIcon,
   FactoryIcon,
   FileSearchIcon,
   HistoryIcon,
   InfoIcon,
   LayoutGridIcon,
   PinIcon,
+  PlayIcon,
   PlusIcon,
+  RefreshCwIcon,
   RotateCcwIcon,
   Rows3Icon,
+  SearchIcon,
   SlidersHorizontalIcon,
   StoreIcon,
   Trash2Icon,
@@ -43,6 +50,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -64,14 +72,16 @@ import {
 } from "@/components/ui/tooltip"
 import { ActionOverflowMenu } from "@/src/vezaone/ActionOverflowMenu"
 import {
-  formatLifecycleLabel,
   type ProductLifecycleStatus,
   type VezaOneProduct,
 } from "@/src/vezaone/catalog-data"
 import { parseMixedDate } from "@/src/vezaone/configurable-table"
 import { CategoryIcon } from "@/src/vezaone/CategoryIcon"
 import { ConfirmRemoveDialog } from "@/src/vezaone/ConfirmRemoveDialog"
-import type { TrainingLinkRecord } from "@/src/vezaone/documents-data"
+import {
+  normalizeExternalUrl,
+  type TrainingLinkRecord,
+} from "@/src/vezaone/documents-data"
 import type {
   BulkExportRecord,
   BusinessAccountRecord,
@@ -85,7 +95,6 @@ import {
   type BrandClaimRecord,
   type ManufacturerRecord,
 } from "@/src/vezaone/manufacturers-data"
-import { StatusIndicator } from "@/src/vezaone/StatusIndicator"
 import { TabDescription } from "@/src/vezaone/TabDescription"
 import type {
   CategoryIconKey,
@@ -93,6 +102,7 @@ import type {
 } from "@/src/vezaone/taxonomy-data"
 
 const MAX_FEATURED_SLOTS = 5
+const PUBLIC_HOMEPAGE_PREVIEW_URL = "https://vezaone-demo.pages.dev/"
 const DASHBOARD_PREFS_STORAGE_KEY = "vezaone_admin_dashboard_prefs_v3"
 
 const LIFECYCLE_SERIES_CONFIG: Array<{
@@ -157,7 +167,8 @@ const LIFECYCLE_SERIES_CONFIG: Array<{
   },
 ]
 
-type AttentionTab = "claims" | "registrations" | "lifecycle"
+type AttentionTab = "claims" | "registrations"
+type MerchandisingPreviewTab = "products" | "categories" | "training" | "oems"
 type DashboardLayoutId = "bento" | "stacked" | "split" | "tabbed"
 type WorkspaceViewTab = "operations" | "merchandising"
 type DashboardWidgetKey =
@@ -200,7 +211,7 @@ const WIDGET_SETTINGS_ITEMS: Array<{
   {
     key: "attention",
     label: "Needs your attention",
-    description: "Tabbed queue for profile claims, OEM registrations, and lifecycle.",
+    description: "Tabbed queue for profile claims and OEM registrations.",
   },
   {
     key: "lifecycle",
@@ -220,7 +231,7 @@ const WIDGET_SETTINGS_ITEMS: Array<{
   {
     key: "merchandising",
     label: "Homepage merchandising",
-    description: "Featured product thumbnails and homepage slot summary counts.",
+    description: "Interactive homepage preview across featured products, categories, training, and OEMs.",
   },
 ]
 
@@ -367,85 +378,55 @@ function BrandLogoThumb({
   )
 }
 
-function ProductLandscapeThumb({
-  product,
-  categoryIconKey,
-  onClick,
+function MerchandisingThumbFrame({
+  imageUrl,
+  alt,
+  fallbackIcon,
+  fallbackSrLabel,
+  fallbackCaption,
+  imageFit = "cover",
 }: {
-  product: VezaOneProduct
-  categoryIconKey: CategoryIconKey
-  onClick: () => void
+  imageUrl?: string
+  alt: string
+  fallbackIcon: React.ReactNode
+  fallbackSrLabel: string
+  fallbackCaption?: string
+  imageFit?: "cover" | "contain"
 }) {
-  const primaryPhoto =
-    product.photos.find((ph) => ph.isPrimary) ?? product.photos[0]
   const [failed, setFailed] = React.useState(false)
 
   React.useEffect(() => {
     setFailed(false)
-  }, [primaryPhoto?.url])
+  }, [imageUrl])
+
+  if (imageUrl && !failed) {
+    return (
+      <img
+        src={imageUrl}
+        alt={alt}
+        referrerPolicy="no-referrer"
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className={
+          imageFit === "contain"
+            ? "max-h-full max-w-full w-auto h-auto object-contain"
+            : "h-full w-full object-cover"
+        }
+      />
+    )
+  }
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={`${product.manufacturer} · ${product.name}`}
-      className="group relative aspect-[16/10] w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-tint)] text-left transition-all hover:border-[#9dc0ea] hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/35 cursor-pointer"
+    <div
+      role="img"
+      aria-label={fallbackSrLabel}
+      className="flex h-full w-full flex-col items-center justify-center gap-1 bg-gradient-to-br from-[#f4f9fc] to-[#e6f0fb] px-1.5 text-center"
     >
-      {primaryPhoto?.url && !failed ? (
-        <img
-          src={primaryPhoto.url}
-          alt={`${product.manufacturer} ${product.name}`}
-          referrerPolicy="no-referrer"
-          loading="lazy"
-          onError={() => setFailed(true)}
-          className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.03]"
-        />
-      ) : (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-gradient-to-br from-[#f4f9fc] to-[#e6f0fb] px-2 text-center">
-          <CategoryIcon
-            iconKey={categoryIconKey}
-            className="size-5 text-[var(--blue)] shrink-0"
-          />
-          <span className="max-w-full truncate text-[10px] font-medium text-[var(--text-secondary)]">
-            {product.model || product.sku}
-          </span>
-        </div>
-      )}
-    </button>
-  )
-}
-
-function ProductSmallSquareThumb({
-  product,
-  categoryIconKey,
-}: {
-  product: VezaOneProduct
-  categoryIconKey: CategoryIconKey
-}) {
-  const primaryPhoto =
-    product.photos.find((ph) => ph.isPrimary) ?? product.photos[0]
-  const [failed, setFailed] = React.useState(false)
-
-  React.useEffect(() => {
-    setFailed(false)
-  }, [primaryPhoto?.url])
-
-  return (
-    <div className="size-9 shrink-0 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-tint)] flex items-center justify-center overflow-hidden">
-      {primaryPhoto?.url && !failed ? (
-        <img
-          src={primaryPhoto.url}
-          alt={`${product.manufacturer} ${product.name}`}
-          referrerPolicy="no-referrer"
-          loading="lazy"
-          onError={() => setFailed(true)}
-          className="h-full w-full object-cover"
-        />
-      ) : (
-        <CategoryIcon
-          iconKey={categoryIconKey}
-          className="size-4 text-[var(--blue)]"
-        />
+      {fallbackIcon}
+      {fallbackCaption && (
+        <span className="max-w-full truncate text-[10px] font-medium text-[var(--text-secondary)]">
+          {fallbackCaption}
+        </span>
       )}
     </div>
   )
@@ -505,6 +486,20 @@ export function DashboardView({
   const [focusedLifecycleStatus, setFocusedLifecycleStatus] = React.useState<
     ProductLifecycleStatus | null
   >(null)
+  const [merchandisingTab, setMerchandisingTab] =
+    React.useState<MerchandisingPreviewTab>("products")
+  const [draggedProductId, setDraggedProductId] = React.useState<string | null>(
+    null
+  )
+  const [dropTargetSlotIdx, setDropTargetSlotIdx] = React.useState<
+    number | null
+  >(null)
+  const [productPickerState, setProductPickerState] = React.useState<
+    | { mode: "add" }
+    | { mode: "replace"; slotIndex: number; currentProduct: VezaOneProduct }
+    | null
+  >(null)
+  const [productPickerQuery, setProductPickerQuery] = React.useState("")
   const [pinCandidateId, setPinCandidateId] = React.useState<string>("")
   const [customizeOpen, setCustomizeOpen] = React.useState(false)
   const [merchandisingModalOpen, setMerchandisingModalOpen] =
@@ -582,16 +577,34 @@ export function DashboardView({
     return map
   }, [categories])
 
+  const categoryPhotoLookup = React.useMemo(() => {
+    const map = new Map<string, string>()
+    const ranked = [...products].sort((a, b) => {
+      const score = (p: VezaOneProduct) =>
+        (p.featured ? 4 : 0) + (p.lifecycle === "Active" ? 2 : 0)
+      return score(b) - score(a)
+    })
+    for (const product of ranked) {
+      if (map.has(product.category)) continue
+      const primaryPhoto =
+        product.photos.find((ph) => ph.isPrimary)?.url ?? product.photos[0]?.url
+      if (primaryPhoto) {
+        map.set(product.category, primaryPhoto)
+      }
+    }
+    return map
+  }, [products])
+
   // Aggregated live counts across modules
   const activeProductsCount = React.useMemo(
     () => products.filter((p) => p.lifecycle === "Active").length,
     [products]
   )
-  const lifecycleQueue = React.useMemo(
+  const inReviewProductsCount = React.useMemo(
     () =>
       products.filter(
         (p) => p.lifecycle === "In Review" || p.lifecycle === "In Progress"
-      ),
+      ).length,
     [products]
   )
   const pendingClaims = React.useMemo(
@@ -602,8 +615,7 @@ export function DashboardView({
     () => registrations.filter((r) => r.status === "Pending review"),
     [registrations]
   )
-  const totalAttentionCount =
-    pendingClaims.length + pendingRegistrations.length + lifecycleQueue.length
+  const totalAttentionCount = pendingClaims.length + pendingRegistrations.length
 
   const featuredProducts = React.useMemo(
     () => products.filter((p) => p.featured).slice(0, MAX_FEATURED_SLOTS),
@@ -842,10 +854,13 @@ export function DashboardView({
     {
       id: "dash-in-review",
       label: "Products in review",
-      value: lifecycleQueue.length,
+      value: inReviewProductsCount,
       helper: "In Review & In Progress items",
       icon: FileSearchIcon,
-      onClick: () => focusAttentionTab("lifecycle"),
+      onClick: () =>
+        onNavigateCatalogLifecycle
+          ? onNavigateCatalogLifecycle("In Review")
+          : onNavigateCatalog(),
     },
   ]
 
@@ -871,6 +886,37 @@ export function DashboardView({
     })
   }
 
+  function reorderFeaturedProductToSlot(
+    sourceProductId: string,
+    targetSlotIndex: number
+  ) {
+    setProducts((prev) => {
+      const featuredIndices = prev
+        .map((p, idx) => (p.featured ? idx : -1))
+        .filter((idx) => idx !== -1)
+        .slice(0, MAX_FEATURED_SLOTS)
+      const fromSlot = featuredIndices.findIndex(
+        (idx) => prev[idx].id === sourceProductId
+      )
+      if (fromSlot === -1 || featuredIndices.length < 2) return prev
+      const boundedTarget = Math.max(
+        0,
+        Math.min(targetSlotIndex, featuredIndices.length - 1)
+      )
+      if (fromSlot === boundedTarget) return prev
+
+      const orderedFeatured = featuredIndices.map((idx) => prev[idx])
+      const [moved] = orderedFeatured.splice(fromSlot, 1)
+      orderedFeatured.splice(boundedTarget, 0, moved)
+
+      const next = [...prev]
+      featuredIndices.forEach((productIdx, pos) => {
+        next[productIdx] = orderedFeatured[pos]
+      })
+      return next
+    })
+  }
+
   function handleRemoveFeatured(product: VezaOneProduct) {
     setProducts((prev) =>
       prev.map((p) => (p.id === product.id ? { ...p, featured: false } : p))
@@ -878,19 +924,65 @@ export function DashboardView({
     toast.success(`Removed "${product.name}" from homepage featured products`)
   }
 
-  function handlePinProduct() {
-    if (!pinCandidateId) return
-    if (featuredProducts.length >= MAX_FEATURED_SLOTS) {
+  function pinProductToHomepage(productId: string) {
+    const currentlyFeatured = products.filter((p) => p.featured)
+    if (currentlyFeatured.length >= MAX_FEATURED_SLOTS) {
       toast.error(`Maximum of ${MAX_FEATURED_SLOTS} featured products reached`)
       return
     }
-    const target = products.find((p) => p.id === pinCandidateId)
-    if (!target) return
-    setProducts((prev) =>
-      prev.map((p) => (p.id === pinCandidateId ? { ...p, featured: true } : p))
-    )
-    setPinCandidateId("")
+    const target = products.find((p) => p.id === productId)
+    if (!target || target.featured || target.lifecycle !== "Active") return
+
+    setProducts((prev) => {
+      const targetIdx = prev.findIndex((p) => p.id === productId)
+      if (targetIdx === -1) return prev
+      const lastFeaturedIdx = prev.reduce(
+        (acc, item, idx) => (item.featured ? idx : acc),
+        -1
+      )
+      const updatedTarget: VezaOneProduct = { ...prev[targetIdx], featured: true }
+      // Append cleanly after existing featured slots to preserve slot order
+      if (lastFeaturedIdx === -1 || targetIdx > lastFeaturedIdx) {
+        return prev.map((p, idx) => (idx === targetIdx ? updatedTarget : p))
+      }
+      const next = [...prev]
+      next.splice(targetIdx, 1)
+      next.splice(lastFeaturedIdx, 0, updatedTarget)
+      return next
+    })
     toast.success(`Pinned "${target.name}" to homepage`)
+  }
+
+  function replaceFeaturedProductAtSlot(
+    slotIndex: number,
+    replacementProductId: string
+  ) {
+    const replacement = products.find((p) => p.id === replacementProductId)
+    if (!replacement || replacement.featured || replacement.lifecycle !== "Active")
+      return
+
+    setProducts((prev) => {
+      const featuredIndices = prev
+        .map((p, idx) => (p.featured ? idx : -1))
+        .filter((idx) => idx !== -1)
+        .slice(0, MAX_FEATURED_SLOTS)
+      const oldIdx = featuredIndices[slotIndex]
+      const newIdx = prev.findIndex((p) => p.id === replacementProductId)
+      if (oldIdx === undefined || newIdx === -1) return prev
+
+      const next = [...prev]
+      const oldProduct = next[oldIdx]
+      next[oldIdx] = { ...next[newIdx], featured: true }
+      next[newIdx] = { ...oldProduct, featured: false }
+      return next
+    })
+    toast.success(`Replaced slot ${slotIndex + 1} with "${replacement.name}"`)
+  }
+
+  function handlePinProduct() {
+    if (!pinCandidateId) return
+    pinProductToHomepage(pinCandidateId)
+    setPinCandidateId("")
   }
 
   function renderDashboardKpiStrip() {
@@ -973,9 +1065,6 @@ export function DashboardView({
     const visibleRegistrations = maxItemsPerTab
       ? pendingRegistrations.slice(0, maxItemsPerTab)
       : pendingRegistrations
-    const visibleLifecycle = maxItemsPerTab
-      ? lifecycleQueue.slice(0, maxItemsPerTab)
-      : lifecycleQueue
 
     return (
       <Card
@@ -1010,13 +1099,6 @@ export function DashboardView({
                 >
                   <span>OEM registrations</span>
                   <TabCount count={pendingRegistrations.length} />
-                </TabsTrigger>
-                <TabsTrigger
-                  value="lifecycle"
-                  className="min-h-10 py-2.5 px-1 text-[13px] whitespace-nowrap shrink-0"
-                >
-                  <span>Lifecycle queue</span>
-                  <TabCount count={lifecycleQueue.length} />
                 </TabsTrigger>
               </TabsList>
             </div>
@@ -1151,68 +1233,6 @@ export function DashboardView({
             )}
           </TabsContent>
 
-          {/* Tab 3: Lifecycle queue */}
-          <TabsContent
-            value="lifecycle"
-            className="mt-0 flex-1 flex flex-col bg-white"
-          >
-            {lifecycleQueue.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center py-10 px-4 text-center">
-                <CheckCircle2Icon className="size-5 text-muted-foreground mb-2" />
-                <p className="text-sm font-medium">Lifecycle queue is clear</p>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  No products are waiting in In Review or In Progress.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-[var(--border-subtle)]">
-                {visibleLifecycle.map((product) => (
-                  <div
-                    key={product.id}
-                    onClick={() => onOpenProduct(product.id)}
-                    className="flex flex-col gap-2.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between bg-white hover:bg-[var(--surface-tint)]/55 transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <ProductSmallSquareThumb
-                        product={product}
-                        categoryIconKey={
-                          categoryIconLookup.get(product.category) ?? "package"
-                        }
-                      />
-                      <div className="flex flex-col min-w-0 flex-1">
-                        <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
-                          {product.manufacturer} · {product.name}
-                        </span>
-                        <span className="text-xs text-[var(--text-muted)] truncate tabular-nums">
-                          {product.sku} · {product.category}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0 pl-12 sm:pl-0">
-                      <StatusIndicator
-                        status={product.lifecycle}
-                        label={formatLifecycleLabel(product.lifecycle)}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="bg-white whitespace-nowrap shrink-0"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          onOpenProduct(product.id)
-                        }}
-                      >
-                        View details
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </TabsContent>
-
           {/* Slim Footer Bar */}
           <div className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--surface-tint)]/65 px-4 py-2.5">
             <span className="text-xs text-[var(--text-muted)] tabular-nums">
@@ -1220,26 +1240,20 @@ export function DashboardView({
                 ? pendingClaims.length === 0
                   ? "No pending claims"
                   : `Showing ${visibleClaims.length} of ${pendingClaims.length} pending claims`
-                : attentionTab === "registrations"
-                  ? pendingRegistrations.length === 0
-                    ? "No pending registrations"
-                    : `Showing ${visibleRegistrations.length} of ${pendingRegistrations.length} registrations`
-                  : lifecycleQueue.length === 0
-                    ? "No products in review"
-                    : `Showing ${visibleLifecycle.length} of ${lifecycleQueue.length} items`}
+                : pendingRegistrations.length === 0
+                  ? "No pending registrations"
+                  : `Showing ${visibleRegistrations.length} of ${pendingRegistrations.length} registrations`}
             </span>
             {attentionTab === "claims" ? (
               <ViewAllLink
                 label="View all"
                 onClick={onNavigateManufacturers}
               />
-            ) : attentionTab === "registrations" ? (
+            ) : (
               <ViewAllLink
                 label="View all"
                 onClick={onNavigateRegistrations}
               />
-            ) : (
-              <ViewAllLink label="View all" onClick={onNavigateCatalog} />
             )}
           </div>
         </Tabs>
@@ -1715,11 +1729,40 @@ export function DashboardView({
   }
 
   function renderHomepageMerchandisingSummaryCard() {
-    const thumbProducts = featuredProducts.slice(0, 3)
-    const emptySlotsCount = Math.max(0, 3 - thumbProducts.length)
+    const emptySlotCount = Math.max(
+      0,
+      MAX_FEATURED_SLOTS - featuredProducts.length
+    )
+
+    const footerCountLabel =
+      merchandisingTab === "products"
+        ? `${featuredProducts.length} of ${MAX_FEATURED_SLOTS} slots used`
+        : merchandisingTab === "categories"
+          ? `${popularCategories.length} featured categor${popularCategories.length === 1 ? "y" : "ies"}`
+          : merchandisingTab === "training"
+            ? `${pinnedTrainingLinks.length} pinned training link${pinnedTrainingLinks.length === 1 ? "" : "s"}`
+            : `${popularManufacturers.length} featured OEM${popularManufacturers.length === 1 ? "" : "s"}`
+
+    const openAddProductPicker = () => {
+      setProductPickerQuery("")
+      setProductPickerState({ mode: "add" })
+    }
+
+    const openReplaceProductPicker = (
+      slotIndex: number,
+      currentProduct: VezaOneProduct
+    ) => {
+      setProductPickerQuery("")
+      setProductPickerState({
+        mode: "replace",
+        slotIndex,
+        currentProduct,
+      })
+    }
 
     return (
       <Card className="h-full flex flex-col py-0 gap-0 overflow-hidden rounded-[var(--radius-card)] border-[var(--border-subtle)] bg-white min-w-0">
+        {/* Card Header */}
         <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-tint)] px-4 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <StoreIcon className="size-4 text-[var(--blue)] shrink-0" />
@@ -1727,86 +1770,696 @@ export function DashboardView({
               Homepage merchandising
             </h2>
           </div>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <a
+                href={PUBLIC_HOMEPAGE_PREVIEW_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Preview homepage on deployed public site (vezaone-demo.pages.dev, opens in a new tab; unsaved edits here are not shown)"
+                className="group inline-flex items-center justify-center gap-1 text-xs leading-none font-semibold text-[var(--text-link)] hover:underline underline-offset-4 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/35 rounded-[var(--radius-small)]"
+              >
+                <span>Preview homepage</span>
+                <ArrowUpRightIcon className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              </a>
+            </TooltipTrigger>
+            <TooltipContent
+              side="top"
+              className="max-w-xs text-xs leading-relaxed"
+            >
+              Opens the live deployed public storefront (vezaone-demo.pages.dev)
+              in a new tab. Reflects published site content, not unsaved local
+              edits.
+            </TooltipContent>
+          </Tooltip>
+        </div>
+
+        {/* Interactive Miniature Preview */}
+        <Tabs
+          value={merchandisingTab}
+          onValueChange={(v) =>
+            setMerchandisingTab(v as MerchandisingPreviewTab)
+          }
+          className="flex-1 flex flex-col gap-0 min-w-0"
+        >
+          <div className="px-4 pt-3">
+            <TabsList
+              aria-label="Homepage merchandising sections"
+              className="group-data-horizontal/tabs:min-h-0 h-auto w-full items-center gap-1 overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-tint)] p-0.5"
+            >
+              {(
+                [
+                  {
+                    id: "products",
+                    label: "Products",
+                    count: featuredProducts.length,
+                  },
+                  {
+                    id: "categories",
+                    label: "Categories",
+                    count: popularCategories.length,
+                  },
+                  {
+                    id: "training",
+                    label: "Training",
+                    count: pinnedTrainingLinks.length,
+                  },
+                  {
+                    id: "oems",
+                    label: "OEMs",
+                    count: popularManufacturers.length,
+                  },
+                ] as const
+              ).map((tab) => {
+                const isActive = merchandisingTab === tab.id
+                return (
+                  <TabsTrigger
+                    key={tab.id}
+                    value={tab.id}
+                    className="min-h-0 h-7 flex-1 rounded-[var(--radius-small)] px-2 py-1 text-[11px] leading-4 whitespace-nowrap shrink-0 after:hidden data-[state=active]:bg-white data-[state=active]:text-[var(--text-primary)] data-[state=active]:shadow-2xs data-[state=active]:font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--blue)]/35"
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`tabular-nums ${
+                        isActive
+                          ? "text-[var(--blue)]"
+                          : "text-[var(--text-muted)]"
+                      }`}
+                    >
+                      ({tab.count})
+                    </span>
+                  </TabsTrigger>
+                )
+              })}
+            </TabsList>
+          </div>
+
+          <div className="px-4 py-3 flex-1 flex flex-col justify-center min-w-0">
+            {/* Tab 1: Products (5 equal horizontal slots) */}
+            <TabsContent value="products" className="mt-0 flex-none min-w-0">
+                {featuredProducts.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-[var(--radius-control)] border border-dashed border-[var(--border-field)] bg-[var(--surface-tint)]/40 px-4 py-5 text-center">
+                    <BoxIcon className="size-5 text-[var(--blue)] mb-1.5" />
+                    <p className="text-xs font-medium text-[var(--text-primary)]">
+                      No featured products pinned yet
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                      Pin up to {MAX_FEATURED_SLOTS} active products to feature
+                      on the storefront homepage.
+                    </p>
+                    {unfeaturedCandidates.length > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={openAddProductPicker}
+                        className="mt-2.5 h-7 gap-1 bg-white text-xs"
+                      >
+                        <PlusIcon className="size-3.5" />
+                        <span>Add product</span>
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto pb-0.5">
+                    <div className="grid grid-cols-5 gap-2 min-w-[390px] xl:min-w-0">
+                      {featuredProducts.map((product, slotIdx) => {
+                        const primaryPhoto =
+                          product.photos.find((ph) => ph.isPrimary) ??
+                          product.photos[0]
+                        const catIcon =
+                          categoryIconLookup.get(product.category) ?? "package"
+                        const isDragging = draggedProductId === product.id
+                        const isDropTarget =
+                          dropTargetSlotIdx === slotIdx &&
+                          draggedProductId !== null &&
+                          draggedProductId !== product.id
+
+                        return (
+                          <div
+                            key={product.id}
+                            draggable
+                            onDragStart={(e) => {
+                              setDraggedProductId(product.id)
+                              e.dataTransfer.effectAllowed = "move"
+                              e.dataTransfer.setData("text/plain", product.id)
+                            }}
+                            onDragOver={(e) => {
+                              if (!draggedProductId) return
+                              e.preventDefault()
+                              e.dataTransfer.dropEffect = "move"
+                              if (dropTargetSlotIdx !== slotIdx) {
+                                setDropTargetSlotIdx(slotIdx)
+                              }
+                            }}
+                            onDragLeave={() => {
+                              if (dropTargetSlotIdx === slotIdx) {
+                                setDropTargetSlotIdx(null)
+                              }
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault()
+                              const droppedId =
+                                e.dataTransfer.getData("text/plain") ||
+                                draggedProductId
+                              setDraggedProductId(null)
+                              setDropTargetSlotIdx(null)
+                              if (droppedId) {
+                                reorderFeaturedProductToSlot(droppedId, slotIdx)
+                              }
+                            }}
+                            onDragEnd={() => {
+                              setDraggedProductId(null)
+                              setDropTargetSlotIdx(null)
+                            }}
+                            className={`group relative flex flex-col gap-1.5 min-w-0 rounded-[var(--radius-control)] transition-all ${
+                              isDragging ? "opacity-45 scale-[0.98]" : ""
+                            } ${
+                              isDropTarget
+                                ? "ring-2 ring-[var(--blue)] bg-[var(--surface-tint)]/70 p-0.5 -m-0.5"
+                                : ""
+                            }`}
+                          >
+                            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-tint)] transition-colors group-hover:border-[#9dc0ea]">
+                              <button
+                                type="button"
+                                onClick={() => onOpenProduct(product.id)}
+                                title={`Position ${slotIdx + 1}: ${product.manufacturer} · ${product.name} (drag to reorder or click to view details)`}
+                                aria-label={`Slot ${slotIdx + 1}: ${product.manufacturer} ${product.name}. Open product details.`}
+                                className="block size-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--blue)]/45"
+                              >
+                                <MerchandisingThumbFrame
+                                  imageUrl={primaryPhoto?.url}
+                                  alt={`${product.manufacturer} ${product.name}`}
+                                  fallbackIcon={
+                                    <CategoryIcon
+                                      iconKey={catIcon}
+                                      className="size-5 text-[var(--blue)] shrink-0"
+                                    />
+                                  }
+                                  fallbackSrLabel={`${product.manufacturer} ${product.name} (${product.category} product, no photo uploaded)`}
+                                />
+                              </button>
+
+                              {/* Subtle order position badge */}
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute top-1 left-1 inline-flex items-center justify-center rounded-[4px] border border-[var(--border-subtle)] bg-white/92 px-1 py-0.5 text-[10px] font-semibold leading-none text-[var(--text-secondary)] tabular-nums shadow-2xs"
+                              >
+                                {slotIdx + 1}
+                              </span>
+
+                              {/* Quick actions ellipsis (hover/focus + touch-visible) */}
+                              <div className="absolute top-1 right-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
+                                <ActionOverflowMenu
+                                  maxInline={0}
+                                  buttonSize="size-7"
+                                  triggerVariant="outline"
+                                  triggerAriaLabel={`Actions for slot ${slotIdx + 1}: ${product.manufacturer} ${product.name}`}
+                                  className="rounded-[var(--radius-small)] bg-white/95 shadow-2xs"
+                                  actions={[
+                                    {
+                                      key: "open",
+                                      label: "Open product details",
+                                      icon: <FileSearchIcon className="size-3.5" />,
+                                      onSelect: () => onOpenProduct(product.id),
+                                    },
+                                    unfeaturedCandidates.length > 0 && {
+                                      key: "replace",
+                                      label: "Replace product",
+                                      icon: <RefreshCwIcon className="size-3.5" />,
+                                      onSelect: () =>
+                                        openReplaceProductPicker(
+                                          slotIdx,
+                                          product
+                                        ),
+                                    },
+                                    {
+                                      key: "move-earlier",
+                                      label: "Move earlier",
+                                      icon: <ArrowLeftIcon className="size-3.5" />,
+                                      disabled: slotIdx === 0,
+                                      onSelect: () =>
+                                        moveFeaturedProduct(product.id, -1),
+                                    },
+                                    {
+                                      key: "move-later",
+                                      label: "Move later",
+                                      icon: <ArrowRightIcon className="size-3.5" />,
+                                      disabled:
+                                        slotIdx ===
+                                        featuredProducts.length - 1,
+                                      onSelect: () =>
+                                        moveFeaturedProduct(product.id, 1),
+                                    },
+                                    {
+                                      key: "remove",
+                                      label: "Remove from homepage",
+                                      icon: <Trash2Icon className="size-3.5" />,
+                                      destructive: true,
+                                      onSelect: () =>
+                                        setPendingRemoveFeatured(product),
+                                    },
+                                  ]}
+                                />
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => onOpenProduct(product.id)}
+                              title={`${product.manufacturer} · ${product.name}`}
+                              className="min-w-0 text-left cursor-pointer focus-visible:outline-none focus-visible:underline"
+                            >
+                              <span className="block text-[11px] font-medium text-[var(--text-primary)] leading-[1.3] line-clamp-2 hover:text-[var(--blue)]">
+                                {product.name}
+                              </span>
+                              <span className="block text-[10px] text-[var(--text-muted)] leading-tight truncate mt-0.5">
+                                {product.manufacturer}
+                              </span>
+                            </button>
+                          </div>
+                        )
+                      })}
+
+                      {Array.from({ length: emptySlotCount }).map((_, offset) => {
+                        const slotIdx = featuredProducts.length + offset
+                        const isDropTarget =
+                          dropTargetSlotIdx === slotIdx &&
+                          draggedProductId !== null
+                        const noEligibleLeft = unfeaturedCandidates.length === 0
+
+                        return (
+                          <div
+                            key={`empty-slot-${slotIdx}`}
+                            onDragOver={(e) => {
+                              if (!draggedProductId) return
+                              e.preventDefault()
+                              e.dataTransfer.dropEffect = "move"
+                              if (dropTargetSlotIdx !== slotIdx) {
+                                setDropTargetSlotIdx(slotIdx)
+                              }
+                            }}
+                            onDragLeave={() => {
+                              if (dropTargetSlotIdx === slotIdx) {
+                                setDropTargetSlotIdx(null)
+                              }
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault()
+                              const droppedId =
+                                e.dataTransfer.getData("text/plain") ||
+                                draggedProductId
+                              setDraggedProductId(null)
+                              setDropTargetSlotIdx(null)
+                              if (droppedId) {
+                                reorderFeaturedProductToSlot(droppedId, slotIdx)
+                              }
+                            }}
+                            className="flex flex-col gap-1.5 min-w-0"
+                          >
+                            <button
+                              type="button"
+                              disabled={noEligibleLeft}
+                              onClick={openAddProductPicker}
+                              aria-label={`Add featured product in slot ${slotIdx + 1}`}
+                              title={
+                                noEligibleLeft
+                                  ? "No eligible active unfeatured products available"
+                                  : `Pin an active product to homepage slot ${slotIdx + 1}`
+                              }
+                              className={`relative aspect-[16/10] w-full rounded-[var(--radius-control)] border border-dashed flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40 ${
+                                isDropTarget
+                                  ? "border-[var(--blue)] bg-[#eef4fc] text-[var(--blue)] ring-2 ring-[var(--blue)]/30"
+                                  : "border-[var(--border-field)] bg-[var(--surface-tint)]/40 text-[var(--text-muted)] hover:border-[var(--blue)] hover:bg-[var(--surface-tint)] hover:text-[var(--blue)]"
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute top-1 left-1 text-[10px] font-semibold leading-none text-[var(--text-muted)] tabular-nums"
+                              >
+                                {slotIdx + 1}
+                              </span>
+                              <PlusIcon className="size-3.5 shrink-0" />
+                              <span className="leading-none">Add</span>
+                            </button>
+                            <div className="min-w-0">
+                              <span className="block text-[11px] font-medium text-[var(--text-muted)] leading-tight truncate">
+                                Available
+                              </span>
+                              <span className="block text-[10px] text-[var(--text-muted)]/80 leading-tight truncate mt-0.5 tabular-nums">
+                                Slot {slotIdx + 1}
+                              </span>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+            </TabsContent>
+
+            {/* Tab 2: Categories */}
+            <TabsContent value="categories" className="mt-0 flex-none min-w-0">
+                {popularCategories.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-[var(--radius-control)] border border-dashed border-[var(--border-field)] bg-[var(--surface-tint)]/40 px-4 py-5 text-center">
+                    <LayoutGridIcon className="size-5 text-[var(--blue)] mb-1.5" />
+                    <p className="text-xs font-medium text-[var(--text-primary)]">
+                      No featured categories selected
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onNavigateTaxonomy}
+                      className="mt-1.5 text-xs font-semibold text-[var(--text-link)] hover:underline underline-offset-4 cursor-pointer"
+                    >
+                      Configure in Taxonomy
+                    </button>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto pb-0.5">
+                    <div
+                      className={
+                        popularCategories.length <= 3
+                          ? "grid grid-cols-3 gap-2.5 min-w-[300px] sm:min-w-0"
+                          : "flex items-stretch gap-2.5"
+                      }
+                    >
+                      {popularCategories.map((cat) => {
+                        const catThumb = categoryPhotoLookup.get(cat.name)
+                        const subcategoryCountLabel = `${cat.subcategories.length} ${
+                          cat.subcategories.length === 1
+                            ? "subcategory"
+                            : "subcategories"
+                        }`
+                        return (
+                          <div
+                            key={cat.id}
+                            className={`group relative flex flex-col gap-1.5 min-w-0 ${
+                              popularCategories.length > 3
+                                ? "w-[136px] shrink-0"
+                                : ""
+                            }`}
+                          >
+                            <div className="relative h-[76px] w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-tint)] transition-colors group-hover:border-[#9dc0ea]">
+                              <button
+                                type="button"
+                                onClick={onNavigateTaxonomy}
+                                title={`${cat.name} (${subcategoryCountLabel}) — open in Taxonomy`}
+                                aria-label={`Category ${cat.name}, ${subcategoryCountLabel}. Open Taxonomy management.`}
+                                className="block size-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--blue)]/45"
+                              >
+                                <MerchandisingThumbFrame
+                                  imageUrl={catThumb}
+                                  alt={`${cat.name} PPE category`}
+                                  fallbackIcon={
+                                    <CategoryIcon
+                                      iconKey={cat.iconKey}
+                                      className="size-5 text-[var(--blue)] shrink-0"
+                                    />
+                                  }
+                                  fallbackSrLabel={`${cat.name} category icon`}
+                                  fallbackCaption={cat.name}
+                                />
+                              </button>
+
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute top-1 left-1 inline-flex size-5 items-center justify-center rounded-[4px] border border-[var(--border-subtle)] bg-white/92 text-[var(--blue)] shadow-2xs"
+                              >
+                                <CategoryIcon
+                                  iconKey={cat.iconKey}
+                                  className="size-3"
+                                />
+                              </span>
+
+                              <div className="absolute top-1 right-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
+                                <ActionOverflowMenu
+                                  maxInline={0}
+                                  buttonSize="size-7"
+                                  triggerVariant="outline"
+                                  triggerAriaLabel={`Actions for category ${cat.name}`}
+                                  className="rounded-[var(--radius-small)] bg-white/95 shadow-2xs"
+                                  actions={[
+                                    {
+                                      key: "manage-taxonomy",
+                                      label: "Manage in Taxonomy",
+                                      icon: <LayoutGridIcon className="size-3.5" />,
+                                      onSelect: onNavigateTaxonomy,
+                                    },
+                                  ]}
+                                />
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={onNavigateTaxonomy}
+                              title={cat.name}
+                              className="min-w-0 text-left cursor-pointer focus-visible:outline-none focus-visible:underline"
+                            >
+                              <span className="block text-[11px] font-medium text-[var(--text-primary)] leading-tight truncate hover:text-[var(--blue)]">
+                                {cat.name}
+                              </span>
+                              <span className="block text-[10px] text-[var(--text-muted)] leading-tight truncate mt-0.5 tabular-nums">
+                                {subcategoryCountLabel}
+                              </span>
+                            </button>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+            </TabsContent>
+
+            {/* Tab 3: Training */}
+            <TabsContent value="training" className="mt-0 flex-none min-w-0">
+                {pinnedTrainingLinks.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-[var(--radius-control)] border border-dashed border-[var(--border-field)] bg-[var(--surface-tint)]/40 px-4 py-5 text-center">
+                    <BookOpenIcon className="size-5 text-[var(--blue)] mb-1.5" />
+                    <p className="text-xs font-medium text-[var(--text-primary)]">
+                      No training links pinned yet
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onNavigateTrainingLinks}
+                      className="mt-1.5 text-xs font-semibold text-[var(--text-link)] hover:underline underline-offset-4 cursor-pointer"
+                    >
+                      Pin training in Documents &amp; Training
+                    </button>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto pb-0.5">
+                    <div
+                      className={
+                        pinnedTrainingLinks.length <= 4
+                          ? "grid grid-cols-4 gap-2 min-w-[440px] md:min-w-0"
+                          : "flex items-stretch gap-2"
+                      }
+                    >
+                      {pinnedTrainingLinks.map((link) => {
+                        const safeHref = normalizeExternalUrl(link.externalUrl)
+                        return (
+                          <div
+                            key={link.id}
+                            className={`group relative flex flex-col gap-1.5 min-w-0 ${
+                              pinnedTrainingLinks.length > 4
+                                ? "w-[122px] shrink-0"
+                                : ""
+                            }`}
+                          >
+                            <div className="relative h-[76px] w-full overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-tint)] transition-colors group-hover:border-[#9dc0ea]">
+                              <button
+                                type="button"
+                                onClick={onNavigateTrainingLinks}
+                                title={`${link.title}${link.durationLabel ? ` (${link.durationLabel})` : ""} — manage in Documents & Training`}
+                                aria-label={`Training card: ${link.title}. Open Training Links management.`}
+                                className="block size-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--blue)]/45"
+                              >
+                                <MerchandisingThumbFrame
+                                  imageUrl={link.thumbnailUrl}
+                                  alt={link.title}
+                                  fallbackIcon={
+                                    <BookOpenIcon className="size-5 text-[var(--blue)] shrink-0" />
+                                  }
+                                  fallbackSrLabel={`${link.title} training thumbnail`}
+                                  fallbackCaption={link.title}
+                                />
+                              </button>
+
+                              {/* Crisp play indicator overlay */}
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute bottom-1.5 left-1.5 inline-flex size-5 items-center justify-center rounded-full bg-[#081b49]/80 text-white shadow-xs"
+                              >
+                                <PlayIcon className="size-2.5 fill-current translate-x-[0.5px]" />
+                              </span>
+
+                              <div className="absolute top-1 right-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
+                                <ActionOverflowMenu
+                                  maxInline={0}
+                                  buttonSize="size-7"
+                                  triggerVariant="outline"
+                                  triggerAriaLabel={`Actions for training ${link.title}`}
+                                  className="rounded-[var(--radius-small)] bg-white/95 shadow-2xs"
+                                  actions={[
+                                    {
+                                      key: "manage-training",
+                                      label: "Manage in Training Links",
+                                      icon: <BookOpenIcon className="size-3.5" />,
+                                      onSelect: onNavigateTrainingLinks,
+                                    },
+                                    Boolean(safeHref) && {
+                                      key: "open-course",
+                                      label: "Open training URL",
+                                      icon: (
+                                        <ExternalLinkIcon className="size-3.5" />
+                                      ),
+                                      onSelect: () => {
+                                        const anchor =
+                                          document.createElement("a")
+                                        anchor.href = safeHref
+                                        anchor.target = "_blank"
+                                        anchor.rel = "noopener noreferrer"
+                                        anchor.click()
+                                      },
+                                    },
+                                  ]}
+                                />
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={onNavigateTrainingLinks}
+                              title={link.title}
+                              className="min-w-0 text-left cursor-pointer focus-visible:outline-none focus-visible:underline"
+                            >
+                              <span className="block text-[11px] font-medium text-[var(--text-primary)] leading-tight truncate hover:text-[var(--blue)]">
+                                {link.title}
+                              </span>
+                              <span className="block text-[10px] text-[var(--text-muted)] leading-tight truncate mt-0.5 tabular-nums">
+                                {link.durationLabel ?? "External course"}
+                              </span>
+                            </button>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+            </TabsContent>
+
+            {/* Tab 4: OEMs (ordered horizontal logo strip) */}
+            <TabsContent value="oems" className="mt-0 flex-none min-w-0">
+                {popularManufacturers.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-[var(--radius-control)] border border-dashed border-[var(--border-field)] bg-[var(--surface-tint)]/40 px-4 py-5 text-center">
+                    <FactoryIcon className="size-5 text-[var(--blue)] mb-1.5" />
+                    <p className="text-xs font-medium text-[var(--text-primary)]">
+                      No featured OEMs selected
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onNavigateManufacturers}
+                      className="mt-1.5 text-xs font-semibold text-[var(--text-link)] hover:underline underline-offset-4 cursor-pointer"
+                    >
+                      Configure in Manufacturers
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1">
+                    {popularManufacturers.map((mfr, idx) => {
+                      const logoUrl =
+                        mfr.logoPreviewUrl ?? resolveBrandLogoUrl(mfr.name)
+                      const safeSiteUrl = mfr.website
+                        ? normalizeExternalUrl(mfr.website)
+                        : ""
+                      return (
+                        <div
+                          key={mfr.id}
+                          className="group flex w-[104px] shrink-0 flex-col gap-1"
+                        >
+                          <button
+                            type="button"
+                            onClick={onNavigateManufacturers}
+                            title={`${mfr.name} — manage in Manufacturers`}
+                            aria-label={`Featured OEM ${idx + 1}: ${mfr.name}. Open Manufacturers management.`}
+                            className="flex h-[74px] w-full items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-white p-2.5 transition-colors group-hover:border-[#9dc0ea] hover:border-[#9dc0ea] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/45"
+                          >
+                            <MerchandisingThumbFrame
+                              imageUrl={logoUrl}
+                              alt={`${mfr.name} logo`}
+                              imageFit="contain"
+                              fallbackIcon={
+                                <span className="text-xs font-semibold text-[var(--text-secondary)] tracking-tight select-none">
+                                  {mfr.monogram}
+                                </span>
+                              }
+                              fallbackSrLabel={`${mfr.name} monogram`}
+                            />
+                          </button>
+
+                          <div className="flex items-center justify-between gap-1 min-w-0">
+                            <button
+                              type="button"
+                              onClick={onNavigateManufacturers}
+                              title={mfr.name}
+                              className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:underline"
+                            >
+                              <span className="block text-[11px] font-medium text-[var(--text-primary)] leading-tight truncate hover:text-[var(--blue)]">
+                                {mfr.name}
+                              </span>
+                            </button>
+
+                            <ActionOverflowMenu
+                              maxInline={0}
+                              buttonSize="size-7"
+                              triggerVariant="ghost"
+                              triggerAriaLabel={`Actions for OEM ${mfr.name}`}
+                              className="shrink-0"
+                              actions={[
+                                {
+                                  key: "manage-oem",
+                                  label: "Manage in Manufacturers",
+                                  icon: <FactoryIcon className="size-3.5" />,
+                                  onSelect: onNavigateManufacturers,
+                                },
+                                Boolean(safeSiteUrl) && {
+                                  key: "visit-site",
+                                  label: "Visit OEM website",
+                                  icon: (
+                                    <ExternalLinkIcon className="size-3.5" />
+                                  ),
+                                  onSelect: () => {
+                                    const anchor = document.createElement("a")
+                                    anchor.href = safeSiteUrl
+                                    anchor.target = "_blank"
+                                    anchor.rel = "noopener noreferrer"
+                                    anchor.click()
+                                  },
+                                },
+                              ]}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+            </TabsContent>
+          </div>
+        </Tabs>
+
+        {/* Thin Aligned Footer */}
+        <div className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--surface-tint)]/65 px-4 py-2.5">
+          <span className="text-xs text-[var(--text-muted)] tabular-nums truncate">
+            {footerCountLabel}
+          </span>
           <ViewAllLink
             label="Manage homepage"
             onClick={() => setMerchandisingModalOpen(true)}
           />
-        </div>
-
-        <div className="px-4 py-3.5 flex-1 flex flex-col justify-between gap-3">
-          {thumbProducts.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center rounded-[var(--radius-control)] border border-dashed border-[var(--border-field)] bg-[var(--surface-tint)]/40 px-4 py-5 text-center">
-              <p className="text-xs font-medium text-[var(--text-primary)]">
-                No featured products pinned yet
-              </p>
-              <button
-                type="button"
-                onClick={() => setMerchandisingModalOpen(true)}
-                className="mt-1.5 text-xs font-semibold text-[var(--text-link)] hover:underline underline-offset-4 cursor-pointer"
-              >
-                Pin homepage products
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-3 gap-2">
-              {thumbProducts.map((product) => (
-                <ProductLandscapeThumb
-                  key={product.id}
-                  product={product}
-                  categoryIconKey={
-                    categoryIconLookup.get(product.category) ?? "package"
-                  }
-                  onClick={() => onOpenProduct(product.id)}
-                />
-              ))}
-              {Array.from({ length: emptySlotsCount }).map((_, idx) => (
-                <button
-                  key={`empty-slot-${idx}`}
-                  type="button"
-                  onClick={() => setMerchandisingModalOpen(true)}
-                  aria-label="Pin featured product"
-                  className="aspect-[16/10] w-full rounded-[var(--radius-control)] border border-dashed border-[var(--border-field)] bg-[var(--surface-tint)]/40 flex items-center justify-center text-[var(--text-muted)] hover:border-[var(--blue)] hover:text-[var(--blue)] transition-colors cursor-pointer"
-                >
-                  <PlusIcon className="size-4" />
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-[var(--border-subtle)] pt-3">
-            <div className="flex items-center justify-between gap-2 min-w-0">
-              <span className="text-xs text-[var(--text-muted)] truncate">
-                Featured products
-              </span>
-              <span className="text-xs font-semibold text-[var(--text-primary)] tabular-nums shrink-0">
-                {featuredProducts.length}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2 min-w-0">
-              <span className="text-xs text-[var(--text-muted)] truncate">
-                Training links
-              </span>
-              <span className="text-xs font-semibold text-[var(--text-primary)] tabular-nums shrink-0">
-                {pinnedTrainingLinks.length}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2 min-w-0">
-              <span className="text-xs text-[var(--text-muted)] truncate">
-                Categories
-              </span>
-              <span className="text-xs font-semibold text-[var(--text-primary)] tabular-nums shrink-0">
-                {popularCategories.length}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2 min-w-0">
-              <span className="text-xs text-[var(--text-muted)] truncate">
-                OEMs
-              </span>
-              <span className="text-xs font-semibold text-[var(--text-primary)] tabular-nums shrink-0">
-                {popularManufacturers.length}
-              </span>
-            </div>
-          </div>
         </div>
       </Card>
     )
@@ -2181,6 +2834,18 @@ export function DashboardView({
     (visibleWidgets.completeness ? 1 : 0) +
     (visibleWidgets.audit ? 1 : 0) +
     (visibleWidgets.merchandising ? 1 : 0)
+  const row3BentoGridClass =
+    visibleWidgets.completeness &&
+    visibleWidgets.audit &&
+    visibleWidgets.merchandising
+      ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,5fr)]"
+      : visibleWidgets.completeness && visibleWidgets.audit
+        ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,4fr)]"
+        : visibleWidgets.completeness && visibleWidgets.merchandising
+          ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,5fr)]"
+          : visibleWidgets.audit && visibleWidgets.merchandising
+            ? "lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]"
+            : ""
   const allWidgetsHidden =
     !visibleWidgets.kpis &&
     !showRow2Left &&
@@ -2281,13 +2946,7 @@ export function DashboardView({
 
           {row3VisibleCount > 0 && (
             <div
-              className={`grid grid-cols-1 gap-4 items-stretch ${
-                row3VisibleCount === 3
-                  ? "lg:grid-cols-3"
-                  : row3VisibleCount === 2
-                    ? "lg:grid-cols-2"
-                    : ""
-              }`}
+              className={`grid grid-cols-1 gap-4 items-stretch ${row3BentoGridClass}`}
             >
               {visibleWidgets.completeness && renderCatalogCompletenessCard()}
               {visibleWidgets.audit && renderRecentAuditTimelineCard()}
@@ -2528,6 +3187,152 @@ export function DashboardView({
               onClick={() => setMerchandisingModalOpen(false)}
             >
               Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Pin / Replace Featured Product Picker Dialog */}
+      <Dialog
+        open={productPickerState !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setProductPickerState(null)
+            setProductPickerQuery("")
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <PinIcon className="size-4 text-[var(--blue)] shrink-0" />
+              <span>
+                {productPickerState?.mode === "replace"
+                  ? `Replace slot ${productPickerState.slotIndex + 1} product`
+                  : "Pin active product to homepage"}
+              </span>
+            </DialogTitle>
+            <DialogDescription>
+              {productPickerState?.mode === "replace"
+                ? `Choose an eligible active product to replace "${productPickerState.currentProduct.manufacturer} · ${productPickerState.currentProduct.name}" in slot ${productPickerState.slotIndex + 1}.`
+                : `Select an eligible active product to pin (${featuredProducts.length} of ${MAX_FEATURED_SLOTS} homepage slots currently used).`}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-3 pb-2">
+            <div className="relative">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
+              <Input
+                value={productPickerQuery}
+                onChange={(e) => setProductPickerQuery(e.target.value)}
+                placeholder="Search active products by name, OEM, SKU, or category..."
+                aria-label="Search eligible active products"
+                className="h-9 pl-9 text-sm"
+              />
+            </div>
+
+            {(() => {
+              const q = productPickerQuery.trim().toLowerCase()
+              const filteredCandidates = unfeaturedCandidates.filter((p) => {
+                if (!q) return true
+                return (
+                  p.name.toLowerCase().includes(q) ||
+                  p.manufacturer.toLowerCase().includes(q) ||
+                  p.sku.toLowerCase().includes(q) ||
+                  p.category.toLowerCase().includes(q)
+                )
+              })
+
+              if (unfeaturedCandidates.length === 0) {
+                return (
+                  <div className="rounded-[var(--radius-control)] border border-dashed border-[var(--border-field)] bg-[var(--surface-tint)]/40 px-4 py-6 text-center text-xs text-[var(--text-muted)]">
+                    All active products are already pinned to the homepage.
+                  </div>
+                )
+              }
+
+              if (filteredCandidates.length === 0) {
+                return (
+                  <div className="rounded-[var(--radius-control)] border border-dashed border-[var(--border-field)] bg-[var(--surface-tint)]/40 px-4 py-6 text-center text-xs text-[var(--text-muted)]">
+                    No eligible active products match &ldquo;{productPickerQuery}
+                    &rdquo;.
+                  </div>
+                )
+              }
+
+              return (
+                <div className="max-h-64 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-white">
+                  {filteredCandidates.map((candidate) => {
+                    const thumb =
+                      candidate.photos.find((ph) => ph.isPrimary)?.url ??
+                      candidate.photos[0]?.url
+                    const iconKey =
+                      categoryIconLookup.get(candidate.category) ?? "package"
+                    return (
+                      <button
+                        key={candidate.id}
+                        type="button"
+                        onClick={() => {
+                          if (!productPickerState) return
+                          if (productPickerState.mode === "replace") {
+                            replaceFeaturedProductAtSlot(
+                              productPickerState.slotIndex,
+                              candidate.id
+                            )
+                          } else {
+                            pinProductToHomepage(candidate.id)
+                          }
+                          setProductPickerState(null)
+                          setProductPickerQuery("")
+                        }}
+                        className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-[var(--surface-tint)]/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:bg-[var(--surface-tint)]"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="h-9 w-12 shrink-0 overflow-hidden rounded-[var(--radius-small)] border border-[var(--border-subtle)] bg-[var(--surface-tint)]">
+                            <MerchandisingThumbFrame
+                              imageUrl={thumb}
+                              alt={`${candidate.manufacturer} ${candidate.name}`}
+                              fallbackIcon={
+                                <CategoryIcon
+                                  iconKey={iconKey}
+                                  className="size-4 text-[var(--blue)] shrink-0"
+                                />
+                              }
+                              fallbackSrLabel={`${candidate.manufacturer} ${candidate.name} (${candidate.category} icon)`}
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[13px] font-medium text-[var(--text-primary)] truncate">
+                              {candidate.manufacturer} · {candidate.name}
+                            </p>
+                            <p className="text-[11px] text-[var(--text-muted)] truncate tabular-nums">
+                              {candidate.category} · {candidate.sku}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="shrink-0 text-xs font-semibold text-[var(--blue)]">
+                          {productPickerState?.mode === "replace"
+                            ? "Replace"
+                            : "Pin"}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )
+            })()}
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setProductPickerState(null)
+                setProductPickerQuery("")
+              }}
+            >
+              Cancel
             </Button>
           </DialogFooter>
         </DialogContent>
